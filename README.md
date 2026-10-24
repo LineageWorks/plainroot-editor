@@ -1,0 +1,78 @@
+# Plainroot Editor
+
+Plainroot Editor is a keyboard-first plain-text editor written in C++. It uses
+the Plainroot Toolkit's native C++ consumer pattern and does not use the Lua UI
+adapter. Lua remains an option for future application configuration; Markdown
+editing and preview are planned for a later phase.
+
+## First release scope
+
+- Insert and delete text with the multiline text area, including character,
+  word, line, and page navigation and selection.
+- Cut, copy, and paste through the toolkit's Wayland text clipboard.
+- Undo and redo with adjacent typing and backspace edits grouped together.
+- Literal, case-sensitive find, replace, and replace-all actions.
+- Create, open, save, save-as, revert, and go to line.
+- UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
+  the first detected line-ending style (LF, CRLF, or CR) are preserved when
+  saving. Invalid UTF-8 and files containing NUL bytes are rejected.
+- Open files up to 64 MiB. Larger files and streaming editing are later work.
+
+The text area owns interactive cursor movement and selection. The C++ document
+model owns file state, dirty tracking, edit history, search/replace operations,
+and conflict checks. Opening and saving use `plainroot-core`'s bounded file
+operations. Saves replace files atomically, preserve existing permission bits,
+and ask for a second explicit Save action if the on-disk bytes changed since
+open. This check detects ordinary external edits but has a small race if another
+process changes the file between the check and atomic replacement. Atomic
+replacement creates a new inode; ownership, ACLs, extended attributes, and
+hard-link relationships are not preserved. New files use the core API's
+private `0600` default.
+
+The initial UI uses the selected PlainrootDE theme and the shared Material 3
+semantic roles. Open and Save As use an in-window path prompt; a file browser,
+syntax highlighting, and Markdown support are not part of this first phase.
+
+## Keyboard shortcuts
+
+| Action | Shortcut |
+| --- | --- |
+| New | Ctrl+N |
+| Open | Ctrl+O |
+| Save | Ctrl+S |
+| Save As | Ctrl+Shift+S |
+| Undo / Redo | Ctrl+Z / Ctrl+Y |
+| Find / Replace | Ctrl+F / Ctrl+H |
+| Go to line | Ctrl+G |
+| Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V |
+
+Arrow keys, Ctrl+Arrow, Home, End, Page Up, Page Down, and Shift selection use
+the shared text-area behavior.
+
+## Build and run
+
+From `plainroot-desktop`:
+
+```sh
+just build-editor
+just --set locale en run-editor
+```
+
+Open a document directly with:
+
+```sh
+just --set locale system run-editor ~/Documents/notes.txt
+```
+
+Supported locale values are `system`, `en`, `de`, `ru`, `ar`, and `he`. The
+editor is a separate consumer project beside `plainroot-desktop`; its build
+script uses the uninstalled libraries from the adjacent workspace build.
+
+## Localization
+
+The application ships English source strings and German, Russian, Arabic, and
+Hebrew catalogs. Layout direction follows the selected language.
+
+## License
+
+Plainroot Editor is licensed under GPL-3.0-or-later.

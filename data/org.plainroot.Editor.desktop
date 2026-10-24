@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Plainroot Editor
+Comment=Edit plain text documents
+Exec=plainroot-editor %F
+Terminal=false
+Type=Application
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/csv;application/json;application/yaml;

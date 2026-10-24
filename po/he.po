@@ -1,0 +1,377 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: plainroot-editor 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-24 11:30+0300\n"
+"PO-Revision-Date: 2026-10-24 12:00+0300\n"
+"Last-Translator: PlainrootDE contributors\n"
+"Language-Team: Hebrew\n"
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n!=0 && n%10==0 ? "
+"2 : 3);\n"
+
+#: src/editor_ui_actions.cpp:40
+msgid "The document change could not be recorded."
+msgstr "לא ניתן לתעד את השינוי במסמך."
+
+#: src/editor_ui_actions.cpp:50
+msgid "Save or revert this document before creating another."
+msgstr "יש לשמור את המסמך או לבטל את השינויים לפני יצירת מסמך נוסף."
+
+#: src/editor_ui_actions.cpp:55
+msgid "New document."
+msgstr "נוצר מסמך חדש."
+
+#: src/editor_ui_actions.cpp:60 src/editor_ui_files.cpp:155
+msgid "Save or revert this document before opening another."
+msgstr "יש לשמור את המסמך או לבטל את השינויים לפני פתיחת מסמך אחר."
+
+#: src/editor_ui_actions.cpp:79
+msgid "Edit undone."
+msgstr "העריכה בוטלה."
+
+#: src/editor_ui_actions.cpp:81
+msgid "Nothing to undo."
+msgstr "אין שינויים לביטול."
+
+#: src/editor_ui_actions.cpp:90
+msgid "Edit redone."
+msgstr "העריכה בוצעה מחדש."
+
+#: src/editor_ui_actions.cpp:92
+msgid "Nothing to redo."
+msgstr "אין שינויים לביצוע מחדש."
+
+#: src/editor_ui_actions.cpp:106
+msgid "The document has no unsaved changes."
+msgstr "אין במסמך שינויים שלא נשמרו."
+
+#: src/editor_ui_actions.cpp:111
+msgid "Changes reverted."
+msgstr "השינויים בוטלו."
+
+#: src/editor_ui_actions.cpp:160
+msgid "Save or revert changes before closing."
+msgstr "יש לשמור את השינויים או לבטל אותם לפני הסגירה."
+
+#: src/editor_ui_actions.cpp:172 src/main.cpp:135
+msgid "Plainroot Editor"
+msgstr "Plainroot Editor"
+
+#: src/editor_ui_actions.cpp:174 src/editor_ui.cpp:108
+msgid "Untitled"
+msgstr "ללא שם"
+
+#: src/editor_ui_actions.cpp:179 src/editor_ui.cpp:136
+#: src/editor_ui_files.cpp:67
+msgid "Save"
+msgstr "שמירה"
+
+#: src/editor_ui_actions.cpp:180
+msgid "Overwrite"
+msgstr "החלפה"
+
+#: src/editor_ui_actions.cpp:192
+#, c-format
+msgid "Line %zu, column %zu · ASCII"
+msgstr "שורה %zu, עמודה %zu · ASCII"
+
+#: src/editor_ui_actions.cpp:193
+#, c-format
+msgid "Line %zu, column %zu · UTF-8"
+msgstr "שורה %zu, עמודה %zu · UTF-8"
+
+#: src/editor_ui_actions.cpp:199
+msgid "Modified"
+msgstr "נערך"
+
+#: src/editor_ui.cpp:35
+msgid "Unable to load the default Material theme."
+msgstr "לא ניתן לטעון את ערכת Material המוגדרת כברירת מחדל."
+
+#: src/editor_ui.cpp:70
+msgid "Unable to resolve system fonts for the active language."
+msgstr "לא ניתן למצוא גופני מערכת עבור השפה הפעילה."
+
+#: src/editor_ui.cpp:76 src/editor_ui.cpp:176
+msgid "Unable to create the editor interface."
+msgstr "לא ניתן ליצור את ממשק העורך."
+
+#: src/editor_ui.cpp:87 src/editor_ui.cpp:116
+msgid "Unable to assemble the editor interface."
+msgstr "לא ניתן להרכיב את ממשק העורך."
+
+#: src/editor_ui.cpp:96 src/editor_ui.cpp:101
+msgid "Unable to create an editor control."
+msgstr "לא ניתן ליצור רכיב בקרה לעורך."
+
+#: src/editor_ui.cpp:134
+msgid "New"
+msgstr "חדש"
+
+#: src/editor_ui.cpp:135 src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:66
+msgid "Open"
+msgstr "פתיחה"
+
+#: src/editor_ui.cpp:137
+msgid "Save As"
+msgstr "שמירה בשם"
+
+#: src/editor_ui.cpp:138
+msgid "Undo"
+msgstr "ביטול"
+
+#: src/editor_ui.cpp:139
+msgid "Redo"
+msgstr "ביצוע מחדש"
+
+#: src/editor_ui.cpp:140 src/editor_ui_search.cpp:37
+msgid "Find and Replace"
+msgstr "חיפוש והחלפה"
+
+#: src/editor_ui.cpp:141
+msgid "Go to Line"
+msgstr "מעבר לשורה"
+
+#: src/editor_ui.cpp:142
+msgid "Revert"
+msgstr "ביטול שינויים"
+
+#: src/editor_ui.cpp:160
+msgid "Document text"
+msgstr "טקסט המסמך"
+
+#: src/editor_ui.cpp:162
+msgid "Unable to create the document editing area."
+msgstr "לא ניתן ליצור את אזור עריכת המסמך."
+
+#: src/editor_ui.cpp:166
+msgid "Ready."
+msgstr "מוכן."
+
+#: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:61
+msgid "Open file"
+msgstr "פתיחת קובץ"
+
+#: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
+#: src/editor_ui_files.cpp:70
+msgid "File path"
+msgstr "נתיב הקובץ"
+
+#: src/editor_ui_files.cpp:36
+msgid "Cancel"
+msgstr "ביטול"
+
+#: src/editor_ui_files.cpp:50
+msgid "Unable to create the file prompt."
+msgstr "לא ניתן ליצור את בקשת נתיב הקובץ."
+
+#: src/editor_ui_files.cpp:63
+msgid "Save file as"
+msgstr "שמירת קובץ בשם"
+
+#: src/editor_ui_files.cpp:64
+msgid "Go to line"
+msgstr "מעבר לשורה"
+
+#: src/editor_ui_files.cpp:67
+msgid "Go"
+msgstr "מעבר"
+
+#: src/editor_ui_files.cpp:69
+msgid "Line number"
+msgstr "מספר שורה"
+
+#: src/editor_ui_files.cpp:93
+msgid "Unable to open the requested prompt."
+msgstr "לא ניתן לפתוח את חלון הקלט המבוקש."
+
+#: src/editor_ui_files.cpp:102
+msgid "Unable to read the prompt value."
+msgstr "לא ניתן לקרוא את הערך שהוזן."
+
+#: src/editor_ui_files.cpp:119
+msgid "Enter a positive line number."
+msgstr "יש להזין מספר שורה חיובי."
+
+#: src/editor_ui_files.cpp:124
+msgid "That line is outside the document."
+msgstr "השורה הזו נמצאת מחוץ למסמך."
+
+#: src/editor_ui_files.cpp:132
+msgid "Moved to the requested line."
+msgstr "המעבר לשורה המבוקשת הושלם."
+
+#: src/editor_ui_files.cpp:159 src/editor_ui_files.cpp:174
+msgid "Enter a file path."
+msgstr "יש להזין נתיב לקובץ."
+
+#: src/editor_ui_files.cpp:169
+msgid "File opened."
+msgstr "הקובץ נפתח."
+
+#: src/editor_ui_files.cpp:181
+msgid "File changed on disk. Press Overwrite to replace it."
+msgstr "הקובץ השתנה בדיסק. יש ללחוץ על „החלפה” כדי להחליף אותו."
+
+#: src/editor_ui_files.cpp:187
+msgid "File was saved, but disk durability could not be confirmed."
+msgstr "הקובץ נשמר, אך לא ניתן לאשר שהנתונים נכתבו לדיסק."
+
+#: src/editor_ui_files.cpp:196
+msgid "File saved."
+msgstr "הקובץ נשמר."
+
+#: src/editor_ui_files.cpp:204
+msgid "File not found."
+msgstr "הקובץ לא נמצא."
+
+#: src/editor_ui_files.cpp:207
+msgid "Permission denied while accessing the file."
+msgstr "אין הרשאה לגשת לקובץ."
+
+#: src/editor_ui_files.cpp:210
+msgid "This file is not valid UTF-8 text."
+msgstr "הקובץ אינו מכיל טקסט תקין בקידוד UTF-8."
+
+#: src/editor_ui_files.cpp:213
+msgid "Files larger than 64 MiB are not supported yet."
+msgstr "קבצים שגודלם עולה על 64 MiB אינם נתמכים עדיין."
+
+#: src/editor_ui_files.cpp:216
+msgid "This file contains unsupported binary data."
+msgstr "הקובץ מכיל נתונים בינאריים שאינם נתמכים."
+
+#: src/editor_ui_files.cpp:219
+msgid "A directory cannot be opened as a text document."
+msgstr "לא ניתן לפתוח תיקייה כמסמך טקסט."
+
+#: src/editor_ui_files.cpp:222
+msgid "Saving through a symbolic link is not supported."
+msgstr "שמירה דרך קישור סמלי אינה נתמכת."
+
+#: src/editor_ui_files.cpp:225
+msgid "Unable to open this file."
+msgstr "לא ניתן לפתוח את הקובץ."
+
+#: src/editor_ui_files.cpp:226
+msgid "Unable to save this file."
+msgstr "לא ניתן לשמור את הקובץ."
+
+#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:44
+msgid "Find text"
+msgstr "חיפוש טקסט"
+
+#: src/editor_ui_search.cpp:40 src/editor_ui_search.cpp:77
+msgid "Replace with"
+msgstr "החלפה ב־"
+
+#: src/editor_ui_search.cpp:49
+msgid "Find Next"
+msgstr "חיפוש הבא"
+
+#: src/editor_ui_search.cpp:52
+msgid "Replace"
+msgstr "החלפה"
+
+#: src/editor_ui_search.cpp:55
+msgid "Replace All"
+msgstr "החלפת הכול"
+
+#: src/editor_ui_search.cpp:58
+msgid "Close"
+msgstr "סגירה"
+
+#: src/editor_ui_search.cpp:79
+msgid "Unable to create the search controls."
+msgstr "לא ניתן ליצור את שדות החיפוש."
+
+#: src/editor_ui_search.cpp:96
+msgid "Unable to open find and replace."
+msgstr "לא ניתן לפתוח חיפוש והחלפה."
+
+#: src/editor_ui_search.cpp:102
+msgid "Unable to read the search text."
+msgstr "לא ניתן לקרוא את טקסט החיפוש."
+
+#: src/editor_ui_search.cpp:106 src/editor_ui_search.cpp:133
+#: src/editor_ui_search.cpp:170
+msgid "Enter text to find."
+msgstr "יש להזין טקסט לחיפוש."
+
+#: src/editor_ui_search.cpp:114 src/editor_ui_search.cpp:146
+#: src/editor_ui_search.cpp:180
+msgid "No match found."
+msgstr "לא נמצאה התאמה."
+
+#: src/editor_ui_search.cpp:121
+msgid "Match selected."
+msgstr "ההתאמה נבחרה."
+
+#: src/editor_ui_search.cpp:129 src/editor_ui_search.cpp:166
+msgid "Unable to read the search fields."
+msgstr "לא ניתן לקרוא את שדות החיפוש."
+
+#: src/editor_ui_search.cpp:154
+msgid "The replacement could not be applied."
+msgstr "לא ניתן לבצע את ההחלפה."
+
+#: src/editor_ui_search.cpp:158
+msgid "Text replaced."
+msgstr "הטקסט הוחלף."
+
+#: src/editor_ui_search.cpp:176
+msgid "The replacements could not be applied."
+msgstr "לא ניתן לבצע את ההחלפות."
+
+#: src/editor_ui_search.cpp:185
+#, c-format
+msgid "Replaced %zu matches."
+msgstr "מספר ההתאמות שהוחלפו: %zu."
+
+#: src/main.cpp:25
+msgid "Usage: plainroot-editor [--font FONT_PATH] [FILE]"
+msgstr "שימוש: plainroot-editor [--font נתיב_גופן] [קובץ]"
+
+#: src/main.cpp:37
+msgid "Create a new document"
+msgstr "יצירת מסמך חדש"
+
+#: src/main.cpp:38
+msgid "Open a document"
+msgstr "פתיחת מסמך"
+
+#: src/main.cpp:39
+msgid "Save the document"
+msgstr "שמירת המסמך"
+
+#: src/main.cpp:40
+msgid "Save the document to another path"
+msgstr "שמירת המסמך בנתיב אחר"
+
+#: src/main.cpp:42
+msgid "Undo the last edit"
+msgstr "ביטול העריכה האחרונה"
+
+#: src/main.cpp:43
+msgid "Redo the last edit"
+msgstr "ביצוע מחדש של העריכה האחרונה"
+
+#: src/main.cpp:45
+msgid "Find and replace text"
+msgstr "חיפוש והחלפת טקסט"
+
+#: src/main.cpp:47
+msgid "Go to a line"
+msgstr "מעבר לשורה"
+
+#: src/main.cpp:145
+msgid "Unable to read the active theme."
+msgstr "לא ניתן לקרוא את ערכת הנושא הפעילה."
+
+#: src/main.cpp:163
+msgid "Unable to register editor shortcuts."
+msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך."

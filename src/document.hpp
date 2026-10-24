@@ -1,0 +1,94 @@
+#pragma once
+
+#include <plainroot/core/filesystem.h>
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace plainroot::editor {
+
+struct Selection final {
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+};
+
+struct Match final {
+  std::size_t start = 0;
+  std::size_t end = 0;
+};
+
+class Document final {
+ public:
+  static constexpr std::uint64_t kMaximumFileBytes =
+      PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES;
+
+  Document() = default;
+
+  const std::string& text() const { return text_; }
+  const std::string& path() const { return path_; }
+  bool dirty() const { return text_ != saved_text_; }
+  bool has_path() const { return !path_.empty(); }
+  bool ascii_only() const;
+
+  plainroot_core_fs_result_v1 open(std::string path,
+                                   std::int32_t* native_error = nullptr);
+  void new_document();
+  void revert();
+
+  /* Import one edit made by the text-area widget. The widget remains the
+   * interactive editing surface; this model owns file state and history. */
+  bool accept_widget_edit(std::string_view next_text, Selection next_selection);
+  bool replace_range(std::size_t begin, std::size_t end,
+                     std::string_view replacement,
+                     Selection next_selection);
+  bool replace_all(std::string_view needle, std::string_view replacement,
+                   Selection next_selection, std::size_t* replaced_count);
+  bool undo(Selection* selection);
+  bool redo(Selection* selection);
+  void set_selection(Selection selection) { selection_ = selection; }
+  Selection selection() const { return selection_; }
+
+  bool find_next(std::string_view needle, std::size_t from,
+                 Match* match) const;
+  bool line_start(std::size_t one_based_line, std::size_t* byte_offset) const;
+  void line_column(std::size_t byte_offset, std::size_t* one_based_line,
+                   std::size_t* one_based_column) const;
+
+  plainroot_core_fs_result_v1 save(std::string_view destination,
+                                   bool overwrite_external,
+                                   std::int32_t* native_error = nullptr);
+  const std::string& last_saved_text() const { return saved_text_; }
+
+ private:
+  struct Edit final {
+    std::size_t start = 0;
+    std::string removed;
+    std::string inserted;
+    Selection before;
+    Selection after;
+    std::chrono::steady_clock::time_point time;
+  };
+
+  static bool decode(std::string_view bytes, std::string* text,
+                     bool* has_bom, std::string* newline);
+  std::string serialize() const;
+  bool record_edit(Edit edit);
+  void clear_history();
+
+  std::string path_;
+  std::string text_;
+  std::string saved_text_;
+  std::string saved_bytes_;
+  std::string newline_ = "\n";
+  Selection selection_{};
+  std::vector<Edit> undo_;
+  std::vector<Edit> redo_;
+  bool has_bom_ = false;
+  bool saved_file_exists_ = false;
+};
+
+}  // namespace plainroot::editor

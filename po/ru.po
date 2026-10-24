@@ -1,0 +1,378 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: plainroot-editor 0.1.0\n"
+"Report-Msgid-Bugs-To: \n"
+"POT-Creation-Date: 2026-10-24 11:30+0300\n"
+"PO-Revision-Date: 2026-10-24 12:00+0300\n"
+"Last-Translator: PlainrootDE contributors\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
+
+#: src/editor_ui_actions.cpp:40
+msgid "The document change could not be recorded."
+msgstr "Не удалось сохранить изменение документа в истории."
+
+#: src/editor_ui_actions.cpp:50
+msgid "Save or revert this document before creating another."
+msgstr "Сохраните или отмените изменения, прежде чем создавать новый документ."
+
+#: src/editor_ui_actions.cpp:55
+msgid "New document."
+msgstr "Создан новый документ."
+
+#: src/editor_ui_actions.cpp:60 src/editor_ui_files.cpp:155
+msgid "Save or revert this document before opening another."
+msgstr ""
+"Сохраните или отмените изменения, прежде чем открывать другой документ."
+
+#: src/editor_ui_actions.cpp:79
+msgid "Edit undone."
+msgstr "Изменение отменено."
+
+#: src/editor_ui_actions.cpp:81
+msgid "Nothing to undo."
+msgstr "Нет изменений для отмены."
+
+#: src/editor_ui_actions.cpp:90
+msgid "Edit redone."
+msgstr "Изменение повторено."
+
+#: src/editor_ui_actions.cpp:92
+msgid "Nothing to redo."
+msgstr "Нет изменений для повтора."
+
+#: src/editor_ui_actions.cpp:106
+msgid "The document has no unsaved changes."
+msgstr "В документе нет несохранённых изменений."
+
+#: src/editor_ui_actions.cpp:111
+msgid "Changes reverted."
+msgstr "Изменения отменены."
+
+#: src/editor_ui_actions.cpp:160
+msgid "Save or revert changes before closing."
+msgstr "Сохраните или отмените изменения перед закрытием."
+
+#: src/editor_ui_actions.cpp:172 src/main.cpp:135
+msgid "Plainroot Editor"
+msgstr "Plainroot Editor"
+
+#: src/editor_ui_actions.cpp:174 src/editor_ui.cpp:108
+msgid "Untitled"
+msgstr "Без названия"
+
+#: src/editor_ui_actions.cpp:179 src/editor_ui.cpp:136
+#: src/editor_ui_files.cpp:67
+msgid "Save"
+msgstr "Сохранить"
+
+#: src/editor_ui_actions.cpp:180
+msgid "Overwrite"
+msgstr "Перезаписать"
+
+#: src/editor_ui_actions.cpp:192
+#, c-format
+msgid "Line %zu, column %zu · ASCII"
+msgstr "Строка %zu, столбец %zu · ASCII"
+
+#: src/editor_ui_actions.cpp:193
+#, c-format
+msgid "Line %zu, column %zu · UTF-8"
+msgstr "Строка %zu, столбец %zu · UTF-8"
+
+#: src/editor_ui_actions.cpp:199
+msgid "Modified"
+msgstr "Изменён"
+
+#: src/editor_ui.cpp:35
+msgid "Unable to load the default Material theme."
+msgstr "Не удалось загрузить стандартную тему Material."
+
+#: src/editor_ui.cpp:70
+msgid "Unable to resolve system fonts for the active language."
+msgstr "Не удалось найти системные шрифты для выбранного языка."
+
+#: src/editor_ui.cpp:76 src/editor_ui.cpp:176
+msgid "Unable to create the editor interface."
+msgstr "Не удалось создать интерфейс редактора."
+
+#: src/editor_ui.cpp:87 src/editor_ui.cpp:116
+msgid "Unable to assemble the editor interface."
+msgstr "Не удалось собрать интерфейс редактора."
+
+#: src/editor_ui.cpp:96 src/editor_ui.cpp:101
+msgid "Unable to create an editor control."
+msgstr "Не удалось создать элемент управления редактора."
+
+#: src/editor_ui.cpp:134
+msgid "New"
+msgstr "Создать"
+
+#: src/editor_ui.cpp:135 src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:66
+msgid "Open"
+msgstr "Открыть"
+
+#: src/editor_ui.cpp:137
+msgid "Save As"
+msgstr "Сохранить как"
+
+#: src/editor_ui.cpp:138
+msgid "Undo"
+msgstr "Отменить"
+
+#: src/editor_ui.cpp:139
+msgid "Redo"
+msgstr "Повторить"
+
+#: src/editor_ui.cpp:140 src/editor_ui_search.cpp:37
+msgid "Find and Replace"
+msgstr "Поиск и замена"
+
+#: src/editor_ui.cpp:141
+msgid "Go to Line"
+msgstr "Перейти к строке"
+
+#: src/editor_ui.cpp:142
+msgid "Revert"
+msgstr "Вернуть"
+
+#: src/editor_ui.cpp:160
+msgid "Document text"
+msgstr "Текст документа"
+
+#: src/editor_ui.cpp:162
+msgid "Unable to create the document editing area."
+msgstr "Не удалось создать область редактирования документа."
+
+#: src/editor_ui.cpp:166
+msgid "Ready."
+msgstr "Готово."
+
+#: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:61
+msgid "Open file"
+msgstr "Открыть файл"
+
+#: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
+#: src/editor_ui_files.cpp:70
+msgid "File path"
+msgstr "Путь к файлу"
+
+#: src/editor_ui_files.cpp:36
+msgid "Cancel"
+msgstr "Отмена"
+
+#: src/editor_ui_files.cpp:50
+msgid "Unable to create the file prompt."
+msgstr "Не удалось создать запрос пути к файлу."
+
+#: src/editor_ui_files.cpp:63
+msgid "Save file as"
+msgstr "Сохранить файл как"
+
+#: src/editor_ui_files.cpp:64
+msgid "Go to line"
+msgstr "Перейти к строке"
+
+#: src/editor_ui_files.cpp:67
+msgid "Go"
+msgstr "Перейти"
+
+#: src/editor_ui_files.cpp:69
+msgid "Line number"
+msgstr "Номер строки"
+
+#: src/editor_ui_files.cpp:93
+msgid "Unable to open the requested prompt."
+msgstr "Не удалось открыть запрошенное окно ввода."
+
+#: src/editor_ui_files.cpp:102
+msgid "Unable to read the prompt value."
+msgstr "Не удалось прочитать введённое значение."
+
+#: src/editor_ui_files.cpp:119
+msgid "Enter a positive line number."
+msgstr "Введите положительный номер строки."
+
+#: src/editor_ui_files.cpp:124
+msgid "That line is outside the document."
+msgstr "Эта строка находится за пределами документа."
+
+#: src/editor_ui_files.cpp:132
+msgid "Moved to the requested line."
+msgstr "Переход к указанной строке выполнен."
+
+#: src/editor_ui_files.cpp:159 src/editor_ui_files.cpp:174
+msgid "Enter a file path."
+msgstr "Введите путь к файлу."
+
+#: src/editor_ui_files.cpp:169
+msgid "File opened."
+msgstr "Файл открыт."
+
+#: src/editor_ui_files.cpp:181
+msgid "File changed on disk. Press Overwrite to replace it."
+msgstr "Файл на диске изменён. Нажмите «Перезаписать», чтобы заменить его."
+
+#: src/editor_ui_files.cpp:187
+msgid "File was saved, but disk durability could not be confirmed."
+msgstr "Файл сохранён, но не удалось подтвердить запись данных на диск."
+
+#: src/editor_ui_files.cpp:196
+msgid "File saved."
+msgstr "Файл сохранён."
+
+#: src/editor_ui_files.cpp:204
+msgid "File not found."
+msgstr "Файл не найден."
+
+#: src/editor_ui_files.cpp:207
+msgid "Permission denied while accessing the file."
+msgstr "Недостаточно прав для доступа к файлу."
+
+#: src/editor_ui_files.cpp:210
+msgid "This file is not valid UTF-8 text."
+msgstr "Файл содержит текст в неверной кодировке UTF-8."
+
+#: src/editor_ui_files.cpp:213
+msgid "Files larger than 64 MiB are not supported yet."
+msgstr "Файлы размером более 64 МиБ пока не поддерживаются."
+
+#: src/editor_ui_files.cpp:216
+msgid "This file contains unsupported binary data."
+msgstr "Файл содержит неподдерживаемые двоичные данные."
+
+#: src/editor_ui_files.cpp:219
+msgid "A directory cannot be opened as a text document."
+msgstr "Каталог нельзя открыть как текстовый документ."
+
+#: src/editor_ui_files.cpp:222
+msgid "Saving through a symbolic link is not supported."
+msgstr "Сохранение через символическую ссылку не поддерживается."
+
+#: src/editor_ui_files.cpp:225
+msgid "Unable to open this file."
+msgstr "Не удалось открыть этот файл."
+
+#: src/editor_ui_files.cpp:226
+msgid "Unable to save this file."
+msgstr "Не удалось сохранить этот файл."
+
+#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:44
+msgid "Find text"
+msgstr "Найти текст"
+
+#: src/editor_ui_search.cpp:40 src/editor_ui_search.cpp:77
+msgid "Replace with"
+msgstr "Заменить на"
+
+#: src/editor_ui_search.cpp:49
+msgid "Find Next"
+msgstr "Найти далее"
+
+#: src/editor_ui_search.cpp:52
+msgid "Replace"
+msgstr "Заменить"
+
+#: src/editor_ui_search.cpp:55
+msgid "Replace All"
+msgstr "Заменить всё"
+
+#: src/editor_ui_search.cpp:58
+msgid "Close"
+msgstr "Закрыть"
+
+#: src/editor_ui_search.cpp:79
+msgid "Unable to create the search controls."
+msgstr "Не удалось создать элементы поиска."
+
+#: src/editor_ui_search.cpp:96
+msgid "Unable to open find and replace."
+msgstr "Не удалось открыть поиск и замену."
+
+#: src/editor_ui_search.cpp:102
+msgid "Unable to read the search text."
+msgstr "Не удалось прочитать текст для поиска."
+
+#: src/editor_ui_search.cpp:106 src/editor_ui_search.cpp:133
+#: src/editor_ui_search.cpp:170
+msgid "Enter text to find."
+msgstr "Введите текст для поиска."
+
+#: src/editor_ui_search.cpp:114 src/editor_ui_search.cpp:146
+#: src/editor_ui_search.cpp:180
+msgid "No match found."
+msgstr "Совпадений не найдено."
+
+#: src/editor_ui_search.cpp:121
+msgid "Match selected."
+msgstr "Совпадение выделено."
+
+#: src/editor_ui_search.cpp:129 src/editor_ui_search.cpp:166
+msgid "Unable to read the search fields."
+msgstr "Не удалось прочитать поля поиска."
+
+#: src/editor_ui_search.cpp:154
+msgid "The replacement could not be applied."
+msgstr "Не удалось выполнить замену."
+
+#: src/editor_ui_search.cpp:158
+msgid "Text replaced."
+msgstr "Текст заменён."
+
+#: src/editor_ui_search.cpp:176
+msgid "The replacements could not be applied."
+msgstr "Не удалось выполнить замены."
+
+#: src/editor_ui_search.cpp:185
+#, c-format
+msgid "Replaced %zu matches."
+msgstr "Заменено совпадений: %zu."
+
+#: src/main.cpp:25
+msgid "Usage: plainroot-editor [--font FONT_PATH] [FILE]"
+msgstr "Использование: plainroot-editor [--font ПУТЬ_К_ШРИФТУ] [ФАЙЛ]"
+
+#: src/main.cpp:37
+msgid "Create a new document"
+msgstr "Создать новый документ"
+
+#: src/main.cpp:38
+msgid "Open a document"
+msgstr "Открыть документ"
+
+#: src/main.cpp:39
+msgid "Save the document"
+msgstr "Сохранить документ"
+
+#: src/main.cpp:40
+msgid "Save the document to another path"
+msgstr "Сохранить документ по другому пути"
+
+#: src/main.cpp:42
+msgid "Undo the last edit"
+msgstr "Отменить последнее изменение"
+
+#: src/main.cpp:43
+msgid "Redo the last edit"
+msgstr "Повторить последнее изменение"
+
+#: src/main.cpp:45
+msgid "Find and replace text"
+msgstr "Найти и заменить текст"
+
+#: src/main.cpp:47
+msgid "Go to a line"
+msgstr "Перейти к строке"
+
+#: src/main.cpp:145
+msgid "Unable to read the active theme."
+msgstr "Не удалось прочитать активную тему."
+
+#: src/main.cpp:163
+msgid "Unable to register editor shortcuts."
+msgstr "Не удалось зарегистрировать сочетания клавиш редактора."

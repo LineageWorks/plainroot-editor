@@ -1,0 +1,184 @@
+#include "editor_ui.hpp"
+
+#include <plainroot/i18n/i18n.h>
+#include <plainroot/ui/theme.h>
+
+#include <array>
+#include <string_view>
+
+namespace plainroot::editor {
+namespace {
+
+#define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
+
+std::uint32_t length(const char* text) {
+  return static_cast<std::uint32_t>(std::string_view(text).size());
+}
+
+void set_error(std::string* error, const char* message) {
+  if (error != nullptr) *error = message;
+}
+
+}  // namespace
+
+EditorUi::~EditorUi() {
+  if (app_bar_ != nullptr) plainroot_toolkit_app_bar_destroy(app_bar_);
+  if (context_ != nullptr) plainroot_ui_context_destroy(context_);
+}
+
+bool EditorUi::initialize(const std::string& font_path,
+                          const char* language_tag, std::string* error) {
+  plainroot_ui_theme_v5 theme{};
+  theme.struct_size = sizeof(theme);
+  if (plainroot_ui_theme_default_v5(PLAINROOT_UI_THEME_DARK, &theme) !=
+      PLAINROOT_UI_RESULT_OK) {
+    set_error(error, _("Unable to load the default Material theme."));
+    return false;
+  }
+
+  plainroot_ui_context_options_v1 base{};
+  base.struct_size = sizeof(base);
+  text_direction_ =
+      plainroot_i18n_get_layout_direction_for_tag_v1(language_tag) ==
+              PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
+          ? PLAINROOT_UI_TEXT_RTL
+          : PLAINROOT_UI_TEXT_LTR;
+  base.text_direction = text_direction_;
+  base.language = language_tag;
+  plainroot_ui_context_options_v2 v2{};
+  v2.struct_size = sizeof(v2);
+  v2.base = base;
+  plainroot_ui_context_options_v3 v3{};
+  v3.struct_size = sizeof(v3);
+  v3.base = v2;
+  v3.theme = &theme.base.base.base;
+  plainroot_ui_context_options_v4 v4{};
+  v4.struct_size = sizeof(v4);
+  v4.base = v3;
+  v4.theme = &theme.base.base;
+  plainroot_ui_context_options_v5 v5{};
+  v5.struct_size = sizeof(v5);
+  v5.base = v4;
+  v5.theme = &theme.base;
+
+  plainroot_toolkit_font_resolver_options_v1 font_options{};
+  font_options.struct_size = sizeof(font_options);
+  font_options.language = language_tag;
+  font_options.font_file_utf8 = font_path.empty() ? nullptr : font_path.c_str();
+  auto* fonts = plainroot_toolkit_font_set_create_v1(&font_options);
+  if (fonts == nullptr) {
+    set_error(error, _("Unable to resolve system fonts for the active language."));
+    return false;
+  }
+  context_ = plainroot_toolkit_ui_context_create_with_fonts_v1(fonts, &v5);
+  plainroot_toolkit_font_set_destroy(fonts);
+  if (context_ == nullptr) {
+    set_error(error, _("Unable to create the editor interface."));
+    return false;
+  }
+  return build(error);
+}
+
+bool EditorUi::append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
+                      std::string* error) {
+  if (parent != nullptr && child != nullptr &&
+      plainroot_ui_widget_add_child_v1(parent, child) == PLAINROOT_UI_RESULT_OK)
+    return true;
+  set_error(error, _("Unable to assemble the editor interface."));
+  return false;
+}
+
+plainroot_ui_widget* EditorUi::make_button(const char* label,
+                                           std::string* error) {
+  auto* button = plainroot_ui_button_create_v1(
+      context_, label, length(label), 0.0F, button_activated, this);
+  if (button == nullptr) {
+    set_error(error, _("Unable to create an editor control."));
+    return nullptr;
+  }
+  if (plainroot_ui_widget_set_text_direction_v1(button, text_direction_) !=
+      PLAINROOT_UI_RESULT_OK) {
+    set_error(error, _("Unable to create an editor control."));
+    return nullptr;
+  }
+  return button;
+}
+
+bool EditorUi::build(std::string* error) {
+  const char* initial_title = _("Untitled");
+  plainroot_toolkit_app_bar_options_v1 app_bar_options{};
+  app_bar_options.struct_size = sizeof(app_bar_options);
+  app_bar_options.title_utf8 = initial_title;
+  app_bar_options.title_length = length(initial_title);
+  if (plainroot_toolkit_app_bar_create_v1(context_, &app_bar_options,
+                                          &app_bar_) !=
+      PLAINROOT_TOOLKIT_RESULT_OK) {
+    set_error(error, _("Unable to assemble the editor interface."));
+    return false;
+  }
+
+  auto* root = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
+  auto* padding = plainroot_ui_padding_create_v1(
+      context_, 12.0F, 8.0F, 12.0F, 8.0F, 1.0F);
+  auto* content = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+  auto* actions = plainroot_ui_wrap_create_v1(context_, 6.0F, 6.0F, 0.0F);
+  if (root == nullptr || padding == nullptr || content == nullptr ||
+      actions == nullptr ||
+      !append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
+      !append(root, padding, error) || !append(padding, content, error) ||
+      !append(content, actions, error))
+    return false;
+
+  new_button_ = make_button(_("New"), error);
+  open_button_ = make_button(_("Open"), error);
+  save_button_ = make_button(_("Save"), error);
+  save_as_button_ = make_button(_("Save As"), error);
+  undo_button_ = make_button(_("Undo"), error);
+  redo_button_ = make_button(_("Redo"), error);
+  find_button_ = make_button(_("Find and Replace"), error);
+  go_to_line_button_ = make_button(_("Go to Line"), error);
+  revert_button_ = make_button(_("Revert"), error);
+  const std::array<plainroot_ui_widget*, 9> action_buttons = {
+      new_button_, open_button_, save_button_, save_as_button_, undo_button_,
+      redo_button_, find_button_, go_to_line_button_, revert_button_};
+  for (auto* button : action_buttons) {
+    if (button == nullptr || !append(actions, button, error)) return false;
+    (void)plainroot_ui_button_set_style_v1(
+        button, PLAINROOT_UI_BUTTON_STYLE_FLAT);
+  }
+
+  const auto& text = document_->text();
+  text_area_ = plainroot_ui_text_area_create_v1(
+      context_, text.data(), static_cast<std::uint32_t>(text.size()), nullptr,
+      0, static_cast<std::uint32_t>(Document::kMaximumFileBytes), 32, 1.0F,
+      text_changed, this);
+  if (text_area_ == nullptr ||
+      !append(content, text_area_, error) ||
+      plainroot_ui_widget_set_accessible_name_v1(
+          text_area_, _("Document text"), length(_("Document text"))) !=
+          PLAINROOT_UI_RESULT_OK) {
+    set_error(error, _("Unable to create the document editing area."));
+    return false;
+  }
+
+  const char* ready = _("Ready.");
+  status_label_ = plainroot_ui_label_create_v1(
+      context_, ready, length(ready),
+      PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
+  if (status_label_ == nullptr || !append(content, status_label_, error))
+    return false;
+
+  if (!build_prompt_dialog(error) || !build_find_dialog(error)) return false;
+  if (plainroot_ui_context_set_root_v1(context_, root) !=
+      PLAINROOT_UI_RESULT_OK) {
+    set_error(error, _("Unable to create the editor interface."));
+    return false;
+  }
+  update_title();
+  update_status_position();
+  return true;
+}
+
+}  // namespace plainroot::editor
