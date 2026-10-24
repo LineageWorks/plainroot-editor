@@ -32,11 +32,17 @@ class EditorUi final {
 
  private:
   enum class PromptKind { none, open, save_as, go_to_line };
+  enum class FileAction { new_document, open, save, save_as, close, exit };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
+  static void file_menu_action_activated(void* user_data,
+                                         plainroot_ui_widget* action);
+  static void file_menu_item_activated(void* user_data,
+                                       plainroot_ui_widget* item);
 
   bool build(std::string* error);
+  bool build_file_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
   bool build_find_dialog(std::string* error);
   bool append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
@@ -44,6 +50,9 @@ class EditorUi final {
   plainroot_ui_widget* make_button(const char* label,
                                    std::string* error);
   void activate_button(plainroot_ui_widget* widget);
+  void activate_file_action(FileAction action);
+  void activate_file_menu_item(plainroot_ui_widget* item);
+  void toggle_file_menu(plainroot_ui_widget* action);
   void handle_shortcut(const char* action_id);
   void set_status(const char* message);
   void update_title();
@@ -68,12 +77,15 @@ class EditorUi final {
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
+  plainroot_ui_widget* file_menu_ = nullptr;
+  plainroot_ui_widget* file_menu_new_item_ = nullptr;
+  plainroot_ui_widget* file_menu_open_item_ = nullptr;
+  plainroot_ui_widget* file_menu_save_item_ = nullptr;
+  plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
+  plainroot_ui_widget* file_menu_close_item_ = nullptr;
+  plainroot_ui_widget* file_menu_exit_item_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
   plainroot_ui_widget* status_label_ = nullptr;
-  plainroot_ui_widget* new_button_ = nullptr;
-  plainroot_ui_widget* open_button_ = nullptr;
-  plainroot_ui_widget* save_button_ = nullptr;
-  plainroot_ui_widget* save_as_button_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;
   plainroot_ui_widget* redo_button_ = nullptr;
   plainroot_ui_widget* find_button_ = nullptr;

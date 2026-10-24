@@ -105,11 +105,23 @@ plainroot_ui_widget* EditorUi::make_button(const char* label,
 }
 
 bool EditorUi::build(std::string* error) {
+  if (!build_file_menu(error)) return false;
+
   const char* initial_title = _("Untitled");
+  const char* file_menu_name = _("File menu");
+  plainroot_toolkit_app_bar_action_v1 file_menu_action{};
+  file_menu_action.struct_size = sizeof(file_menu_action);
+  file_menu_action.icon = PLAINROOT_UI_ICON_MENU;
+  file_menu_action.accessible_name_utf8 = file_menu_name;
+  file_menu_action.accessible_name_length = length(file_menu_name);
+  file_menu_action.activated = file_menu_action_activated;
+  file_menu_action.user_data = this;
   plainroot_toolkit_app_bar_options_v1 app_bar_options{};
   app_bar_options.struct_size = sizeof(app_bar_options);
   app_bar_options.title_utf8 = initial_title;
   app_bar_options.title_length = length(initial_title);
+  app_bar_options.actions = &file_menu_action;
+  app_bar_options.action_count = 1;
   if (plainroot_toolkit_app_bar_create_v1(context_, &app_bar_options,
                                           &app_bar_) !=
       PLAINROOT_TOOLKIT_RESULT_OK) {
@@ -131,18 +143,14 @@ bool EditorUi::build(std::string* error) {
       !append(content, actions, error))
     return false;
 
-  new_button_ = make_button(_("New"), error);
-  open_button_ = make_button(_("Open"), error);
-  save_button_ = make_button(_("Save"), error);
-  save_as_button_ = make_button(_("Save As"), error);
   undo_button_ = make_button(_("Undo"), error);
   redo_button_ = make_button(_("Redo"), error);
   find_button_ = make_button(_("Find and Replace"), error);
   go_to_line_button_ = make_button(_("Go to Line"), error);
   revert_button_ = make_button(_("Revert"), error);
-  const std::array<plainroot_ui_widget*, 9> action_buttons = {
-      new_button_, open_button_, save_button_, save_as_button_, undo_button_,
-      redo_button_, find_button_, go_to_line_button_, revert_button_};
+  const std::array<plainroot_ui_widget*, 5> action_buttons = {
+      undo_button_, redo_button_, find_button_, go_to_line_button_,
+      revert_button_};
   for (auto* button : action_buttons) {
     if (button == nullptr || !append(actions, button, error)) return false;
     (void)plainroot_ui_button_set_style_v1(

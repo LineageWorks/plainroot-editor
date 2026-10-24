@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-24 11:30+0300\n"
+"POT-Creation-Date: 2026-10-24 11:47+0300\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -17,74 +17,63 @@ msgstr ""
 msgid "The document change could not be recorded."
 msgstr "تعذّر تسجيل التغيير في المستند."
 
-#: src/editor_ui_actions.cpp:50
-msgid "Save or revert this document before creating another."
-msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل إنشاء مستند آخر."
-
-#: src/editor_ui_actions.cpp:55
-msgid "New document."
-msgstr "مستند جديد."
-
-#: src/editor_ui_actions.cpp:60 src/editor_ui_files.cpp:155
-msgid "Save or revert this document before opening another."
-msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل فتح مستند آخر."
-
-#: src/editor_ui_actions.cpp:79
+#: src/editor_ui_actions.cpp:53
 msgid "Edit undone."
 msgstr "تم التراجع عن التعديل."
 
-#: src/editor_ui_actions.cpp:81
+#: src/editor_ui_actions.cpp:55
 msgid "Nothing to undo."
 msgstr "لا توجد تعديلات للتراجع عنها."
 
-#: src/editor_ui_actions.cpp:90
+#: src/editor_ui_actions.cpp:64
 msgid "Edit redone."
 msgstr "تمت إعادة التعديل."
 
-#: src/editor_ui_actions.cpp:92
+#: src/editor_ui_actions.cpp:66
 msgid "Nothing to redo."
 msgstr "لا توجد تعديلات لإعادتها."
 
-#: src/editor_ui_actions.cpp:106
+#: src/editor_ui_actions.cpp:80
 msgid "The document has no unsaved changes."
 msgstr "لا توجد تغييرات غير محفوظة في المستند."
 
-#: src/editor_ui_actions.cpp:111
+#: src/editor_ui_actions.cpp:85
 msgid "Changes reverted."
 msgstr "تم التراجع عن التغييرات."
 
-#: src/editor_ui_actions.cpp:160
+#: src/editor_ui_actions.cpp:134 src/editor_ui_menu.cpp:135
+#: src/editor_ui_menu.cpp:145
 msgid "Save or revert changes before closing."
 msgstr "احفظ التغييرات أو تراجع عنها قبل الإغلاق."
 
-#: src/editor_ui_actions.cpp:172 src/main.cpp:135
+#: src/editor_ui_actions.cpp:146 src/main.cpp:135
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:174 src/editor_ui.cpp:108
+#: src/editor_ui_actions.cpp:148 src/editor_ui.cpp:110
 msgid "Untitled"
 msgstr "بلا عنوان"
 
-#: src/editor_ui_actions.cpp:179 src/editor_ui.cpp:136
+#: src/editor_ui_actions.cpp:153 src/editor_ui_menu.cpp:28
 #: src/editor_ui_files.cpp:67
 msgid "Save"
 msgstr "حفظ"
 
-#: src/editor_ui_actions.cpp:180
+#: src/editor_ui_actions.cpp:154
 msgid "Overwrite"
 msgstr "استبدال"
 
-#: src/editor_ui_actions.cpp:192
+#: src/editor_ui_actions.cpp:167
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "السطر %zu، العمود %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:193
+#: src/editor_ui_actions.cpp:168
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "السطر %zu، العمود %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:199
+#: src/editor_ui_actions.cpp:174
 msgid "Modified"
 msgstr "معدّل"
 
@@ -96,61 +85,94 @@ msgstr "تعذّر تحميل سمة Material الافتراضية."
 msgid "Unable to resolve system fonts for the active language."
 msgstr "تعذّر العثور على خطوط النظام للغة النشطة."
 
-#: src/editor_ui.cpp:76 src/editor_ui.cpp:176
+#: src/editor_ui.cpp:76 src/editor_ui.cpp:184
 msgid "Unable to create the editor interface."
 msgstr "تعذّر إنشاء واجهة المحرّر."
 
-#: src/editor_ui.cpp:87 src/editor_ui.cpp:116
+#: src/editor_ui.cpp:87 src/editor_ui.cpp:128
 msgid "Unable to assemble the editor interface."
 msgstr "تعذّر تكوين واجهة المحرّر."
 
-#: src/editor_ui.cpp:96 src/editor_ui.cpp:101
+#: src/editor_ui.cpp:96 src/editor_ui.cpp:101 src/editor_ui_menu.cpp:47
 msgid "Unable to create an editor control."
 msgstr "تعذّر إنشاء عنصر تحكّم للمحرّر."
 
-#: src/editor_ui.cpp:134
-msgid "New"
-msgstr "جديد"
+#: src/editor_ui.cpp:111
+msgid "File menu"
+msgstr "قائمة الملف"
 
-#: src/editor_ui.cpp:135 src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:66
-msgid "Open"
-msgstr "فتح"
-
-#: src/editor_ui.cpp:137
-msgid "Save As"
-msgstr "حفظ باسم"
-
-#: src/editor_ui.cpp:138
+#: src/editor_ui.cpp:146
 msgid "Undo"
 msgstr "تراجع"
 
-#: src/editor_ui.cpp:139
+#: src/editor_ui.cpp:147
 msgid "Redo"
 msgstr "إعادة"
 
-#: src/editor_ui.cpp:140 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:148 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "بحث واستبدال"
 
-#: src/editor_ui.cpp:141
+#: src/editor_ui.cpp:149
 msgid "Go to Line"
 msgstr "انتقال إلى سطر"
 
-#: src/editor_ui.cpp:142
+#: src/editor_ui.cpp:150
 msgid "Revert"
 msgstr "تراجع عن التغييرات"
 
-#: src/editor_ui.cpp:160
+#: src/editor_ui.cpp:168
 msgid "Document text"
 msgstr "نص المستند"
 
-#: src/editor_ui.cpp:162
+#: src/editor_ui.cpp:170
 msgid "Unable to create the document editing area."
 msgstr "تعذّر إنشاء مساحة تحرير المستند."
 
-#: src/editor_ui.cpp:166
+#: src/editor_ui.cpp:174
 msgid "Ready."
 msgstr "جاهز."
+
+#: src/editor_ui_menu.cpp:21
+msgid "New"
+msgstr "جديد"
+
+#: src/editor_ui_menu.cpp:24 src/editor_ui_files.cpp:33
+#: src/editor_ui_files.cpp:66
+msgid "Open"
+msgstr "فتح"
+
+#: src/editor_ui_menu.cpp:31
+msgid "Save As"
+msgstr "حفظ باسم"
+
+#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+msgid "Close"
+msgstr "إغلاق"
+
+#: src/editor_ui_menu.cpp:39
+msgid "Exit"
+msgstr "خروج"
+
+#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+msgid "Unable to open the File menu."
+msgstr "تعذّر فتح قائمة الملف."
+
+#: src/editor_ui_menu.cpp:112
+msgid "Save or revert this document before creating another."
+msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل إنشاء مستند آخر."
+
+#: src/editor_ui_menu.cpp:118
+msgid "New document."
+msgstr "مستند جديد."
+
+#: src/editor_ui_menu.cpp:122 src/editor_ui_files.cpp:155
+msgid "Save or revert this document before opening another."
+msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل فتح مستند آخر."
+
+#: src/editor_ui_menu.cpp:141
+msgid "Document closed."
+msgstr "تم إغلاق المستند."
 
 #: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:61
 msgid "Open file"
@@ -280,10 +302,6 @@ msgstr "استبدال"
 #: src/editor_ui_search.cpp:55
 msgid "Replace All"
 msgstr "استبدال الكل"
-
-#: src/editor_ui_search.cpp:58
-msgid "Close"
-msgstr "إغلاق"
 
 #: src/editor_ui_search.cpp:79
 msgid "Unable to create the search controls."

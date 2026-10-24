@@ -45,32 +45,6 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
-  if (widget == new_button_) {
-    if (document_->dirty()) {
-      set_status(_("Save or revert this document before creating another."));
-      return;
-    }
-    document_->new_document();
-    sync_text_area();
-    set_status(_("New document."));
-    return;
-  }
-  if (widget == open_button_) {
-    if (document_->dirty()) {
-      set_status(_("Save or revert this document before opening another."));
-      return;
-    }
-    show_prompt(PromptKind::open);
-    return;
-  }
-  if (widget == save_button_) {
-    save(false);
-    return;
-  }
-  if (widget == save_as_button_) {
-    save(true);
-    return;
-  }
   if (widget == undo_button_) {
     Selection selection;
     if (document_->undo(&selection)) {
@@ -140,10 +114,10 @@ void EditorUi::shortcut_activated(
 void EditorUi::handle_shortcut(const char* action_id) {
   if (action_id == nullptr) return;
   const std::string_view action(action_id);
-  if (action == "new") activate_button(new_button_);
-  else if (action == "open") activate_button(open_button_);
-  else if (action == "save") activate_button(save_button_);
-  else if (action == "save-as") activate_button(save_as_button_);
+  if (action == "new") activate_file_action(FileAction::new_document);
+  else if (action == "open") activate_file_action(FileAction::open);
+  else if (action == "save") activate_file_action(FileAction::save);
+  else if (action == "save-as") activate_file_action(FileAction::save_as);
   else if (action == "undo") activate_button(undo_button_);
   else if (action == "redo") activate_button(redo_button_);
   else if (action == "find") activate_button(find_button_);
@@ -179,7 +153,8 @@ void EditorUi::update_title() {
                                ? _("Save")
                                : _("Overwrite");
   (void)plainroot_ui_widget_set_text_v1(
-      save_button_, save_label, static_cast<std::uint32_t>(std::strlen(save_label)));
+      file_menu_save_item_, save_label,
+      static_cast<std::uint32_t>(std::strlen(save_label)));
 }
 
 void EditorUi::update_status_position() {
