@@ -22,7 +22,6 @@ enum class SourceError {
   open_failed,
   io_error,
   invalid_text,
-  line_too_large,
   result_too_large,
   out_of_memory,
   out_of_range,
@@ -64,6 +63,8 @@ enum class RequestStatus {
 struct ViewLine final {
   std::uint64_t line_number = 0;
   std::uint64_t document_byte_offset = 0;
+  std::uint64_t byte_length = 0;
+  bool oversized = false;
   std::string utf8;
 };
 
@@ -163,6 +164,7 @@ private:
   SourceError read_view(const Request &request, ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
+                        std::uint64_t *line_byte_length, bool *oversized,
                         std::int32_t *native_error, bool retain_text);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
   void publish_failure(SourceError error, std::int32_t native_error);

@@ -199,7 +199,9 @@ int main(int argc, char **argv) {
     for (const auto &line : completion.lines) {
       std::cout << "  line=" << line.line_number
                 << " document-byte-offset=" << line.document_byte_offset
-                << " utf8-bytes=" << line.utf8.size() << '\n';
+                << " utf8-bytes=" << line.byte_length
+                << " oversized=" << (line.oversized ? "yes" : "no")
+                << (line.oversized ? " (metadata only)" : "") << '\n';
     }
 
     if (completion.error != SourceError::none) {

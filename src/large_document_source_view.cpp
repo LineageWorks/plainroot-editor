@@ -55,9 +55,11 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   for (std::uint64_t line_number = anchor.line_number;; ++line_number) {
     std::string text;
     std::uint64_t next_byte_offset = byte_offset;
-    const SourceError error =
-        read_line(byte_offset, &text, &next_byte_offset, &native_error,
-                  line_number >= request.first_line);
+    std::uint64_t line_byte_length = 0;
+    bool oversized = false;
+    const SourceError error = read_line(
+        byte_offset, &text, &next_byte_offset, &line_byte_length, &oversized,
+        &native_error, line_number >= request.first_line);
     if (error != SourceError::none) {
       completion->native_error = native_error;
       completion->lines.clear();
@@ -73,7 +75,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         return SourceError::result_too_large;
       }
       completion->lines.push_back(
-          {line_number, byte_offset, std::move(text)});
+          {line_number, byte_offset, line_byte_length, oversized,
+           std::move(text)});
     }
     byte_offset = next_byte_offset;
     if (line_number == last_line)
@@ -86,11 +89,16 @@ SourceError LargeDocumentSource::read_view(const Request &request,
 SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
                                            std::string *line,
                                            std::uint64_t *next_byte_offset,
+                                           std::uint64_t *line_byte_length,
+                                           bool *oversized,
                                            std::int32_t *native_error,
                                            bool retain_text) {
-  if (line == nullptr || next_byte_offset == nullptr)
+  if (line == nullptr || next_byte_offset == nullptr ||
+      line_byte_length == nullptr || oversized == nullptr)
     return SourceError::io_error;
   line->clear();
+  *line_byte_length = 0;
+  *oversized = false;
   if (editable_ == nullptr || byte_offset > editable_->size_bytes())
     return SourceError::out_of_range;
 
@@ -142,10 +150,16 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
         *next_byte_offset = offset + 1;
         return SourceError::none;
       } else {
-        if (retain_text) {
-          if (line->size() >= kMaximumLineBytes)
-            return SourceError::line_too_large;
-          line->push_back(static_cast<char>(value));
+        if (*line_byte_length == std::numeric_limits<std::uint64_t>::max())
+          return SourceError::io_error;
+        ++*line_byte_length;
+        if (retain_text && !*oversized) {
+          if (line->size() == kMaximumLineBytes) {
+            *oversized = true;
+            line->clear();
+          } else {
+            line->push_back(static_cast<char>(value));
+          }
         }
       }
     }

@@ -339,8 +339,6 @@ const char *source_error_name(SourceError error) {
     return "io-error";
   case SourceError::invalid_text:
     return "invalid-text";
-  case SourceError::line_too_large:
-    return "line-too-large";
   case SourceError::result_too_large:
     return "result-too-large";
   case SourceError::out_of_memory:

@@ -124,12 +124,14 @@ bool run_edit_demo(LargeDocumentSource &source,
             << " line-count=" << completion.known_line_starts
             << " exact=" << (completion.line_count_exact ? "yes" : "no")
             << " first-line-bytes="
-            << (completion.lines.empty() ? 0 : completion.lines.front().utf8.size())
+            << (completion.lines.empty() ? 0 : completion.lines.front().byte_length)
             << '\n';
   for (const auto &line : completion.lines)
     std::cout << "  line=" << line.line_number
               << " document-byte-offset=" << line.document_byte_offset
-              << " utf8-bytes=" << line.utf8.size() << '\n';
+              << " utf8-bytes=" << line.byte_length
+              << " oversized=" << (line.oversized ? "yes" : "no")
+              << (line.oversized ? " (metadata only)" : "") << '\n';
   return true;
 }
 
