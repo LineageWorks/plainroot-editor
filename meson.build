@@ -58,6 +58,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-probe',
     large_document_source_files + [
       'src/large_document_edit_demo.cpp',
+      'src/large_document_benchmark.cpp',
       'src/large_document_probe.cpp',
     ],
     include_directories: include_directories('src'),

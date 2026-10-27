@@ -1,4 +1,5 @@
 #include "large_document_history_prototype.hpp"
+#include "large_document_benchmark.hpp"
 #include "large_document_edit_demo.hpp"
 #include "large_document_source_prototype.hpp"
 
@@ -98,7 +99,7 @@ bool run_history_demo(std::size_t byte_budget) {
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "usage: " << argv[0]
-              << " FILE [FIRST_LINE [COUNT]] [--history-demo BYTES] [--edit-demo]\n";
+              << " FILE [FIRST_LINE [COUNT]] [--history-demo BYTES] [--edit-demo] [--benchmark]\n";
     return 2;
   }
 
@@ -108,6 +109,7 @@ int main(int argc, char **argv) {
   bool have_count = false;
   bool have_history_budget = false;
   bool have_edit_demo = false;
+  bool have_benchmark = false;
   std::uint64_t history_budget = 0;
   for (int index = 2; index < argc; ++index) {
     const std::string_view argument(argv[index]);
@@ -121,6 +123,8 @@ int main(int argc, char **argv) {
       have_history_budget = true;
     } else if (argument == "--edit-demo") {
       have_edit_demo = true;
+    } else if (argument == "--benchmark") {
+      have_benchmark = true;
     } else {
       std::uint64_t value = 0;
       if (!parse_u64(argument, &value)) {
@@ -147,6 +151,14 @@ int main(int argc, char **argv) {
   if (parsed_count == 0) {
     std::cerr << "COUNT must be greater than zero\n";
     return 2;
+  }
+
+  if (have_benchmark) {
+    if (have_first_line || have_count || have_history_budget || have_edit_demo) {
+      std::cerr << "--benchmark cannot be combined with other probe options\n";
+      return 2;
+    }
+    return run_large_document_benchmark(argv[1]) ? 0 : 1;
   }
 
   LargeDocumentSource source(argv[1]);
