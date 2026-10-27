@@ -12,7 +12,7 @@ project(
   ],
 )
 
-toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.17.0')
+toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.21.0')
 ui_dep = dependency('plainroot-ui', version: '>= 0.24.0')
 core_dep = dependency('plainroot-core', version: '>= 0.5.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
@@ -28,6 +28,8 @@ executable(
     'src/editor_ui.cpp',
     'src/editor_ui_actions.cpp',
     'src/editor_ui_menu.cpp',
+    'src/editor_ui_chooser.cpp',
+    'src/editor_ui_folder.cpp',
     'src/editor_ui_files.cpp',
     'src/editor_ui_async.cpp',
     'src/editor_ui_watch.cpp',

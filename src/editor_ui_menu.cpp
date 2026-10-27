@@ -23,6 +23,9 @@ bool EditorUi::build_file_menu(std::string* error) {
   file_menu_open_item_ = plainroot_ui_menu_item_create_v1(
       context_, _("Open"), length(_("Open")), 0.0F,
       file_menu_item_activated, this);
+  file_menu_open_folder_item_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Open Folder"), length(_("Open Folder")), 0.0F,
+      file_menu_item_activated, this);
   file_menu_reload_item_ = plainroot_ui_menu_item_create_v1(
       context_, _("Reload from Disk"), length(_("Reload from Disk")), 0.0F,
       file_menu_item_activated, this);
@@ -43,7 +46,9 @@ bool EditorUi::build_file_menu(std::string* error) {
       file_menu_item_activated, this);
 
   if (file_menu_ == nullptr || file_menu_new_item_ == nullptr ||
-      file_menu_open_item_ == nullptr || file_menu_reload_item_ == nullptr ||
+      file_menu_open_item_ == nullptr ||
+      file_menu_open_folder_item_ == nullptr ||
+      file_menu_reload_item_ == nullptr ||
       open_separator == nullptr ||
       file_menu_save_item_ == nullptr || file_menu_save_as_item_ == nullptr ||
       close_separator == nullptr || file_menu_close_item_ == nullptr ||
@@ -54,6 +59,7 @@ bool EditorUi::build_file_menu(std::string* error) {
 
   return append(file_menu_, file_menu_new_item_, error) &&
          append(file_menu_, file_menu_open_item_, error) &&
+         append(file_menu_, file_menu_open_folder_item_, error) &&
          append(file_menu_, file_menu_reload_item_, error) &&
          append(file_menu_, open_separator, error) &&
          append(file_menu_, file_menu_save_item_, error) &&
@@ -99,6 +105,8 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
     activate_file_action(FileAction::new_document);
   } else if (item == file_menu_open_item_) {
     activate_file_action(FileAction::open);
+  } else if (item == file_menu_open_folder_item_) {
+    activate_file_action(FileAction::open_folder);
   } else if (item == file_menu_reload_item_) {
     activate_file_action(FileAction::reload_from_disk);
   } else if (item == file_menu_save_item_) {
@@ -113,8 +121,9 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
 }
 
 void EditorUi::activate_file_action(FileAction action) {
-  if (open_pending_ && action != FileAction::exit) {
-    set_status(_("Please wait while the file opens."));
+  if ((open_pending_ || folder_listing_pending_) &&
+      action != FileAction::exit) {
+    set_status(_("Please wait for the current file operation to finish."));
     return;
   }
   switch (action) {
@@ -135,7 +144,14 @@ void EditorUi::activate_file_action(FileAction action) {
         set_status(_("Save or revert this document before opening another."));
         return;
       }
-      show_prompt(PromptKind::open);
+      show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES);
+      return;
+    case FileAction::open_folder:
+      if (document_->dirty()) {
+        set_status(_("Save or revert this document before opening another."));
+        return;
+      }
+      show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SELECT_FOLDER);
       return;
     case FileAction::reload_from_disk:
       if (!document_->has_path()) {

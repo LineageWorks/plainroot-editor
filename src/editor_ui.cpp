@@ -137,12 +137,42 @@ bool EditorUi::build(std::string* error) {
   auto* content = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
   auto* actions = plainroot_ui_wrap_create_v1(context_, 6.0F, 6.0F, 0.0F);
+  editor_pane_ = plainroot_ui_split_pane_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.25F, 0.0F, 320.0F, 1.0F,
+      1.0F);
+  folder_sidebar_ = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+  auto* folder_heading = plainroot_ui_label_create_v1(
+      context_, _("Files"), length(_("Files")),
+      PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
+  auto* folder_scroll = plainroot_ui_vertical_scroll_area_create_v1(
+      context_, 220.0F, 0.0F, 1.0F);
+  folder_file_list_ = plainroot_ui_list_create_v1(context_, 1.0F);
+  const char* empty_folder_message = _("No files in this folder.");
+  folder_empty_label_ = plainroot_ui_label_create_v1(
+      context_, empty_folder_message, length(empty_folder_message),
+      PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
   if (root == nullptr || padding == nullptr || content == nullptr ||
-      actions == nullptr ||
+      actions == nullptr || editor_pane_ == nullptr ||
+      folder_sidebar_ == nullptr || folder_heading == nullptr ||
+      folder_scroll == nullptr || folder_file_list_ == nullptr ||
+      folder_empty_label_ == nullptr ||
       !append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
       !append(root, padding, error) || !append(padding, content, error) ||
-      !append(content, actions, error))
+      !append(content, actions, error) ||
+      !append(content, editor_pane_, error) ||
+      !append(editor_pane_, folder_sidebar_, error) ||
+      !append(folder_sidebar_, folder_heading, error) ||
+      !append(folder_sidebar_, folder_scroll, error) ||
+      !append(folder_scroll, folder_file_list_, error) ||
+      !append(folder_sidebar_, folder_empty_label_, error))
     return false;
+  (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, 0);
+  (void)plainroot_ui_widget_set_accessible_name_v1(
+      folder_sidebar_, _("Folder files"), length(_("Folder files")));
+  (void)plainroot_ui_widget_set_accessible_name_v1(
+      folder_file_list_, _("Files in selected folder"),
+      length(_("Files in selected folder")));
 
   undo_button_ = make_button(_("Undo"), error);
   redo_button_ = make_button(_("Redo"), error);
@@ -164,7 +194,7 @@ bool EditorUi::build(std::string* error) {
       0, static_cast<std::uint32_t>(Document::kMaximumFileBytes), 32, 1.0F,
       text_changed, this);
   if (text_area_ == nullptr ||
-      !append(content, text_area_, error) ||
+      !append(editor_pane_, text_area_, error) ||
       plainroot_ui_widget_set_accessible_name_v1(
           text_area_, _("Document text"), length(_("Document text"))) !=
           PLAINROOT_UI_RESULT_OK) {

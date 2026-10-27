@@ -45,7 +45,12 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
-  if (open_pending_) return;
+  if (open_pending_ || folder_listing_pending_) return;
+  if (const auto found = folder_file_paths_.find(widget);
+      found != folder_file_paths_.end()) {
+    submit_open_path(found->second);
+    return;
+  }
   if (widget == undo_button_) {
     Selection selection;
     if (document_->undo(&selection)) {
@@ -73,7 +78,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (widget == go_to_line_button_) {
-    show_prompt(PromptKind::go_to_line);
+    show_go_to_line_prompt();
     return;
   }
   if (widget == revert_button_) {
@@ -140,6 +145,8 @@ void EditorUi::set_status(const char* message) {
   if (status_label_ != nullptr && message != nullptr)
     (void)plainroot_ui_widget_set_text_v1(status_label_, message,
                                           length(message));
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
 }
 
 void EditorUi::update_title() {
@@ -195,6 +202,7 @@ void EditorUi::sync_text_area() {
   syncing_text_ = false;
   update_title();
   update_status_position();
+  update_sidebar_selection();
 }
 
 void EditorUi::open_initial_path(const std::string& path) {

@@ -11,6 +11,8 @@
 #include <cstdint>
 #include <string>
 #include <thread>
+#include <unordered_map>
+#include <vector>
 
 namespace plainroot::editor {
 
@@ -38,10 +40,10 @@ class EditorUi final {
                              plainroot_toolkit_window* window);
 
  private:
-  enum class PromptKind { none, open, save_as, go_to_line };
   enum class FileAction {
     new_document,
     open,
+    open_folder,
     reload_from_disk,
     save,
     save_as,
@@ -74,9 +76,25 @@ class EditorUi final {
   void update_status_position();
   void sync_text_area();
 
-  void show_prompt(PromptKind kind);
+  void show_go_to_line_prompt();
   void accept_prompt();
+  void show_file_chooser(uint32_t mode);
+  void handle_file_chooser_result(
+      plainroot_toolkit_file_chooser_result_v1 result,
+      const plainroot_toolkit_file_selection_v1* selections,
+      uint32_t selection_count);
+  static void file_chooser_completed(
+      void* user_data, plainroot_toolkit_window* window,
+      plainroot_toolkit_file_chooser_result_v1 result,
+      const plainroot_toolkit_file_selection_v1* selections,
+      uint32_t selection_count, const char* error_message_utf8);
   void submit_open_path(std::string path);
+  void start_folder_listing(std::string path);
+  void complete_folder_listing(
+      plainroot::core::filesystem::AsyncRequest& request,
+      plainroot_core_fs_result_v1 result, std::int32_t native_error);
+  void clear_folder_file_items();
+  void update_sidebar_selection();
   void complete_open(
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
@@ -103,6 +121,7 @@ class EditorUi final {
   plainroot_toolkit_application* application_ = nullptr;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   plainroot::core::filesystem::AsyncRequest open_request_;
+  plainroot::core::filesystem::AsyncRequest folder_list_request_;
   std::jthread file_watch_thread_;
   int file_watch_stop_fd_ = -1;
   std::atomic_bool filesystem_dispatch_posted_ = false;
@@ -110,19 +129,29 @@ class EditorUi final {
   std::atomic_uint32_t pending_file_watch_events_ = 0;
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
+  std::string folder_path_;
+  std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
+  bool folder_listing_pending_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
   plainroot_ui_widget* file_menu_ = nullptr;
   plainroot_ui_widget* file_menu_new_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_item_ = nullptr;
+  plainroot_ui_widget* file_menu_open_folder_item_ = nullptr;
   plainroot_ui_widget* file_menu_reload_item_ = nullptr;
   plainroot_ui_widget* file_menu_save_item_ = nullptr;
   plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
   plainroot_ui_widget* file_menu_close_item_ = nullptr;
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
+  plainroot_ui_widget* editor_pane_ = nullptr;
+  plainroot_ui_widget* folder_sidebar_ = nullptr;
+  plainroot_ui_widget* folder_file_list_ = nullptr;
+  plainroot_ui_widget* folder_empty_label_ = nullptr;
+  std::vector<plainroot_ui_widget*> folder_file_items_;
+  std::unordered_map<plainroot_ui_widget*, std::string> folder_file_paths_;
   plainroot_ui_widget* status_label_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;
   plainroot_ui_widget* redo_button_ = nullptr;
@@ -135,7 +164,6 @@ class EditorUi final {
   plainroot_ui_widget* prompt_field_ = nullptr;
   plainroot_ui_widget* prompt_accept_button_ = nullptr;
   plainroot_ui_widget* prompt_cancel_button_ = nullptr;
-  PromptKind prompt_kind_ = PromptKind::none;
 
   plainroot_ui_widget* find_dialog_ = nullptr;
   plainroot_ui_widget* find_field_ = nullptr;

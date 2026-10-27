@@ -42,12 +42,18 @@ bool EditorUi::initialize_file_operations(
 
 void EditorUi::shutdown_file_operations() {
   shutting_down_filesystem_.store(true);
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_cancel_file_chooser_v1(window_);
   stop_file_watch();
   if (filesystem_executor_.notification_fd() >= 0) {
     if (open_pending_) (void)open_request_.cancel();
+    if (folder_listing_pending_) (void)folder_list_request_.cancel();
     (void)filesystem_executor_.close();
     open_request_ = {};
+    folder_list_request_ = {};
   }
+  pending_file_chooser_mode_ = 0;
+  folder_listing_pending_ = false;
   application_ = nullptr;
 }
 

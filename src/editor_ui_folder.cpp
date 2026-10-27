@@ -1,0 +1,206 @@
+#include "editor_ui.hpp"
+
+#include <plainroot/i18n/i18n.h>
+
+#include <algorithm>
+#include <filesystem>
+#include <string_view>
+#include <utility>
+
+namespace plainroot::editor {
+namespace {
+
+#define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
+
+std::uint32_t length(std::string_view text) {
+  return static_cast<std::uint32_t>(text.size());
+}
+
+bool valid_utf8(std::string_view text) {
+  const auto* bytes = reinterpret_cast<const unsigned char*>(text.data());
+  std::size_t index = 0;
+  while (index < text.size()) {
+    const unsigned char first = bytes[index++];
+    if (first < 0x80U) continue;
+    std::uint32_t codepoint = 0;
+    std::size_t continuation_count = 0;
+    if ((first & 0xe0U) == 0xc0U) {
+      codepoint = first & 0x1fU;
+      continuation_count = 1;
+      if (codepoint < 2U) return false;
+    } else if ((first & 0xf0U) == 0xe0U) {
+      codepoint = first & 0x0fU;
+      continuation_count = 2;
+    } else if ((first & 0xf8U) == 0xf0U) {
+      codepoint = first & 0x07U;
+      continuation_count = 3;
+    } else {
+      return false;
+    }
+    if (index + continuation_count > text.size()) return false;
+    for (std::size_t count = 0; count < continuation_count; ++count) {
+      const unsigned char next = bytes[index++];
+      if ((next & 0xc0U) != 0x80U) return false;
+      codepoint = (codepoint << 6U) | (next & 0x3fU);
+    }
+    if ((continuation_count == 2 && codepoint < 0x800U) ||
+        (continuation_count == 3 && codepoint < 0x10000U) ||
+        codepoint > 0x10ffffU ||
+        (codepoint >= 0xd800U && codepoint <= 0xdfffU))
+      return false;
+  }
+  return true;
+}
+
+bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
+  return parent != nullptr && child != nullptr &&
+         plainroot_ui_widget_add_child_v1(parent, child) ==
+             PLAINROOT_UI_RESULT_OK;
+}
+
+} // namespace
+
+void EditorUi::start_folder_listing(std::string path) {
+  if (open_pending_ || folder_listing_pending_) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
+  if (path.empty()) {
+    set_status(_("Select a folder to continue."));
+    return;
+  }
+  if (document_ != nullptr && document_->dirty()) {
+    set_status(_("Save or revert this document before opening another."));
+    return;
+  }
+
+  folder_path_ = std::move(path);
+  folder_listing_pending_ = true;
+  clear_folder_file_items();
+  if (folder_sidebar_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, 1);
+  if (folder_empty_label_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+  set_status(_("Loading folder…"));
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
+
+  const auto result = filesystem_executor_.list_directory(
+      folder_path_, folder_list_request_,
+      [this](plainroot::core::filesystem::AsyncRequest& request,
+             plainroot_core_fs_result_v1 completion_result,
+             std::int32_t native_error) {
+        complete_folder_listing(request, completion_result, native_error);
+      });
+  if (result != PLAINROOT_CORE_FS_OK) {
+    folder_listing_pending_ = false;
+    folder_list_request_ = {};
+    if (folder_empty_label_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+    set_status(_("Unable to list this folder."));
+  }
+}
+
+void EditorUi::complete_folder_listing(
+    plainroot::core::filesystem::AsyncRequest& request,
+    plainroot_core_fs_result_v1 result, std::int32_t native_error) {
+  (void)native_error;
+  folder_listing_pending_ = false;
+  if (shutting_down_filesystem_.load()) {
+    folder_list_request_ = {};
+    return;
+  }
+  if (result != PLAINROOT_CORE_FS_OK) {
+    if (folder_empty_label_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+    set_status(_("Unable to list this folder."));
+    folder_list_request_ = {};
+    return;
+  }
+
+  plainroot::core::filesystem::DirectoryListing listing;
+  result = request.take_listing(listing);
+  if (result != PLAINROOT_CORE_FS_OK) {
+    if (folder_empty_label_ != nullptr)
+      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+    set_status(_("Unable to list this folder."));
+    folder_list_request_ = {};
+    return;
+  }
+
+  clear_folder_file_items();
+  for (std::size_t index = 0; index < listing.size(); ++index) {
+    plainroot::core::filesystem::Entry entry;
+    if (listing.get(index, entry) != PLAINROOT_CORE_FS_OK ||
+        entry.kind != PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE ||
+        !valid_utf8(entry.name))
+      continue;
+
+    auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
+    auto* button = plainroot_ui_button_create_v1(
+        context_, entry.name.data(), length(entry.name), 0.0F,
+        button_activated, this);
+    if (item == nullptr || button == nullptr ||
+        plainroot_ui_button_set_style_v1(
+            button, PLAINROOT_UI_BUTTON_STYLE_FLAT) != PLAINROOT_UI_RESULT_OK ||
+        plainroot_ui_widget_set_flex_v1(button, 1.0F) !=
+            PLAINROOT_UI_RESULT_OK ||
+        !append_child(item, button) || !append_child(folder_file_list_, item)) {
+      if (item != nullptr)
+        (void)plainroot_ui_widget_destroy_subtree_v1(item);
+      else if (button != nullptr)
+        (void)plainroot_ui_widget_destroy_subtree_v1(button);
+      set_status(_("Unable to build the folder file list."));
+      break;
+    }
+
+    const std::string name(entry.name);
+    const std::string path =
+        (std::filesystem::path(folder_path_) / name).native();
+    try {
+      folder_file_items_.push_back(item);
+      folder_file_paths_.emplace(button, path);
+    } catch (...) {
+      folder_file_items_.erase(
+          std::remove(folder_file_items_.begin(), folder_file_items_.end(), item),
+          folder_file_items_.end());
+      folder_file_paths_.erase(button);
+      (void)plainroot_ui_widget_destroy_subtree_v1(item);
+      set_status(_("Unable to build the folder file list."));
+      break;
+    }
+  }
+
+  const bool has_files = !folder_file_items_.empty();
+  if (folder_empty_label_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_,
+                                             has_files ? 0 : 1);
+  update_sidebar_selection();
+  set_status(_("Folder opened."));
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
+  folder_list_request_ = {};
+}
+
+void EditorUi::clear_folder_file_items() {
+  folder_file_paths_.clear();
+  for (auto* item : folder_file_items_) {
+    if (item == nullptr) continue;
+    if (folder_file_list_ != nullptr)
+      (void)plainroot_ui_widget_remove_child_v1(folder_file_list_, item);
+    (void)plainroot_ui_widget_destroy_subtree_v1(item);
+  }
+  folder_file_items_.clear();
+}
+
+void EditorUi::update_sidebar_selection() {
+  if (document_ == nullptr) return;
+  for (const auto& [button, path] : folder_file_paths_) {
+    const auto style = path == document_->path()
+                           ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
+                           : PLAINROOT_UI_BUTTON_STYLE_FLAT;
+    (void)plainroot_ui_button_set_style_v1(button, style);
+  }
+}
+
+} // namespace plainroot::editor

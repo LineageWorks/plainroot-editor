@@ -186,6 +186,6 @@ void EditorUi::replace_all() {
   set_status(message);
 }
 
-void EditorUi::go_to_line() { show_prompt(PromptKind::go_to_line); }
+void EditorUi::go_to_line() { show_go_to_line_prompt(); }
 
 }  // namespace plainroot::editor

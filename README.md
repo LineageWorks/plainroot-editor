@@ -12,7 +12,8 @@ editing and preview are planned for a later phase.
 - Cut, copy, and paste through the toolkit's Wayland text clipboard.
 - Undo and redo with adjacent typing and backspace edits grouped together.
 - Literal, case-sensitive find, replace, and replace-all actions.
-- Create, open, reload from disk, save, save-as, revert, and go to line.
+- Create, open files, browse a selected folder in a file sidebar, reload from
+  disk, save, save-as, revert, and go to line.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
@@ -36,8 +37,10 @@ and hard-link relationships are not preserved. New files use the core API's
 private `0600` default.
 
 The initial UI uses the selected PlainrootDE theme and the shared Material 3
-semantic roles. Open and Save As use an in-window path prompt; a file browser,
-syntax highlighting, and Markdown support are not part of this first phase.
+semantic roles. Open, Open Folder, and Save As use the toolkit's XDG desktop
+portal file chooser. A selected folder exposes its regular files in a sidebar;
+selecting a file opens it in the editor. Syntax highlighting and Markdown
+support are planned for a later phase.
 
 ## Keyboard shortcuts
 
