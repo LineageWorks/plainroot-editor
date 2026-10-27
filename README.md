@@ -40,7 +40,10 @@ The initial UI uses the selected PlainrootDE theme and the shared Material 3
 semantic roles. Open, Open Folder, and Save As use the toolkit's XDG desktop
 portal file chooser. A selected folder exposes its regular files in a sidebar;
 selecting a file opens it in the editor. Syntax highlighting and Markdown
-support are planned for a later phase.
+support are planned for a later phase. The editor currently accepts only
+selections with a local native path; it does not open remote portal URIs. If a
+selection has no local path, the editor reports that limitation and keeps the
+active document unchanged.
 
 ## Keyboard shortcuts
 
