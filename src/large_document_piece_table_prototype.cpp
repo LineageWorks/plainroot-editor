@@ -1,0 +1,496 @@
+#include "large_document_piece_table_prototype.hpp"
+
+#include "large_document_source_internal.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <limits>
+#include <utility>
+
+namespace plainroot::editor::prototype {
+using detail::accept_utf8_byte;
+
+LargeDocumentPieceTable::LargeDocumentPieceTable(std::uint64_t original_bytes,
+                                                 OriginalRead read)
+    : original_read_(std::move(read)), size_bytes_(original_bytes) {
+  if (original_bytes != 0)
+    pieces_.push_back({false, 0, original_bytes});
+}
+
+SourceError LargeDocumentPieceTable::read(std::uint64_t offset,
+                                          std::span<char> destination,
+                                          std::size_t *bytes_read,
+                                          std::int32_t *native_error) {
+  return read_pieces(pieces_, offset, destination, bytes_read, native_error);
+}
+
+void LargeDocumentPieceTable::set_line_count(std::uint64_t line_count) {
+  line_count_ = std::max<std::uint64_t>(1, line_count);
+  line_count_exact_ = true;
+}
+
+EditCompletion LargeDocumentPieceTable::replace(
+    std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
+    std::uint64_t expected_revision) {
+  if (!line_count_exact_)
+    return completion(EditResult::not_ready);
+  if (expected_revision != revision_)
+    return completion(EditResult::stale_revision);
+  if (revision_ == std::numeric_limits<std::uint64_t>::max())
+    return completion(EditResult::limit_exceeded);
+  if (offset > size_bytes_ || remove_bytes > size_bytes_ - offset ||
+      remove_bytes > kMaximumEditBytes || inserted.size() > kMaximumEditBytes)
+    return completion(EditResult::invalid_range);
+  if (!valid_utf8(inserted))
+    return completion(EditResult::invalid_text);
+
+  bool start_boundary = false;
+  bool end_boundary = false;
+  std::int32_t native_error = 0;
+  if (!boundary(offset, &start_boundary, &native_error) ||
+      !boundary(offset + remove_bytes, &end_boundary, &native_error))
+    return completion(EditResult::io_error);
+  if (!start_boundary || !end_boundary)
+    return completion(EditResult::invalid_range);
+
+  const std::uint64_t added_size = static_cast<std::uint64_t>(added_.size());
+  if (inserted.size() > kMaximumAddedBytes - added_.size())
+    return completion(EditResult::limit_exceeded);
+  const std::uint64_t inserted_size = inserted.size();
+  if (inserted_size > std::numeric_limits<std::uint64_t>::max() -
+                          (size_bytes_ - remove_bytes))
+    return completion(EditResult::limit_exceeded);
+  const std::uint64_t next_size = size_bytes_ - remove_bytes + inserted_size;
+
+  std::uint64_t next_line_count = 0;
+  const EditResult line_result =
+      line_count_after(offset, remove_bytes, inserted, nullptr, inserted_size,
+                       &next_line_count, &native_error);
+  if (line_result != EditResult::applied)
+    return completion(line_result);
+
+  std::vector<Piece> inserted_pieces;
+  std::vector<Piece> removed_pieces;
+  std::vector<Piece> next_pieces;
+  try {
+    if (!inserted.empty())
+      inserted_pieces.push_back({true, added_size, inserted_size});
+    const SourceError splice_error =
+        build_splice(offset, remove_bytes, inserted_pieces, &removed_pieces,
+                     &next_pieces);
+    if (splice_error != SourceError::none)
+      return completion(splice_error == SourceError::out_of_memory
+                            ? EditResult::out_of_memory
+                            : EditResult::invalid_range);
+    if (next_pieces.size() > kMaximumPieces)
+      return completion(EditResult::limit_exceeded);
+  } catch (...) {
+    return completion(EditResult::out_of_memory);
+  }
+
+  Edit edit;
+  edit.offset = offset;
+  edit.removed = std::move(removed_pieces);
+  edit.inserted = std::move(inserted_pieces);
+  const std::size_t cost = edit_cost(edit);
+  const bool undoable = cost <= kHistoryBudgetBytes;
+
+  try {
+    added_.reserve(added_.size() + inserted.size());
+    if (undoable)
+      undo_.reserve(undo_.size() + 1);
+  } catch (...) {
+    return completion(EditResult::out_of_memory);
+  }
+
+  if (undoable) {
+    clear_redo();
+    while (!undo_.empty() && history_bytes_ > kHistoryBudgetBytes - cost)
+      discard_oldest_undo();
+  }
+
+  added_.insert(added_.end(), inserted.begin(), inserted.end());
+  pieces_.swap(next_pieces);
+  size_bytes_ = next_size;
+  line_count_ = next_line_count;
+  ++revision_;
+  if (undoable) {
+    history_bytes_ += cost;
+    undo_.push_back(std::move(edit));
+  } else {
+    clear_history();
+  }
+  return completion(EditResult::applied, undoable);
+}
+
+EditCompletion LargeDocumentPieceTable::undo(std::uint64_t expected_revision) {
+  return apply_history(&undo_, &redo_, expected_revision, EditResult::no_undo);
+}
+
+EditCompletion LargeDocumentPieceTable::redo(std::uint64_t expected_revision) {
+  return apply_history(&redo_, &undo_, expected_revision, EditResult::no_redo);
+}
+
+std::size_t LargeDocumentPieceTable::edit_cost(const Edit &edit) {
+  constexpr std::size_t kHeader = sizeof(Edit);
+  const std::size_t descriptors = edit.removed.capacity() + edit.inserted.capacity();
+  if (descriptors < edit.removed.capacity() ||
+      descriptors > (std::numeric_limits<std::size_t>::max() - kHeader) /
+                        sizeof(Piece))
+    return std::numeric_limits<std::size_t>::max();
+  return kHeader + descriptors * sizeof(Piece);
+}
+
+std::uint64_t LargeDocumentPieceTable::pieces_length(
+    const std::vector<Piece> &pieces, bool *valid) {
+  if (valid != nullptr)
+    *valid = false;
+  std::uint64_t length = 0;
+  for (const Piece &piece : pieces) {
+    if (piece.length > std::numeric_limits<std::uint64_t>::max() - length)
+      return 0;
+    length += piece.length;
+  }
+  if (valid != nullptr)
+    *valid = true;
+  return length;
+}
+
+std::uint64_t LargeDocumentPieceTable::count_line_breaks(
+    std::span<const char> bytes) {
+  std::uint64_t count = 0;
+  for (std::size_t index = 0; index < bytes.size(); ++index) {
+    if (bytes[index] == '\r') {
+      ++count;
+      if (index + 1 < bytes.size() && bytes[index + 1] == '\n')
+        ++index;
+    } else if (bytes[index] == '\n') {
+      ++count;
+    }
+  }
+  return count;
+}
+
+bool LargeDocumentPieceTable::valid_utf8(std::string_view text) {
+  std::uint32_t codepoint = 0;
+  std::uint32_t minimum = 0;
+  std::uint8_t remaining = 0;
+  for (const unsigned char value : text) {
+    if (value == 0 ||
+        !accept_utf8_byte(value, &codepoint, &minimum, &remaining))
+      return false;
+  }
+  return remaining == 0;
+}
+
+void LargeDocumentPieceTable::clear_redo() {
+  for (const Edit &edit : redo_)
+    history_bytes_ -= edit_cost(edit);
+  redo_.clear();
+}
+
+void LargeDocumentPieceTable::discard_oldest_undo() {
+  if (undo_.empty())
+    return;
+  history_bytes_ -= edit_cost(undo_.front());
+  undo_.erase(undo_.begin());
+}
+
+void LargeDocumentPieceTable::clear_history() {
+  undo_.clear();
+  redo_.clear();
+  history_bytes_ = 0;
+}
+
+EditCompletion LargeDocumentPieceTable::completion(EditResult result,
+                                                   bool undoable) const {
+  EditCompletion value;
+  value.result = result;
+  value.document_revision = revision_;
+  value.document_bytes = size_bytes_;
+  value.line_count = line_count_;
+  value.line_count_exact = line_count_exact_;
+  value.undoable = undoable;
+  return value;
+}
+
+SourceError LargeDocumentPieceTable::read_pieces(
+    const std::vector<Piece> &pieces, std::uint64_t offset,
+    std::span<char> destination, std::size_t *bytes_read,
+    std::int32_t *native_error) {
+  if (bytes_read == nullptr)
+    return SourceError::io_error;
+  *bytes_read = 0;
+  bool valid = false;
+  const std::uint64_t total_bytes = pieces_length(pieces, &valid);
+  if (!valid || offset > total_bytes)
+    return SourceError::out_of_range;
+  if (destination.empty() || offset == total_bytes)
+    return SourceError::none;
+
+  std::uint64_t piece_start = 0;
+  for (const Piece &piece : pieces) {
+    const std::uint64_t piece_end = piece_start + piece.length;
+    if (offset < piece_end && *bytes_read < destination.size()) {
+      const std::uint64_t in_piece = offset > piece_start
+                                         ? offset - piece_start
+                                         : 0;
+      const std::uint64_t available = piece.length - in_piece;
+      const std::size_t requested = static_cast<std::size_t>(
+          std::min<std::uint64_t>(available, destination.size() - *bytes_read));
+      std::span<char> output = destination.subspan(*bytes_read, requested);
+      if (piece.added) {
+        if (piece.offset + in_piece > added_.size() ||
+            requested > added_.size() -
+                            static_cast<std::size_t>(piece.offset + in_piece))
+          return SourceError::io_error;
+        std::memcpy(output.data(),
+                    added_.data() + static_cast<std::size_t>(piece.offset + in_piece),
+                    requested);
+        *bytes_read += requested;
+      } else {
+        std::size_t copied = 0;
+        while (copied < requested) {
+          std::size_t chunk = 0;
+          const SourceError error = original_read_(
+              piece.offset + in_piece + copied, output.subspan(copied), &chunk,
+              native_error);
+          if (error != SourceError::none)
+            return error;
+          if (chunk == 0)
+            return SourceError::io_error;
+          copied += chunk;
+          *bytes_read += chunk;
+        }
+      }
+      offset += requested;
+    }
+    piece_start = piece_end;
+  }
+  return SourceError::none;
+}
+
+SourceError LargeDocumentPieceTable::build_splice(
+    std::uint64_t offset, std::uint64_t remove_bytes,
+    const std::vector<Piece> &replacement, std::vector<Piece> *removed,
+    std::vector<Piece> *result) const {
+  if (removed == nullptr || result == nullptr || offset > size_bytes_ ||
+      remove_bytes > size_bytes_ - offset)
+    return SourceError::out_of_range;
+  removed->clear();
+  result->clear();
+  const std::uint64_t remove_end = offset + remove_bytes;
+  try {
+    removed->reserve(pieces_.size() + 1);
+    result->reserve(pieces_.size() + replacement.size() + 2);
+    std::vector<Piece> before;
+    std::vector<Piece> after;
+    before.reserve(pieces_.size() + 1);
+    after.reserve(pieces_.size() + 1);
+    std::uint64_t logical = 0;
+    for (const Piece &piece : pieces_) {
+      const std::uint64_t piece_end = logical + piece.length;
+      const std::uint64_t left_end = std::min(piece_end, offset);
+      if (left_end > logical)
+        before.push_back({piece.added, piece.offset, left_end - logical});
+
+      const std::uint64_t middle_start = std::max(logical, offset);
+      const std::uint64_t middle_end = std::min(piece_end, remove_end);
+      if (middle_end > middle_start)
+        removed->push_back({piece.added,
+                            piece.offset + (middle_start - logical),
+                            middle_end - middle_start});
+
+      const std::uint64_t right_start = std::max(logical, remove_end);
+      if (piece_end > right_start)
+        after.push_back({piece.added,
+                         piece.offset + (right_start - logical),
+                         piece_end - right_start});
+      logical = piece_end;
+    }
+
+    result->insert(result->end(), before.begin(), before.end());
+    result->insert(result->end(), replacement.begin(), replacement.end());
+    result->insert(result->end(), after.begin(), after.end());
+  } catch (...) {
+    return SourceError::out_of_memory;
+  }
+  return SourceError::none;
+}
+
+EditResult LargeDocumentPieceTable::line_count_after(
+    std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
+    const std::vector<Piece> *replacement, std::uint64_t replacement_bytes,
+    std::uint64_t *line_count, std::int32_t *native_error) {
+  if (line_count == nullptr || offset > size_bytes_ ||
+      remove_bytes > size_bytes_ - offset ||
+      remove_bytes > kMaximumEditBytes ||
+      replacement_bytes > kMaximumEditBytes)
+    return EditResult::invalid_range;
+
+  const std::uint64_t context_start = offset == 0 ? 0 : offset - 1;
+  const std::uint64_t removed_end = offset + remove_bytes;
+  const std::uint64_t context_end =
+      removed_end == size_bytes_ ? size_bytes_ : removed_end + 1;
+  const std::uint64_t context_bytes = context_end - context_start;
+  if (context_bytes > kMaximumEditBytes + 2)
+    return EditResult::limit_exceeded;
+
+  std::vector<char> old_local;
+  std::vector<char> replacement_text;
+  std::vector<char> new_local;
+  try {
+    old_local.resize(static_cast<std::size_t>(context_bytes));
+    std::size_t got = 0;
+    const SourceError read_error =
+        read(context_start, old_local, &got, native_error);
+    if (read_error != SourceError::none || got != old_local.size())
+      return EditResult::io_error;
+
+    const std::size_t left_bytes =
+        static_cast<std::size_t>(offset - context_start);
+    const std::size_t right_bytes =
+        static_cast<std::size_t>(context_end - removed_end);
+    replacement_text.resize(static_cast<std::size_t>(replacement_bytes));
+    if (replacement_bytes != 0) {
+      if (replacement != nullptr) {
+        std::size_t replacement_read = 0;
+        const SourceError piece_error = read_pieces(
+            *replacement, 0, replacement_text, &replacement_read, native_error);
+        if (piece_error != SourceError::none ||
+            replacement_read != replacement_text.size())
+          return EditResult::io_error;
+      } else {
+        if (inserted.size() != replacement_text.size())
+          return EditResult::invalid_range;
+        std::copy(inserted.begin(), inserted.end(), replacement_text.begin());
+      }
+    }
+
+    new_local.reserve(left_bytes + replacement_text.size() + right_bytes);
+    new_local.insert(new_local.end(), old_local.begin(),
+                     old_local.begin() + static_cast<std::ptrdiff_t>(left_bytes));
+    new_local.insert(new_local.end(), replacement_text.begin(),
+                     replacement_text.end());
+    if (right_bytes != 0)
+      new_local.insert(new_local.end(),
+                       old_local.end() - static_cast<std::ptrdiff_t>(right_bytes),
+                       old_local.end());
+  } catch (...) {
+    return EditResult::out_of_memory;
+  }
+
+  const std::uint64_t old_breaks = count_line_breaks(old_local);
+  const std::uint64_t new_breaks = count_line_breaks(new_local);
+  if (old_breaks > line_count_ - 1 ||
+      new_breaks > std::numeric_limits<std::uint64_t>::max() -
+                       (line_count_ - 1 - old_breaks))
+    return EditResult::invalid_range;
+  *line_count = line_count_ - old_breaks + new_breaks;
+  return EditResult::applied;
+}
+
+EditCompletion LargeDocumentPieceTable::apply_history(
+    std::vector<Edit> *from, std::vector<Edit> *to,
+    std::uint64_t expected_revision, EditResult empty_result) {
+  if (!line_count_exact_)
+    return completion(EditResult::not_ready);
+  if (expected_revision != revision_)
+    return completion(EditResult::stale_revision);
+  if (from == nullptr || to == nullptr || from->empty())
+    return completion(empty_result);
+  if (revision_ == std::numeric_limits<std::uint64_t>::max())
+    return completion(EditResult::limit_exceeded);
+
+  const Edit &edit = from->back();
+  const bool undoing = from == &undo_;
+  const std::vector<Piece> &removed = undoing ? edit.inserted : edit.removed;
+  const std::vector<Piece> &inserted = undoing ? edit.removed : edit.inserted;
+  bool valid = false;
+  const std::uint64_t remove_bytes = pieces_length(removed, &valid);
+  if (!valid)
+    return completion(EditResult::invalid_range);
+  const std::uint64_t insert_bytes = pieces_length(inserted, &valid);
+  if (!valid || insert_bytes > kMaximumEditBytes)
+    return completion(EditResult::limit_exceeded);
+
+  std::uint64_t next_lines = 0;
+  std::int32_t native_error = 0;
+  const EditResult line_result = line_count_after(
+      edit.offset, remove_bytes, {}, &inserted, insert_bytes, &next_lines,
+      &native_error);
+  if (line_result != EditResult::applied)
+    return completion(line_result);
+
+  std::vector<Piece> ignored_removed;
+  std::vector<Piece> next_pieces;
+  try {
+    const SourceError splice_error =
+        build_splice(edit.offset, remove_bytes, inserted, &ignored_removed,
+                     &next_pieces);
+    if (splice_error != SourceError::none)
+      return completion(splice_error == SourceError::out_of_memory
+                            ? EditResult::out_of_memory
+                            : EditResult::invalid_range);
+    if (next_pieces.size() > kMaximumPieces)
+      return completion(EditResult::limit_exceeded);
+    to->reserve(to->size() + 1);
+  } catch (...) {
+    return completion(EditResult::out_of_memory);
+  }
+
+  const std::uint64_t next_size = size_bytes_ - remove_bytes + insert_bytes;
+  to->push_back(std::move(from->back()));
+  from->pop_back();
+  pieces_.swap(next_pieces);
+  size_bytes_ = next_size;
+  line_count_ = next_lines;
+  ++revision_;
+  return completion(EditResult::applied, true);
+}
+
+bool LargeDocumentPieceTable::boundary(std::uint64_t offset,
+                                       bool *is_boundary,
+                                       std::int32_t *native_error) {
+  if (is_boundary == nullptr || offset > size_bytes_)
+    return false;
+  *is_boundary = true;
+  if (offset == 0 || offset == size_bytes_)
+    return true;
+  char value = 0;
+  std::size_t got = 0;
+  if (read(offset, std::span<char>(&value, 1), &got, native_error) !=
+          SourceError::none ||
+      got != 1)
+    return false;
+  *is_boundary = (static_cast<unsigned char>(value) & 0xc0) != 0x80;
+  return true;
+}
+
+const char *edit_result_name(EditResult result) {
+  switch (result) {
+  case EditResult::applied:
+    return "applied";
+  case EditResult::not_ready:
+    return "not-ready";
+  case EditResult::stale_revision:
+    return "stale-revision";
+  case EditResult::invalid_range:
+    return "invalid-range";
+  case EditResult::invalid_text:
+    return "invalid-text";
+  case EditResult::limit_exceeded:
+    return "limit-exceeded";
+  case EditResult::no_undo:
+    return "no-undo";
+  case EditResult::no_redo:
+    return "no-redo";
+  case EditResult::out_of_memory:
+    return "out-of-memory";
+  case EditResult::io_error:
+    return "io-error";
+  }
+  return "unknown";
+}
+
+} // namespace plainroot::editor::prototype

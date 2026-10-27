@@ -1,4 +1,5 @@
 #include "large_document_history_prototype.hpp"
+#include "large_document_edit_demo.hpp"
 #include "large_document_source_prototype.hpp"
 
 #include <charconv>
@@ -97,7 +98,7 @@ bool run_history_demo(std::size_t byte_budget) {
 int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "usage: " << argv[0]
-              << " FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]\n";
+              << " FILE [FIRST_LINE [COUNT]] [--history-demo BYTES] [--edit-demo]\n";
     return 2;
   }
 
@@ -106,6 +107,7 @@ int main(int argc, char **argv) {
   bool have_first_line = false;
   bool have_count = false;
   bool have_history_budget = false;
+  bool have_edit_demo = false;
   std::uint64_t history_budget = 0;
   for (int index = 2; index < argc; ++index) {
     const std::string_view argument(argv[index]);
@@ -117,6 +119,8 @@ int main(int argc, char **argv) {
         return 2;
       }
       have_history_budget = true;
+    } else if (argument == "--edit-demo") {
+      have_edit_demo = true;
     } else {
       std::uint64_t value = 0;
       if (!parse_u64(argument, &value)) {
@@ -194,7 +198,7 @@ int main(int argc, char **argv) {
               << " result=" << source_error_name(completion.error) << '\n';
     for (const auto &line : completion.lines) {
       std::cout << "  line=" << line.line_number
-                << " source-byte-offset=" << line.source_byte_offset
+                << " document-byte-offset=" << line.document_byte_offset
                 << " utf8-bytes=" << line.utf8.size() << '\n';
     }
 
@@ -229,10 +233,15 @@ int main(int argc, char **argv) {
     std::cout << "unknown";
   std::cout << " bytes, known-lines=" << final_progress.known_line_starts
             << " exact=" << (final_progress.line_count_exact ? "yes" : "no")
+            << " index-complete="
+            << (final_progress.index_complete ? "yes" : "no")
             << " sparse-index-bytes=" << final_progress.sparse_index_bytes;
   if (final_progress.failed)
     std::cout << " error=" << source_error_name(final_progress.error);
   std::cout << '\n';
+
+  if (have_edit_demo && !run_edit_demo(source, 1))
+    return 1;
 
   if (have_history_budget &&
       !run_history_demo(static_cast<std::size_t>(history_budget)))

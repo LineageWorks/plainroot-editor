@@ -87,12 +87,20 @@ It does not change the editor's 64 MiB document path:
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
 ninja -C build/plainroot-editor plainroot-editor-large-document-probe
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
+./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ```
 
-The probe's request, line, index, and history limits are experimental. It is not
-connected to the editor UI; see the
+The probe keeps its original bytes file-backed, stores inserted data in a
+bounded piece-table arena, applies revision-checked byte-range edits, updates
+the exact line count around each replacement, and supports bounded undo/redo.
+`--edit-demo` applies a small insertion, undoes and reapplies it, then requests
+the edited viewport. The current probe reindexes from the beginning after an
+edit; it is not connected to the editor UI. Piece, edit, history, line, request,
+and index limits remain experimental and do not prove the proposed total
+per-document memory budget. See the
 [large-document design note](https://github.com/LineageWorks/plainroot-docs/blob/main/plainroot-editor-large-document-design.md)
-for its scope and unresolved work.
+for its scope and unresolved work. The independent `--history-demo` option
+continues to illustrate payload-based history accounting.
 
 Supported locale values are `system`, `en`, `de`, `ru`, `ar`, and `he`. The
 editor is included in the `plainroot-desktop` workspace as an application

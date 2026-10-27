@@ -1,5 +1,6 @@
 #include "large_document_source_internal.hpp"
 #include "large_document_source_prototype.hpp"
+#include "large_document_piece_table_prototype.hpp"
 
 #include <algorithm>
 #include <array>
@@ -9,8 +10,6 @@
 namespace plainroot::editor::prototype {
 using detail::accept_utf8_byte;
 using detail::kScanChunkBytes;
-using detail::map_stream_error;
-using StreamResult = plainroot_core_stream_result_v1;
 
 SourceError LargeDocumentSource::read_view(const Request &request,
                                            ViewCompletion *completion) {
@@ -20,14 +19,27 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   const SourceProgress current_progress = progress();
   const std::uint64_t known_lines = current_progress.known_line_starts;
   completion->known_line_starts = known_lines;
+  completion->indexed_line_starts = current_progress.indexed_line_starts;
   completion->line_count_exact = current_progress.line_count_exact;
-  if (request.first_line > known_lines)
+  completion->index_complete = current_progress.index_complete;
+  if (request.document_revision != document_revision_) {
+    completion->document_revision = document_revision_;
+    return SourceError::stale_revision;
+  }
+  if (request.first_line > known_lines && current_progress.line_count_exact)
+    return SourceError::out_of_range;
+  if (request.first_line > current_progress.indexed_line_starts &&
+      !current_progress.index_complete)
     return SourceError::out_of_range;
   const std::uint64_t last_requested =
       request.first_line + static_cast<std::uint64_t>(request.line_count) - 1;
-  const std::uint64_t last_line = std::min(last_requested, known_lines);
-  completion->range_complete =
-      last_line == last_requested || current_progress.line_count_exact;
+  const std::uint64_t available_lines = current_progress.line_count_exact
+                                            ? known_lines
+                                            : current_progress.indexed_line_starts;
+  const std::uint64_t last_line = std::min(last_requested, available_lines);
+  completion->range_complete = last_line == last_requested ||
+                               (current_progress.line_count_exact &&
+                                last_line == known_lines);
 
   const auto anchor_after =
       std::upper_bound(anchors_.begin(), anchors_.end(), request.first_line,
@@ -60,7 +72,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         completion->lines.clear();
         return SourceError::result_too_large;
       }
-      completion->lines.push_back({line_number, byte_offset, std::move(text)});
+      completion->lines.push_back(
+          {line_number, byte_offset, std::move(text)});
     }
     byte_offset = next_byte_offset;
     if (line_number == last_line)
@@ -78,10 +91,10 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
   if (line == nullptr || next_byte_offset == nullptr)
     return SourceError::io_error;
   line->clear();
-  if (!seek_absolute(byte_offset, native_error))
-    return SourceError::io_error;
+  if (editable_ == nullptr || byte_offset > editable_->size_bytes())
+    return SourceError::out_of_range;
 
-  std::array<std::byte, kScanChunkBytes> buffer{};
+  std::array<char, kScanChunkBytes> buffer{};
   std::uint64_t buffer_offset = byte_offset;
   bool pending_carriage_return = false;
   std::uint64_t carriage_return_offset = 0;
@@ -91,17 +104,19 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
 
   while (true) {
     std::size_t bytes_read = 0;
-    const StreamResult result = reader_.read(buffer, bytes_read, native_error);
-    if (result == PLAINROOT_CORE_STREAM_END_OF_STREAM) {
+    if (buffer_offset == editable_->size_bytes()) {
       if (remaining != 0)
         return SourceError::invalid_text;
-      *next_byte_offset =
-          pending_carriage_return ? carriage_return_offset + 1 : buffer_offset;
+      *next_byte_offset = pending_carriage_return
+                              ? carriage_return_offset + 1
+                              : buffer_offset;
       return SourceError::none;
     }
-    if (result != PLAINROOT_CORE_STREAM_OK || bytes_read == 0)
-      return result == PLAINROOT_CORE_STREAM_OK ? SourceError::io_error
-                                                : map_stream_error(result);
+    const SourceError read_error = editable_->read(
+        buffer_offset, buffer, &bytes_read, native_error);
+    if (read_error != SourceError::none || bytes_read == 0)
+      return read_error == SourceError::none ? SourceError::io_error
+                                             : read_error;
 
     for (std::size_t index = 0; index < bytes_read; ++index) {
       const auto value = static_cast<unsigned char>(buffer[index]);

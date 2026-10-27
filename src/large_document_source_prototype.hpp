@@ -7,8 +7,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <mutex>
+#include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -24,6 +27,29 @@ enum class SourceError {
   out_of_memory,
   out_of_range,
   index_budget_exceeded,
+  stale_revision,
+};
+
+enum class EditResult {
+  applied,
+  not_ready,
+  stale_revision,
+  invalid_range,
+  invalid_text,
+  limit_exceeded,
+  no_undo,
+  no_redo,
+  out_of_memory,
+  io_error,
+};
+
+struct EditCompletion final {
+  EditResult result = EditResult::io_error;
+  std::uint64_t document_revision = 0;
+  std::uint64_t document_bytes = 0;
+  std::uint64_t line_count = 0;
+  bool line_count_exact = false;
+  bool undoable = false;
 };
 
 enum class RequestStatus {
@@ -37,7 +63,7 @@ enum class RequestStatus {
 
 struct ViewLine final {
   std::uint64_t line_number = 0;
-  std::uint64_t source_byte_offset = 0;
+  std::uint64_t document_byte_offset = 0;
   std::string utf8;
 };
 
@@ -45,8 +71,11 @@ struct ViewCompletion final {
   std::uint64_t request_id = 0;
   std::uint64_t document_revision = 0;
   std::uint64_t first_line = 0;
+  EditCompletion edit;
   std::uint64_t known_line_starts = 1;
+  std::uint64_t indexed_line_starts = 1;
   bool line_count_exact = false;
+  bool index_complete = false;
   bool range_complete = false;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -57,9 +86,11 @@ struct SourceProgress final {
   std::uint64_t bytes_scanned = 0;
   std::uint64_t source_size_bytes = 0;
   std::uint64_t known_line_starts = 1;
+  std::uint64_t indexed_line_starts = 1;
   std::size_t sparse_index_bytes = 0;
   bool size_known = false;
   bool line_count_exact = false;
+  bool index_complete = false;
   bool failed = false;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -73,6 +104,7 @@ public:
   static constexpr std::uint32_t kMaximumRequestLines = 16;
   static constexpr std::size_t kMaximumLineBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
+  static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
 
   explicit LargeDocumentSource(std::string path);
   ~LargeDocumentSource();
@@ -85,6 +117,15 @@ public:
                               std::uint32_t line_count,
                               std::uint64_t document_revision,
                               std::uint64_t *request_id);
+  RequestStatus request_replace(std::uint64_t offset,
+                                std::uint64_t remove_bytes,
+                                std::string_view inserted,
+                                std::uint64_t expected_revision,
+                                std::uint64_t *request_id);
+  RequestStatus request_undo(std::uint64_t expected_revision,
+                            std::uint64_t *request_id);
+  RequestStatus request_redo(std::uint64_t expected_revision,
+                            std::uint64_t *request_id);
   bool take_completion(ViewCompletion *completion);
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
@@ -98,15 +139,26 @@ private:
   };
 
   struct Request final {
+    enum class Kind { view, replace, undo, redo };
+    Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
     std::uint64_t first_line = 0;
     std::uint32_t line_count = 0;
+    std::uint64_t offset = 0;
+    std::uint64_t remove_bytes = 0;
+    std::string inserted;
   };
 
   void worker_main();
+  RequestStatus queue_request(Request request, std::uint64_t *request_id);
   bool open_source();
   bool scan_chunk();
+  SourceError read_original(std::uint64_t byte_offset,
+                            std::span<char> destination,
+                            std::size_t *bytes_read,
+                            std::int32_t *native_error);
+  void reset_index_after_edit();
   void begin_line(std::uint64_t byte_offset);
   SourceError read_view(const Request &request, ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
@@ -126,19 +178,24 @@ private:
   std::thread worker_;
   SourceProgress progress_;
   std::uint64_t scan_offset_ = 0;
+  std::uint64_t original_byte_offset_ = 0;
+  std::uint64_t original_document_bytes_ = 0;
   std::uint64_t next_line_number_ = 1;
   std::uint32_t utf8_codepoint_ = 0;
   std::uint32_t utf8_minimum_ = 0;
   std::uint8_t utf8_remaining_ = 0;
   std::uint64_t next_request_id_ = 1;
   std::size_t outstanding_requests_ = 0;
+  std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;
   bool scan_failed_ = false;
   bool started_ = false;
   bool stop_requested_ = false;
   bool worker_done_ = false;
+  std::unique_ptr<class LargeDocumentPieceTable> editable_;
 };
 
 const char *source_error_name(SourceError error);
+const char *edit_result_name(EditResult result);
 
 } // namespace plainroot::editor::prototype

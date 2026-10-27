@@ -1,5 +1,6 @@
 #include "large_document_source_prototype.hpp"
 #include "large_document_source_internal.hpp"
+#include "large_document_piece_table_prototype.hpp"
 
 #include <limits>
 #include <utility>
@@ -41,6 +42,62 @@ RequestStatus LargeDocumentSource::request_lines(
       add_would_overflow(first_line, line_count - 1))
     return RequestStatus::invalid_argument;
 
+  Request request;
+  request.kind = Request::Kind::view;
+  request.document_revision = document_revision;
+  request.first_line = first_line;
+  request.line_count = line_count;
+  return queue_request(std::move(request), request_id);
+}
+
+RequestStatus LargeDocumentSource::request_replace(
+    std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
+    std::uint64_t expected_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr)
+    *request_id = 0;
+  if (request_id == nullptr || inserted.size() > kMaximumEditBytes)
+    return RequestStatus::invalid_argument;
+  Request request;
+  request.kind = Request::Kind::replace;
+  request.document_revision = expected_revision;
+  request.offset = offset;
+  request.remove_bytes = remove_bytes;
+  try {
+    request.inserted.assign(inserted);
+  } catch (...) {
+    return RequestStatus::out_of_memory;
+  }
+  return queue_request(std::move(request), request_id);
+}
+
+RequestStatus LargeDocumentSource::request_undo(
+    std::uint64_t expected_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr)
+    *request_id = 0;
+  if (request_id == nullptr)
+    return RequestStatus::invalid_argument;
+  Request request;
+  request.kind = Request::Kind::undo;
+  request.document_revision = expected_revision;
+  return queue_request(std::move(request), request_id);
+}
+
+RequestStatus LargeDocumentSource::request_redo(
+    std::uint64_t expected_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr)
+    *request_id = 0;
+  if (request_id == nullptr)
+    return RequestStatus::invalid_argument;
+  Request request;
+  request.kind = Request::Kind::redo;
+  request.document_revision = expected_revision;
+  return queue_request(std::move(request), request_id);
+}
+
+RequestStatus LargeDocumentSource::queue_request(Request request,
+                                                std::uint64_t *request_id) {
+  if (request_id == nullptr)
+    return RequestStatus::invalid_argument;
   std::lock_guard lock(mutex_);
   if (!started_ || stop_requested_)
     return RequestStatus::stopped;
@@ -48,12 +105,13 @@ RequestStatus LargeDocumentSource::request_lines(
     return RequestStatus::source_failed;
   if (outstanding_requests_ >= kMaximumOutstandingRequests)
     return RequestStatus::queue_full;
-
   if (next_request_id_ == std::numeric_limits<std::uint64_t>::max())
     return RequestStatus::invalid_argument;
+
   const std::uint64_t id = next_request_id_;
+  request.request_id = id;
   try {
-    requests_.push_back({id, document_revision, first_line, line_count});
+    requests_.push_back(std::move(request));
   } catch (...) {
     return RequestStatus::out_of_memory;
   }
@@ -90,9 +148,9 @@ bool LargeDocumentSource::wait_for_completion(
 bool LargeDocumentSource::wait_for_index(std::chrono::milliseconds timeout) {
   std::unique_lock lock(mutex_);
   condition_.wait_for(lock, timeout, [this] {
-    return progress_.line_count_exact || progress_.failed || stop_requested_;
+    return progress_.index_complete || progress_.failed || stop_requested_;
   });
-  return progress_.line_count_exact || progress_.failed;
+  return progress_.index_complete || progress_.failed;
 }
 
 SourceProgress LargeDocumentSource::progress() const {
@@ -129,18 +187,24 @@ void LargeDocumentSource::worker_main() {
       std::unique_lock lock(mutex_);
       condition_.wait(lock, [this] {
         return stop_requested_ || worker_done_ || !requests_.empty() ||
-               (!progress_.line_count_exact && !progress_.failed);
+               (!progress_.index_complete && !progress_.failed);
       });
       if (stop_requested_ || worker_done_)
         break;
 
-      if (!requests_.empty() &&
-          (requests_.front().first_line <= progress_.known_line_starts ||
-           progress_.line_count_exact)) {
-        request = requests_.front();
+      const bool request_ready =
+          !requests_.empty() &&
+          (requests_.front().kind != Request::Kind::view
+               ? progress_.line_count_exact
+               : (requests_.front().document_revision != document_revision_ ||
+                  requests_.front().first_line <=
+                      progress_.indexed_line_starts ||
+                  progress_.index_complete));
+      if (request_ready) {
+        request = std::move(requests_.front());
         requests_.pop_front();
         have_request = true;
-      } else if (!progress_.line_count_exact) {
+      } else if (!progress_.index_complete) {
         should_scan = true;
       }
     }
@@ -151,19 +215,53 @@ void LargeDocumentSource::worker_main() {
       completion.document_revision = request.document_revision;
       completion.first_line = request.first_line;
       try {
-        completion.error = read_view(request, &completion);
+        if (request.kind == Request::Kind::view) {
+          completion.error = read_view(request, &completion);
+        } else if (editable_ == nullptr) {
+          completion.edit = {EditResult::not_ready, document_revision_, 0, 0,
+                             false, false};
+          completion.error = SourceError::io_error;
+        } else {
+          if (request.kind == Request::Kind::replace) {
+            completion.edit = editable_->replace(
+                request.offset, request.remove_bytes, request.inserted,
+                request.document_revision);
+          } else if (request.kind == Request::Kind::undo) {
+            completion.edit = editable_->undo(request.document_revision);
+          } else {
+            completion.edit = editable_->redo(request.document_revision);
+          }
+          completion.document_revision = completion.edit.document_revision;
+          switch (completion.edit.result) {
+          case EditResult::applied:
+            completion.error = SourceError::none;
+            document_revision_ = completion.edit.document_revision;
+            reset_index_after_edit();
+            break;
+          case EditResult::stale_revision:
+            completion.error = SourceError::stale_revision;
+            break;
+          case EditResult::invalid_text:
+            completion.error = SourceError::invalid_text;
+            break;
+          case EditResult::invalid_range:
+            completion.error = SourceError::out_of_range;
+            break;
+          case EditResult::out_of_memory:
+            completion.error = SourceError::out_of_memory;
+            break;
+          case EditResult::not_ready:
+          case EditResult::limit_exceeded:
+          case EditResult::no_undo:
+          case EditResult::no_redo:
+          case EditResult::io_error:
+            completion.error = SourceError::io_error;
+            break;
+          }
+        }
       } catch (...) {
         completion.lines.clear();
         completion.error = SourceError::out_of_memory;
-      }
-      std::int32_t native_error = 0;
-      if (!seek_absolute(scan_offset_, &native_error)) {
-        completion.error = SourceError::io_error;
-        completion.native_error = native_error;
-        completion.lines.clear();
-        complete_request(std::move(completion));
-        publish_failure(SourceError::io_error, native_error);
-        return;
       }
       complete_request(std::move(completion));
     } else if (should_scan && !scan_chunk()) {
@@ -186,10 +284,12 @@ void LargeDocumentSource::publish_failure(SourceError error,
     progress_.native_error = native_error;
     progress_.bytes_scanned = scan_offset_;
     progress_.known_line_starts = next_line_number_;
+    progress_.indexed_line_starts = next_line_number_;
+    progress_.index_complete = false;
     progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
     worker_done_ = true;
     while (!requests_.empty()) {
-      const Request request = requests_.front();
+      Request request = std::move(requests_.front());
       requests_.pop_front();
       ViewCompletion completion;
       completion.request_id = request.request_id;
@@ -249,6 +349,8 @@ const char *source_error_name(SourceError error) {
     return "out-of-range";
   case SourceError::index_budget_exceeded:
     return "index-budget-exceeded";
+  case SourceError::stale_revision:
+    return "stale-revision";
   }
   return "unknown";
 }
