@@ -31,6 +31,7 @@ executable(
     'src/editor_ui_chooser.cpp',
     'src/editor_ui_folder.cpp',
     'src/editor_ui_files.cpp',
+    'src/editor_ui_dirty.cpp',
     'src/editor_ui_async.cpp',
     'src/editor_ui_watch.cpp',
     'src/editor_ui_search.cpp',

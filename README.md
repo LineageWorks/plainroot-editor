@@ -30,8 +30,12 @@ Save action. While a document is open, a core file watcher also reports
 external changes in the status line. Watch events are best-effort hints; the
 save-time byte comparison remains the conflict check and has a small race if
 another process changes the file between the check and atomic replacement.
-The File menu's Reload from Disk action rereads a clean document; it refuses to
-replace unsaved edits.
+The File menu's Reload from Disk action rereads the current file. Before
+creating or opening a document, opening a folder, reloading from disk, switching
+sidebar files, closing the document, or exiting, a dirty document presents
+Save, Discard, and Cancel choices. Save As can finish before the requested
+action continues; cancelling Save As leaves the current document open and
+unchanged.
 Atomic replacement creates a new inode; ownership, ACLs, extended attributes,
 and hard-link relationships are not preserved. New files use the core API's
 private `0600` default.

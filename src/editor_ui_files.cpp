@@ -130,9 +130,18 @@ void EditorUi::save(bool save_as) {
 void EditorUi::submit_open_path(std::string path) {
   if (open_pending_ || folder_listing_pending_) return;
   if (document_->dirty()) {
-    set_status(_("Save or revert this document before opening another."));
+    begin_deferred_action(FileAction::open_selected_path, std::move(path));
     return;
   }
+  if (path.empty()) {
+    set_status(_("Enter a file path."));
+    return;
+  }
+  open_path_now(std::move(path));
+}
+
+void EditorUi::open_path_now(std::string path) {
+  if (open_pending_ || folder_listing_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
@@ -160,10 +169,10 @@ void EditorUi::submit_open_path(std::string path) {
   }
 }
 
-void EditorUi::save_to(std::string path, bool overwrite_external) {
+bool EditorUi::save_to(std::string path, bool overwrite_external) {
   if (path.empty()) {
     set_status(_("Enter a file path."));
-    return;
+    return false;
   }
   stop_file_watch();
   const auto result = document_->save(path, overwrite_external);
@@ -173,7 +182,7 @@ void EditorUi::save_to(std::string path, bool overwrite_external) {
     pending_overwrite_path_ = std::move(path);
     update_title();
     set_status(_("File changed on disk. Press Overwrite to replace it."));
-    return;
+    return false;
   }
   if (result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
     external_change_detected_ = false;
@@ -181,18 +190,19 @@ void EditorUi::save_to(std::string path, bool overwrite_external) {
     pending_overwrite_path_.clear();
     update_title();
     set_status(_("File was saved, but disk durability could not be confirmed."));
-    return;
+    return false;
   }
   if (result != PLAINROOT_CORE_FS_OK) {
     start_file_watch(document_->path());
     report_file_error(result, "save");
-    return;
+    return false;
   }
   pending_overwrite_path_.clear();
   external_change_detected_ = false;
   start_file_watch(document_->path());
   update_title();
   set_status(_("File saved."));
+  return true;
 }
 
 void EditorUi::report_file_error(plainroot_core_fs_result_v1 result,

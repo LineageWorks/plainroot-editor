@@ -500,6 +500,30 @@ msgstr "Das aktive Design konnte nicht gelesen werden."
 msgid "Unable to register editor shortcuts."
 msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 
+#: src/editor_ui_dirty.cpp:22 src/editor_ui_dirty.cpp:55
+msgid "Unsaved changes"
+msgstr "Nicht gespeicherte Änderungen"
+
+#: src/editor_ui_dirty.cpp:25
+msgid "Save changes to this document before continuing?"
+msgstr "Änderungen an diesem Dokument vor dem Fortfahren speichern?"
+
+#: src/editor_ui_dirty.cpp:58
+msgid "Unable to create the save decision dialog."
+msgstr "Der Dialog zur Entscheidung über das Speichern konnte nicht erstellt werden."
+
+#: src/editor_ui_dirty.cpp:108
+msgid "Unable to open the save decision dialog."
+msgstr "Der Dialog zur Entscheidung über das Speichern konnte nicht geöffnet werden."
+
+#: src/editor_ui_actions.cpp:59
+msgid "Unable to close the save decision dialog."
+msgstr "Der Dialog zur Entscheidung über das Speichern konnte nicht geschlossen werden."
+
+#: src/editor_ui_dirty.cpp:34
+msgid "Discard"
+msgstr "Verwerfen"
+
 #~ msgid "Please wait while the file opens."
 #~ msgstr "Bitte warten Sie, bis die Datei geöffnet wurde."
 

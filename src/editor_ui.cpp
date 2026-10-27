@@ -209,7 +209,9 @@ bool EditorUi::build(std::string* error) {
   if (status_label_ == nullptr || !append(content, status_label_, error))
     return false;
 
-  if (!build_prompt_dialog(error) || !build_find_dialog(error)) return false;
+  if (!build_prompt_dialog(error) || !build_find_dialog(error) ||
+      !build_unsaved_dialog(error))
+    return false;
   if (plainroot_ui_context_set_root_v1(context_, root) !=
       PLAINROOT_UI_RESULT_OK) {
     set_error(error, _("Unable to create the editor interface."));

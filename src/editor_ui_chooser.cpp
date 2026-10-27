@@ -151,22 +151,32 @@ void EditorUi::handle_file_chooser_result(
     std::uint32_t selection_count) {
   const std::uint32_t mode = pending_file_chooser_mode_;
   pending_file_chooser_mode_ = 0;
-  if (result == PLAINROOT_TOOLKIT_FILE_CHOOSER_CANCELLED) return;
+  const bool resume_after_save =
+      mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE &&
+      resume_deferred_action_after_save_;
+  if (resume_after_save) resume_deferred_action_after_save_ = false;
+  if (result == PLAINROOT_TOOLKIT_FILE_CHOOSER_CANCELLED) {
+    if (resume_after_save) clear_deferred_action();
+    return;
+  }
   if (result != PLAINROOT_TOOLKIT_FILE_CHOOSER_ACCEPTED ||
       selections == nullptr || selection_count != 1U) {
     set_status(_("The file chooser could not complete the request."));
+    if (resume_after_save) clear_deferred_action();
     return;
   }
   const auto& selection = selections[0];
   if (selection.local_path_bytes == nullptr ||
       selection.local_path_length == 0U) {
     set_status(_("This location is not available as a local file."));
+    if (resume_after_save) clear_deferred_action();
     return;
   }
   std::string path(selection.local_path_bytes,
                    selection.local_path_length);
   if (path.empty()) {
     set_status(_("The file chooser returned an invalid location."));
+    if (resume_after_save) clear_deferred_action();
     return;
   }
   if (mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_SELECT_FOLDER) {
@@ -174,7 +184,13 @@ void EditorUi::handle_file_chooser_result(
     return;
   }
   if (mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE) {
-    save_to(std::move(path), false);
+    const bool saved = save_to(std::move(path), false);
+    if (resume_after_save) {
+      if (saved)
+        perform_deferred_action();
+      else
+        clear_deferred_action();
+    }
     return;
   }
   submit_open_path(std::move(path));

@@ -491,6 +491,30 @@ msgstr "לא ניתן לקרוא את ערכת הנושא הפעילה."
 msgid "Unable to register editor shortcuts."
 msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך."
 
+#: src/editor_ui_dirty.cpp:22 src/editor_ui_dirty.cpp:55
+msgid "Unsaved changes"
+msgstr "שינויים שלא נשמרו"
+
+#: src/editor_ui_dirty.cpp:25
+msgid "Save changes to this document before continuing?"
+msgstr "לשמור את השינויים במסמך הזה לפני שממשיכים?"
+
+#: src/editor_ui_dirty.cpp:58
+msgid "Unable to create the save decision dialog."
+msgstr "לא ניתן ליצור את תיבת הדו־שיח להחלטה על שמירת השינויים."
+
+#: src/editor_ui_dirty.cpp:108
+msgid "Unable to open the save decision dialog."
+msgstr "לא ניתן לפתוח את תיבת הדו־שיח להחלטה על שמירת השינויים."
+
+#: src/editor_ui_actions.cpp:59
+msgid "Unable to close the save decision dialog."
+msgstr "לא ניתן לסגור את תיבת הדו־שיח להחלטה על שמירת השינויים."
+
+#: src/editor_ui_dirty.cpp:34
+msgid "Discard"
+msgstr "לא לשמור"
+
 #~ msgid "Please wait while the file opens."
 #~ msgstr "נא להמתין עד שהקובץ ייפתח."
 

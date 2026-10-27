@@ -41,6 +41,7 @@ class EditorUi final {
 
  private:
   enum class FileAction {
+    none,
     new_document,
     open,
     open_folder,
@@ -48,11 +49,15 @@ class EditorUi final {
     save,
     save_as,
     close,
-    exit
+    exit,
+    open_selected_path
   };
+
+  enum class UnsavedChoice { none, save, discard, cancel };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
+  static void unsaved_dialog_dismissed(void* user_data, std::uint32_t reason);
   static void file_menu_action_activated(void* user_data,
                                          plainroot_ui_widget* action);
   static void file_menu_item_activated(void* user_data,
@@ -62,14 +67,21 @@ class EditorUi final {
   bool build_file_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
   bool build_find_dialog(std::string* error);
+  bool build_unsaved_dialog(std::string* error);
   bool append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
               std::string* error);
   plainroot_ui_widget* make_button(const char* label,
                                    std::string* error);
   void activate_button(plainroot_ui_widget* widget);
   void activate_file_action(FileAction action);
+  void perform_file_action(FileAction action);
   void activate_file_menu_item(plainroot_ui_widget* item);
   void toggle_file_menu(plainroot_ui_widget* action);
+  void begin_deferred_action(FileAction action, std::string path = {});
+  void finish_unsaved_dialog(std::uint32_t reason);
+  void perform_deferred_action();
+  void clear_deferred_action();
+  void open_path_now(std::string path);
   void handle_shortcut(const char* action_id);
   void set_status(const char* message);
   void update_title();
@@ -106,7 +118,7 @@ class EditorUi final {
   void post_file_watch_event(std::uint32_t events);
   static void dispatch_file_watch_events(void* user_data);
   void dispatch_file_watch_events();
-  void save_to(std::string path, bool overwrite_external);
+  bool save_to(std::string path, bool overwrite_external);
   void save(bool save_as);
   void report_file_error(plainroot_core_fs_result_v1 result,
                          const char* operation);
@@ -166,6 +178,11 @@ class EditorUi final {
   plainroot_ui_widget* prompt_accept_button_ = nullptr;
   plainroot_ui_widget* prompt_cancel_button_ = nullptr;
 
+  plainroot_ui_widget* unsaved_dialog_ = nullptr;
+  plainroot_ui_widget* unsaved_save_button_ = nullptr;
+  plainroot_ui_widget* unsaved_discard_button_ = nullptr;
+  plainroot_ui_widget* unsaved_cancel_button_ = nullptr;
+
   plainroot_ui_widget* find_dialog_ = nullptr;
   plainroot_ui_widget* find_field_ = nullptr;
   plainroot_ui_widget* replace_field_ = nullptr;
@@ -176,6 +193,10 @@ class EditorUi final {
 
   std::uint32_t text_direction_ = PLAINROOT_UI_TEXT_LTR;
   std::string pending_overwrite_path_;
+  std::string deferred_action_path_;
+  FileAction deferred_action_ = FileAction::none;
+  UnsavedChoice unsaved_choice_ = UnsavedChoice::none;
+  bool resume_deferred_action_after_save_ = false;
   bool external_change_detected_ = false;
   bool file_watch_available_ = true;
   bool syncing_text_ = false;

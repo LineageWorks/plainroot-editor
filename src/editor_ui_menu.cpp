@@ -126,12 +126,17 @@ void EditorUi::activate_file_action(FileAction action) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }
+  if (document_->dirty() && action != FileAction::save &&
+      action != FileAction::save_as) {
+    begin_deferred_action(action);
+    return;
+  }
+  perform_file_action(action);
+}
+
+void EditorUi::perform_file_action(FileAction action) {
   switch (action) {
     case FileAction::new_document:
-      if (document_->dirty()) {
-        set_status(_("Save or revert this document before creating another."));
-        return;
-      }
       stop_file_watch();
       document_->new_document();
       pending_overwrite_path_.clear();
@@ -140,26 +145,14 @@ void EditorUi::activate_file_action(FileAction action) {
       set_status(_("New document."));
       return;
     case FileAction::open:
-      if (document_->dirty()) {
-        set_status(_("Save or revert this document before opening another."));
-        return;
-      }
       show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES);
       return;
     case FileAction::open_folder:
-      if (document_->dirty()) {
-        set_status(_("Save or revert this document before opening another."));
-        return;
-      }
       show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SELECT_FOLDER);
       return;
     case FileAction::reload_from_disk:
       if (!document_->has_path()) {
         set_status(_("This document has no associated file."));
-        return;
-      }
-      if (document_->dirty()) {
-        set_status(_("Save or revert edits before reloading."));
         return;
       }
       submit_open_path(document_->path());
@@ -171,10 +164,6 @@ void EditorUi::activate_file_action(FileAction action) {
       save(true);
       return;
     case FileAction::close:
-      if (document_->dirty()) {
-        set_status(_("Save or revert changes before closing."));
-        return;
-      }
       stop_file_watch();
       document_->new_document();
       pending_overwrite_path_.clear();
@@ -183,12 +172,12 @@ void EditorUi::activate_file_action(FileAction action) {
       set_status(_("Document closed."));
       return;
     case FileAction::exit:
-      if (document_->dirty()) {
-        set_status(_("Save or revert changes before closing."));
-        return;
-      }
       if (window_ != nullptr)
         (void)plainroot_toolkit_window_request_close(window_);
+      return;
+    case FileAction::open_selected_path:
+      return;
+    case FileAction::none:
       return;
   }
 }

@@ -491,6 +491,30 @@ msgstr "تعذّرت قراءة السمة النشطة."
 msgid "Unable to register editor shortcuts."
 msgstr "تعذّر تسجيل اختصارات المحرّر."
 
+#: src/editor_ui_dirty.cpp:22 src/editor_ui_dirty.cpp:55
+msgid "Unsaved changes"
+msgstr "تغييرات غير محفوظة"
+
+#: src/editor_ui_dirty.cpp:25
+msgid "Save changes to this document before continuing?"
+msgstr "هل تريد حفظ التغييرات في هذا المستند قبل المتابعة؟"
+
+#: src/editor_ui_dirty.cpp:58
+msgid "Unable to create the save decision dialog."
+msgstr "تعذّر إنشاء مربع حوار قرار الحفظ."
+
+#: src/editor_ui_dirty.cpp:108
+msgid "Unable to open the save decision dialog."
+msgstr "تعذّر فتح مربع حوار قرار الحفظ."
+
+#: src/editor_ui_actions.cpp:59
+msgid "Unable to close the save decision dialog."
+msgstr "تعذّر إغلاق مربع حوار قرار الحفظ."
+
+#: src/editor_ui_dirty.cpp:34
+msgid "Discard"
+msgstr "تجاهل"
+
 #~ msgid "Please wait while the file opens."
 #~ msgstr "يرجى الانتظار حتى يفتح الملف."
 

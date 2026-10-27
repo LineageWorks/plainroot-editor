@@ -45,6 +45,21 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
+  if (widget == unsaved_save_button_ ||
+      widget == unsaved_discard_button_ ||
+      widget == unsaved_cancel_button_) {
+    unsaved_choice_ = widget == unsaved_save_button_
+                          ? UnsavedChoice::save
+                          : widget == unsaved_discard_button_
+                                ? UnsavedChoice::discard
+                                : UnsavedChoice::cancel;
+    if (plainroot_ui_context_dismiss_modal_v1(context_) !=
+        PLAINROOT_UI_RESULT_OK) {
+      unsaved_choice_ = UnsavedChoice::none;
+      set_status(_("Unable to close the save decision dialog."));
+    }
+    return;
+  }
   if (open_pending_ || folder_listing_pending_) return;
   if (const auto found = folder_file_paths_.find(widget);
       found != folder_file_paths_.end()) {
@@ -137,7 +152,7 @@ int EditorUi::close_requested(void* user_data,
   if (self == nullptr || self->document_ == nullptr ||
       !self->document_->dirty())
     return 1;
-  self->set_status(_("Save or revert changes before closing."));
+  self->begin_deferred_action(FileAction::exit);
   return 0;
 }
 

@@ -494,3 +494,27 @@ msgstr ""
 #: src/main.cpp:163
 msgid "Unable to register editor shortcuts."
 msgstr ""
+
+#: src/editor_ui_dirty.cpp:22 src/editor_ui_dirty.cpp:55
+msgid "Unsaved changes"
+msgstr ""
+
+#: src/editor_ui_dirty.cpp:25
+msgid "Save changes to this document before continuing?"
+msgstr ""
+
+#: src/editor_ui_dirty.cpp:58
+msgid "Unable to create the save decision dialog."
+msgstr ""
+
+#: src/editor_ui_dirty.cpp:108
+msgid "Unable to open the save decision dialog."
+msgstr ""
+
+#: src/editor_ui_actions.cpp:59
+msgid "Unable to close the save decision dialog."
+msgstr ""
+
+#: src/editor_ui_dirty.cpp:34
+msgid "Discard"
+msgstr ""
