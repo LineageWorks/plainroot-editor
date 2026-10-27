@@ -213,6 +213,22 @@ int main(int argc, char **argv) {
     if (remaining == 0 || completion.range_complete)
       break;
 
+    SourceProgress indexed_progress = source.progress();
+    if (!indexed_progress.index_complete && !indexed_progress.failed) {
+      if (!source.wait_for_index(std::chrono::seconds(30))) {
+        std::cerr << "timed out waiting for the line index\n";
+        return 1;
+      }
+      indexed_progress = source.progress();
+    }
+    if (indexed_progress.failed) {
+      final_error = indexed_progress.error;
+      break;
+    }
+    if (indexed_progress.line_count_exact &&
+        next_line > indexed_progress.known_line_starts)
+      break;
+
     request_started = std::chrono::steady_clock::now();
     const auto status = source.request_lines(
         next_line, static_cast<std::uint32_t>(remaining), 1, &request_id);

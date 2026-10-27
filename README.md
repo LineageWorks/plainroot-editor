@@ -93,11 +93,11 @@ ninja -C build/plainroot-editor plainroot-editor-large-document-probe
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
 the exact line count around each replacement, and supports bounded undo/redo.
-`--edit-demo` applies a small insertion, undoes and reapplies it, then requests
-the edited viewport. The current probe reindexes from the beginning after an
-edit; it is not connected to the editor UI. Piece, edit, history, line, request,
-and index limits remain experimental and do not prove the proposed total
-per-document memory budget. See the
+`--edit-demo` inserts at the beginning and end, undoes and reapplies both
+changes, then requests the edited viewport. The current probe reindexes from
+the beginning after an edit; it is not connected to the editor UI. Piece, edit,
+history, line, request, and index limits remain experimental and do not prove
+the proposed total per-document memory budget. See the
 [large-document design note](https://github.com/LineageWorks/plainroot-docs/blob/main/plainroot-editor-large-document-design.md)
 for its scope and unresolved work. The independent `--history-demo` option
 continues to illustrate payload-based history accounting.

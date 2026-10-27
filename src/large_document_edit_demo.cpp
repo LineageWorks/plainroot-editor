@@ -78,6 +78,32 @@ bool run_edit_demo(LargeDocumentSource &source,
     return false;
   revision = completion.edit.document_revision;
 
+  const std::uint64_t end_offset = completion.edit.document_bytes;
+  if (source.request_replace(end_offset, 0, "tail\n", revision,
+                             &request_id) != RequestStatus::queued) {
+    std::cerr << "edit demo could not queue end insertion\n";
+    return false;
+  }
+  if (!await_edit(source, request_id, &completion))
+    return false;
+  revision = completion.edit.document_revision;
+
+  if (source.request_undo(revision, &request_id) != RequestStatus::queued) {
+    std::cerr << "edit demo could not queue end insertion undo\n";
+    return false;
+  }
+  if (!await_edit(source, request_id, &completion))
+    return false;
+  revision = completion.edit.document_revision;
+
+  if (source.request_redo(revision, &request_id) != RequestStatus::queued) {
+    std::cerr << "edit demo could not queue end insertion redo\n";
+    return false;
+  }
+  if (!await_edit(source, request_id, &completion))
+    return false;
+  revision = completion.edit.document_revision;
+
   const SourceProgress progress = source.progress();
   const std::uint64_t line_count = std::max<std::uint64_t>(1,
                                                            progress.known_line_starts);
