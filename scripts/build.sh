@@ -2,7 +2,13 @@
 set -Eeuo pipefail
 
 PROJECT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-DESKTOP_DIR="${PLAINROOT_DESKTOP_ROOT:-$(cd -- "$PROJECT_DIR/../plainroot-desktop" && pwd -P)}"
+if [[ -n "${PLAINROOT_DESKTOP_ROOT:-}" ]]; then
+  DESKTOP_DIR="$(cd -- "$PLAINROOT_DESKTOP_ROOT" && pwd -P)"
+elif [[ -x "$PROJECT_DIR/../scripts/workspace.sh" ]]; then
+  DESKTOP_DIR="$(cd -- "$PROJECT_DIR/.." && pwd -P)"
+else
+  DESKTOP_DIR="$(cd -- "$PROJECT_DIR/../plainroot-desktop" && pwd -P)"
+fi
 WORKSPACE_SCRIPT="$DESKTOP_DIR/scripts/workspace.sh"
 BUILD_DIR="${PLAINROOT_EDITOR_BUILD_DIR:-$PROJECT_DIR/build}"
 
@@ -12,6 +18,13 @@ if [[ ! -x "$WORKSPACE_SCRIPT" ]]; then
 fi
 
 "$WORKSPACE_SCRIPT" build-if-needed
+
+# In the desktop checkout, workspace.sh already builds this submodule in its
+# canonical build tree. Keep the local build path for a separate clone.
+if [[ -z "${PLAINROOT_EDITOR_BUILD_DIR:-}" &&
+      "$DESKTOP_DIR" == "$(cd -- "$PROJECT_DIR/.." && pwd -P)" ]]; then
+  exit 0
+fi
 
 shopt -s nullglob
 pkgconfig_dirs=("$DESKTOP_DIR"/build/plainroot-*/meson-uninstalled)

@@ -65,8 +65,9 @@ just --set locale system run-editor ~/Documents/notes.txt
 ```
 
 Supported locale values are `system`, `en`, `de`, `ru`, `ar`, and `he`. The
-editor is a separate consumer project beside `plainroot-desktop`; its build
-script uses the uninstalled libraries from the adjacent workspace build.
+editor is included in the `plainroot-desktop` workspace as an application
+submodule. Workspace builds, tests, and staging include it; its standalone
+build script remains available when using an adjacent desktop workspace.
 
 ## Localization
 
