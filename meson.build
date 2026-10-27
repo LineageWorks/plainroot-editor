@@ -47,20 +47,38 @@ if get_option('build_large_document_prototype')
   endif
 
   prototype_threads_dep = dependency('threads')
+  large_document_source_files = [
+    'src/large_document_source_prototype.cpp',
+    'src/large_document_source_index.cpp',
+    'src/large_document_source_view.cpp',
+    'src/large_document_piece_table_prototype.cpp',
+    'src/large_document_history_prototype.cpp',
+  ]
   executable(
     'plainroot-editor-large-document-probe',
-    [
-      'src/large_document_source_prototype.cpp',
-      'src/large_document_source_index.cpp',
-      'src/large_document_source_view.cpp',
-      'src/large_document_piece_table_prototype.cpp',
-      'src/large_document_history_prototype.cpp',
+    large_document_source_files + [
       'src/large_document_edit_demo.cpp',
       'src/large_document_probe.cpp',
     ],
     include_directories: include_directories('src'),
     dependencies: [core_dep, prototype_threads_dep],
     install: false,
+  )
+
+  large_document_editable_source_test = executable(
+    'plainroot-editor-large-document-editable-source-test',
+    large_document_source_files + [
+      'tests/large_document_editable_source_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document editable source contract',
+    large_document_editable_source_test,
+    args: [meson.current_build_dir()],
+    timeout: 30,
   )
 endif
 
