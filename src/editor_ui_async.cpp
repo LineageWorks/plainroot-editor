@@ -25,7 +25,9 @@ bool EditorUi::initialize_file_operations(
   options.worker_count = 1;
   options.maximum_queued_requests = 1;
   options.maximum_pending_requests = 1;
-  options.maximum_pending_bytes = Document::kMaximumFileBytes;
+  // The filesystem executor reserves the read limit plus the copied path.
+  options.maximum_pending_bytes =
+      Document::kMaximumFileBytes + PLAINROOT_CORE_FS_ASYNC_MAX_PATH_BYTES;
   options.maximum_request_bytes = Document::kMaximumFileBytes;
 
   application_ = application;
