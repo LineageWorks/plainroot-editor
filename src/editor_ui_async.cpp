@@ -54,6 +54,7 @@ void EditorUi::shutdown_file_operations() {
   }
   pending_file_chooser_mode_ = 0;
   folder_listing_pending_ = false;
+  pending_folder_path_.clear();
   application_ = nullptr;
 }
 

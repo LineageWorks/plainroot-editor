@@ -130,6 +130,7 @@ class EditorUi final {
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
   std::string folder_path_;
+  std::string pending_folder_path_;
   std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
   bool folder_listing_pending_ = false;

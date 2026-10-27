@@ -74,19 +74,18 @@ void EditorUi::start_folder_listing(std::string path) {
     return;
   }
 
-  folder_path_ = std::move(path);
+  pending_folder_path_ = std::move(path);
   folder_listing_pending_ = true;
-  clear_folder_file_items();
   if (folder_sidebar_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, 1);
-  if (folder_empty_label_ != nullptr)
+  if (folder_path_.empty() && folder_empty_label_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
   set_status(_("Loading folder…"));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
 
   const auto result = filesystem_executor_.list_directory(
-      folder_path_, folder_list_request_,
+      pending_folder_path_, folder_list_request_,
       [this](plainroot::core::filesystem::AsyncRequest& request,
              plainroot_core_fs_result_v1 completion_result,
              std::int32_t native_error) {
@@ -95,8 +94,7 @@ void EditorUi::start_folder_listing(std::string path) {
   if (result != PLAINROOT_CORE_FS_OK) {
     folder_listing_pending_ = false;
     folder_list_request_ = {};
-    if (folder_empty_label_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+    pending_folder_path_.clear();
     set_status(_("Unable to list this folder."));
   }
 }
@@ -108,27 +106,27 @@ void EditorUi::complete_folder_listing(
   folder_listing_pending_ = false;
   if (shutting_down_filesystem_.load()) {
     folder_list_request_ = {};
+    pending_folder_path_.clear();
     return;
   }
   if (result != PLAINROOT_CORE_FS_OK) {
-    if (folder_empty_label_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
     set_status(_("Unable to list this folder."));
     folder_list_request_ = {};
+    pending_folder_path_.clear();
     return;
   }
 
   plainroot::core::filesystem::DirectoryListing listing;
   result = request.take_listing(listing);
   if (result != PLAINROOT_CORE_FS_OK) {
-    if (folder_empty_label_ != nullptr)
-      (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
     set_status(_("Unable to list this folder."));
     folder_list_request_ = {};
+    pending_folder_path_.clear();
     return;
   }
 
   clear_folder_file_items();
+  folder_path_ = std::move(pending_folder_path_);
   for (std::size_t index = 0; index < listing.size(); ++index) {
     plainroot::core::filesystem::Entry entry;
     if (listing.get(index, entry) != PLAINROOT_CORE_FS_OK ||
