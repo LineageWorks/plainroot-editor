@@ -30,6 +30,7 @@ executable(
     'src/editor_ui_menu.cpp',
     'src/editor_ui_files.cpp',
     'src/editor_ui_async.cpp',
+    'src/editor_ui_watch.cpp',
     'src/editor_ui_search.cpp',
   ],
   include_directories: include_directories('src'),

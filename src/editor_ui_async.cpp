@@ -39,8 +39,9 @@ bool EditorUi::initialize_file_operations(
 }
 
 void EditorUi::shutdown_file_operations() {
+  shutting_down_filesystem_.store(true);
+  stop_file_watch();
   if (filesystem_executor_.notification_fd() >= 0) {
-    shutting_down_filesystem_.store(true);
     if (open_pending_) (void)open_request_.cancel();
     (void)filesystem_executor_.close();
     open_request_ = {};
@@ -98,12 +99,15 @@ void EditorUi::complete_open(
   }
 
   if (result != PLAINROOT_CORE_FS_OK) {
+    start_file_watch(document_->path());
     report_file_error(result, "open");
     open_request_ = {};
     return;
   }
 
   pending_overwrite_path_.clear();
+  external_change_detected_ = false;
+  start_file_watch(document_->path());
   sync_text_area();
   set_status(_("File opened."));
   open_request_ = {};

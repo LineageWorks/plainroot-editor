@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <thread>
 
 namespace plainroot::editor {
 
@@ -74,6 +75,11 @@ class EditorUi final {
   void post_filesystem_dispatch();
   static void filesystem_wakeup(void* user_data);
   static void dispatch_filesystem_completions(void* user_data);
+  void start_file_watch(const std::string& path);
+  void stop_file_watch();
+  void post_file_watch_event(std::uint32_t events);
+  static void dispatch_file_watch_events(void* user_data);
+  void dispatch_file_watch_events();
   void save_to(std::string path, bool overwrite_external);
   void save(bool save_as);
   void report_file_error(plainroot_core_fs_result_v1 result,
@@ -89,7 +95,11 @@ class EditorUi final {
   plainroot_toolkit_application* application_ = nullptr;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   plainroot::core::filesystem::AsyncRequest open_request_;
+  std::jthread file_watch_thread_;
+  int file_watch_stop_fd_ = -1;
   std::atomic_bool filesystem_dispatch_posted_ = false;
+  std::atomic_bool file_watch_dispatch_posted_ = false;
+  std::atomic_uint32_t pending_file_watch_events_ = 0;
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
   bool open_pending_ = false;
@@ -128,6 +138,8 @@ class EditorUi final {
 
   std::uint32_t text_direction_ = PLAINROOT_UI_TEXT_LTR;
   std::string pending_overwrite_path_;
+  bool external_change_detected_ = false;
+  bool file_watch_available_ = true;
   bool syncing_text_ = false;
 };
 

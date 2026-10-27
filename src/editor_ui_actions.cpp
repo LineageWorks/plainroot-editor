@@ -160,21 +160,27 @@ void EditorUi::update_title() {
 
 void EditorUi::update_status_position() {
   if (document_ == nullptr || status_label_ == nullptr) return;
+  if (external_change_detected_) {
+    set_status(_("File changed on disk"));
+    return;
+  }
+  if (document_->has_path() && !file_watch_available_) {
+    set_status(_("File change monitoring unavailable"));
+    return;
+  }
+
   std::size_t line = 1;
   std::size_t column = 1;
   document_->line_column(document_->selection().cursor, &line, &column);
-  char status[256]{};
+  char position[128]{};
   const char* format = document_->ascii_only()
                            ? _("Line %zu, column %zu · ASCII")
                            : _("Line %zu, column %zu · UTF-8");
-  std::snprintf(status, sizeof(status), format, line, column);
-  if (document_->dirty()) {
-    const std::size_t used = std::strlen(status);
-    if (used + 3 < sizeof(status)) std::snprintf(status + used,
-                                                   sizeof(status) - used,
-                                                   " · %s", _("Modified"));
-  }
-  set_status(status);
+  std::snprintf(position, sizeof(position), format, line, column);
+
+  std::string status(position);
+  if (document_->dirty()) status += std::string(" · ") + _("Modified");
+  set_status(status.c_str());
 }
 
 void EditorUi::sync_text_area() {

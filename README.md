@@ -25,7 +25,9 @@ read, so disk access does not block the application thread. Saving uses the
 bounded synchronous API to replace files atomically and preserve existing
 permission bits.
 If the on-disk bytes changed since open, the editor asks for a second explicit
-Save action. This check detects ordinary external edits but has a small race if
+Save action. While a document is open, a core file watcher also reports
+external changes in the status line. Watch events are best-effort hints; the
+save-time byte comparison remains the conflict check and has a small race if
 another process changes the file between the check and atomic replacement.
 Atomic replacement creates a new inode; ownership, ACLs, extended attributes,
 and hard-link relationships are not preserved. New files use the core API's

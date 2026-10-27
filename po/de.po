@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 08:00+0200\n"
+"POT-Creation-Date: 2026-10-27 08:23+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -40,8 +40,8 @@ msgstr "Das Dokument enthält keine ungespeicherten Änderungen."
 msgid "Changes reverted."
 msgstr "Änderungen zurückgesetzt."
 
-#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:139
-#: src/editor_ui_menu.cpp:149
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:141
+#: src/editor_ui_menu.cpp:153
 msgid "Save or revert changes before closing."
 msgstr ""
 "Speichern Sie die Änderungen oder setzen Sie sie zurück, bevor Sie das "
@@ -64,17 +64,25 @@ msgstr "Speichern"
 msgid "Overwrite"
 msgstr "Überschreiben"
 
+#: src/editor_ui_actions.cpp:164
+msgid "File changed on disk"
+msgstr "Datei auf dem Datenträger geändert"
+
 #: src/editor_ui_actions.cpp:168
+msgid "File change monitoring unavailable"
+msgstr "Dateiänderungen können nicht überwacht werden"
+
+#: src/editor_ui_actions.cpp:177
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "Zeile %zu, Spalte %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:169
+#: src/editor_ui_actions.cpp:178
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "Zeile %zu, Spalte %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:175
+#: src/editor_ui_actions.cpp:182
 msgid "Modified"
 msgstr "Geändert"
 
@@ -82,7 +90,7 @@ msgstr "Geändert"
 msgid "Unable to initialize file loading."
 msgstr "Das Laden von Dateien konnte nicht initialisiert werden."
 
-#: src/editor_ui_async.cpp:108
+#: src/editor_ui_async.cpp:112
 msgid "File opened."
 msgstr "Datei geöffnet."
 
@@ -200,69 +208,69 @@ msgstr "Diese Zeile liegt außerhalb des Dokuments."
 msgid "Moved to the requested line."
 msgstr "Zur angegebenen Zeile gewechselt."
 
-#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:126
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:128
 msgid "Save or revert this document before opening another."
 msgstr ""
 "Speichern Sie das Dokument oder setzen Sie es zurück, bevor Sie ein anderes "
 "öffnen."
 
-#: src/editor_ui_files.cpp:160 src/editor_ui_files.cpp:186
+#: src/editor_ui_files.cpp:160 src/editor_ui_files.cpp:188
 msgid "Enter a file path."
 msgstr "Geben Sie einen Dateipfad ein."
 
-#: src/editor_ui_files.cpp:167
+#: src/editor_ui_files.cpp:168
 msgid "Loading file…"
 msgstr "Datei wird geladen …"
 
-#: src/editor_ui_files.cpp:193
+#: src/editor_ui_files.cpp:198
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr ""
 "Die Datei auf dem Datenträger wurde geändert. Wählen Sie „Überschreiben“, um "
 "sie zu ersetzen."
 
-#: src/editor_ui_files.cpp:199
+#: src/editor_ui_files.cpp:206
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr ""
 "Die Datei wurde gespeichert, aber die dauerhafte Speicherung konnte nicht "
 "bestätigt werden."
 
-#: src/editor_ui_files.cpp:208
+#: src/editor_ui_files.cpp:218
 msgid "File saved."
 msgstr "Datei gespeichert."
 
-#: src/editor_ui_files.cpp:216
+#: src/editor_ui_files.cpp:226
 msgid "File not found."
 msgstr "Datei nicht gefunden."
 
-#: src/editor_ui_files.cpp:219
+#: src/editor_ui_files.cpp:229
 msgid "Permission denied while accessing the file."
 msgstr "Keine Berechtigung für den Zugriff auf die Datei."
 
-#: src/editor_ui_files.cpp:222
+#: src/editor_ui_files.cpp:232
 msgid "This file is not valid UTF-8 text."
 msgstr "Diese Datei enthält keinen gültigen UTF-8-Text."
 
-#: src/editor_ui_files.cpp:225
+#: src/editor_ui_files.cpp:235
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "Dateien mit mehr als 64 MiB werden noch nicht unterstützt."
 
-#: src/editor_ui_files.cpp:228
+#: src/editor_ui_files.cpp:238
 msgid "This file contains unsupported binary data."
 msgstr "Diese Datei enthält nicht unterstützte Binärdaten."
 
-#: src/editor_ui_files.cpp:231
+#: src/editor_ui_files.cpp:241
 msgid "A directory cannot be opened as a text document."
 msgstr "Ein Verzeichnis kann nicht als Textdokument geöffnet werden."
 
-#: src/editor_ui_files.cpp:234
+#: src/editor_ui_files.cpp:244
 msgid "Saving through a symbolic link is not supported."
 msgstr "Das Speichern über einen symbolischen Link wird nicht unterstützt."
 
-#: src/editor_ui_files.cpp:237
+#: src/editor_ui_files.cpp:247
 msgid "Unable to open this file."
 msgstr "Diese Datei konnte nicht geöffnet werden."
 
-#: src/editor_ui_files.cpp:238
+#: src/editor_ui_files.cpp:248
 msgid "Unable to save this file."
 msgstr "Diese Datei konnte nicht gespeichert werden."
 
@@ -296,11 +304,11 @@ msgstr ""
 "Speichern Sie das Dokument oder setzen Sie es zurück, bevor Sie ein neues "
 "erstellen."
 
-#: src/editor_ui_menu.cpp:122
+#: src/editor_ui_menu.cpp:124
 msgid "New document."
 msgstr "Neues Dokument."
 
-#: src/editor_ui_menu.cpp:145
+#: src/editor_ui_menu.cpp:149
 msgid "Document closed."
 msgstr "Dokument geschlossen."
 

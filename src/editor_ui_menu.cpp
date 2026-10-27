@@ -116,8 +116,10 @@ void EditorUi::activate_file_action(FileAction action) {
         set_status(_("Save or revert this document before creating another."));
         return;
       }
+      stop_file_watch();
       document_->new_document();
       pending_overwrite_path_.clear();
+      external_change_detected_ = false;
       sync_text_area();
       set_status(_("New document."));
       return;
@@ -139,8 +141,10 @@ void EditorUi::activate_file_action(FileAction action) {
         set_status(_("Save or revert changes before closing."));
         return;
       }
+      stop_file_watch();
       document_->new_document();
       pending_overwrite_path_.clear();
+      external_change_detected_ = false;
       sync_text_area();
       set_status(_("Document closed."));
       return;

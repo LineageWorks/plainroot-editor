@@ -160,6 +160,7 @@ void EditorUi::submit_open_path(std::string path) {
     set_status(_("Enter a file path."));
     return;
   }
+  stop_file_watch();
   pending_open_path_ = std::move(path);
   open_pending_ = true;
   if (text_area_ != nullptr)
@@ -177,6 +178,7 @@ void EditorUi::submit_open_path(std::string path) {
     pending_open_path_.clear();
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
+    start_file_watch(document_->path());
     report_file_error(result, "open");
   }
 }
@@ -186,24 +188,32 @@ void EditorUi::save_to(std::string path, bool overwrite_external) {
     set_status(_("Enter a file path."));
     return;
   }
+  stop_file_watch();
   const auto result = document_->save(path, overwrite_external);
   if (result == PLAINROOT_CORE_FS_BUSY && !overwrite_external) {
+    external_change_detected_ = true;
+    start_file_watch(document_->path());
     pending_overwrite_path_ = std::move(path);
     update_title();
     set_status(_("File changed on disk. Press Overwrite to replace it."));
     return;
   }
   if (result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
+    external_change_detected_ = false;
+    start_file_watch(document_->path());
     pending_overwrite_path_.clear();
     update_title();
     set_status(_("File was saved, but disk durability could not be confirmed."));
     return;
   }
   if (result != PLAINROOT_CORE_FS_OK) {
+    start_file_watch(document_->path());
     report_file_error(result, "save");
     return;
   }
   pending_overwrite_path_.clear();
+  external_change_detected_ = false;
+  start_file_watch(document_->path());
   update_title();
   set_status(_("File saved."));
 }
