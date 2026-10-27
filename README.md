@@ -80,6 +80,20 @@ Open a document directly with:
 just --set locale system run-editor ~/Documents/notes.txt
 ```
 
+An opt-in, non-installed large-document probe is available for development.
+It does not change the editor's 64 MiB document path:
+
+```sh
+meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
+ninja -C build/plainroot-editor plainroot-editor-large-document-probe
+./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
+```
+
+The probe's request, line, index, and history limits are experimental. It is not
+connected to the editor UI; see the
+[large-document design note](https://github.com/LineageWorks/plainroot-docs/blob/main/plainroot-editor-large-document-design.md)
+for its scope and unresolved work.
+
 Supported locale values are `system`, `en`, `de`, `ru`, `ar`, and `he`. The
 editor is included in the `plainroot-desktop` workspace as an application
 submodule. Workspace builds, tests, and staging include it; its standalone

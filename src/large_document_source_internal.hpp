@@ -1,0 +1,76 @@
+#pragma once
+
+#include "large_document_source_prototype.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+
+namespace plainroot::editor::prototype::detail {
+
+inline constexpr std::size_t kScanChunkBytes = 64 * 1024;
+inline constexpr std::uint64_t kSparseLineStride = 256;
+inline constexpr std::size_t kSparseIndexBudgetBytes = 64 * 1024 * 1024;
+inline constexpr std::size_t kMaximumOutstandingRequests = 4;
+
+inline SourceError map_stream_error(plainroot_core_stream_result_v1 result) {
+  switch (result) {
+  case PLAINROOT_CORE_STREAM_OK:
+  case PLAINROOT_CORE_STREAM_END_OF_STREAM:
+    return SourceError::none;
+  case PLAINROOT_CORE_STREAM_OUT_OF_MEMORY:
+    return SourceError::out_of_memory;
+  case PLAINROOT_CORE_STREAM_INVALID_ARGUMENT:
+  case PLAINROOT_CORE_STREAM_NOT_FOUND:
+  case PLAINROOT_CORE_STREAM_PERMISSION_DENIED:
+  case PLAINROOT_CORE_STREAM_NOT_DIRECTORY:
+  case PLAINROOT_CORE_STREAM_NOT_SUPPORTED:
+    return SourceError::open_failed;
+  default:
+    return SourceError::io_error;
+  }
+}
+
+inline bool add_would_overflow(std::uint64_t left, std::uint64_t right) {
+  return right > std::numeric_limits<std::uint64_t>::max() - left;
+}
+
+inline bool accept_utf8_byte(std::uint8_t value, std::uint32_t *codepoint,
+                             std::uint32_t *minimum, std::uint8_t *remaining) {
+  if (codepoint == nullptr || minimum == nullptr || remaining == nullptr)
+    return false;
+  if (*remaining == 0) {
+    if (value <= 0x7f)
+      return true;
+    if (value >= 0xc2 && value <= 0xdf) {
+      *codepoint = value & 0x1f;
+      *minimum = 0x80;
+      *remaining = 1;
+      return true;
+    }
+    if (value >= 0xe0 && value <= 0xef) {
+      *codepoint = value & 0x0f;
+      *minimum = 0x800;
+      *remaining = 2;
+      return true;
+    }
+    if (value >= 0xf0 && value <= 0xf4) {
+      *codepoint = value & 0x07;
+      *minimum = 0x10000;
+      *remaining = 3;
+      return true;
+    }
+    return false;
+  }
+
+  if ((value & 0xc0) != 0x80)
+    return false;
+  *codepoint = (*codepoint << 6) | (value & 0x3f);
+  --*remaining;
+  if (*remaining != 0)
+    return true;
+  return *codepoint >= *minimum && *codepoint <= 0x10ffff &&
+         !(*codepoint >= 0xd800 && *codepoint <= 0xdfff);
+}
+
+} // namespace plainroot::editor::prototype::detail

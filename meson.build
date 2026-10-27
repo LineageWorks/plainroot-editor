@@ -41,6 +41,27 @@ executable(
   install: true,
 )
 
+if get_option('build_large_document_prototype')
+  if not core_dep.version().version_compare('>=0.6.0')
+    error('The large-document prototype requires plainroot-core >= 0.6.0')
+  endif
+
+  prototype_threads_dep = dependency('threads')
+  executable(
+    'plainroot-editor-large-document-probe',
+    [
+      'src/large_document_source_prototype.cpp',
+      'src/large_document_source_index.cpp',
+      'src/large_document_source_view.cpp',
+      'src/large_document_history_prototype.cpp',
+      'src/large_document_probe.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+endif
+
 install_data(
   'data/org.plainroot.Editor.desktop',
   install_dir: get_option('datadir') / 'applications',

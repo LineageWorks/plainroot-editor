@@ -1,0 +1,144 @@
+#pragma once
+
+#include <plainroot/core/stream.hpp>
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace plainroot::editor::prototype {
+
+enum class SourceError {
+  none,
+  open_failed,
+  io_error,
+  invalid_text,
+  line_too_large,
+  result_too_large,
+  out_of_memory,
+  out_of_range,
+  index_budget_exceeded,
+};
+
+enum class RequestStatus {
+  queued,
+  invalid_argument,
+  queue_full,
+  out_of_memory,
+  stopped,
+  source_failed,
+};
+
+struct ViewLine final {
+  std::uint64_t line_number = 0;
+  std::uint64_t source_byte_offset = 0;
+  std::string utf8;
+};
+
+struct ViewCompletion final {
+  std::uint64_t request_id = 0;
+  std::uint64_t document_revision = 0;
+  std::uint64_t first_line = 0;
+  std::uint64_t known_line_starts = 1;
+  bool line_count_exact = false;
+  bool range_complete = false;
+  SourceError error = SourceError::none;
+  std::int32_t native_error = 0;
+  std::vector<ViewLine> lines;
+};
+
+struct SourceProgress final {
+  std::uint64_t bytes_scanned = 0;
+  std::uint64_t source_size_bytes = 0;
+  std::uint64_t known_line_starts = 1;
+  std::size_t sparse_index_bytes = 0;
+  bool size_known = false;
+  bool line_count_exact = false;
+  bool failed = false;
+  SourceError error = SourceError::none;
+  std::int32_t native_error = 0;
+};
+
+/* Private development prototype. One worker owns the Reader and serializes
+ * scanning, seeking, and viewport reads. Returned lines own at most the
+ * requested bounded byte budget. */
+class LargeDocumentSource final {
+public:
+  static constexpr std::uint32_t kMaximumRequestLines = 16;
+  static constexpr std::size_t kMaximumLineBytes = 1024 * 1024;
+  static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
+
+  explicit LargeDocumentSource(std::string path);
+  ~LargeDocumentSource();
+
+  LargeDocumentSource(const LargeDocumentSource &) = delete;
+  LargeDocumentSource &operator=(const LargeDocumentSource &) = delete;
+
+  bool start();
+  RequestStatus request_lines(std::uint64_t first_line,
+                              std::uint32_t line_count,
+                              std::uint64_t document_revision,
+                              std::uint64_t *request_id);
+  bool take_completion(ViewCompletion *completion);
+  bool wait_for_completion(std::chrono::milliseconds timeout);
+  bool wait_for_index(std::chrono::milliseconds timeout);
+  SourceProgress progress() const;
+  void stop();
+
+private:
+  struct Anchor final {
+    std::uint64_t line_number = 0;
+    std::uint64_t byte_offset = 0;
+  };
+
+  struct Request final {
+    std::uint64_t request_id = 0;
+    std::uint64_t document_revision = 0;
+    std::uint64_t first_line = 0;
+    std::uint32_t line_count = 0;
+  };
+
+  void worker_main();
+  bool open_source();
+  bool scan_chunk();
+  void begin_line(std::uint64_t byte_offset);
+  SourceError read_view(const Request &request, ViewCompletion *completion);
+  SourceError read_line(std::uint64_t byte_offset, std::string *line,
+                        std::uint64_t *next_byte_offset,
+                        std::int32_t *native_error, bool retain_text);
+  bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
+  void publish_failure(SourceError error, std::int32_t native_error);
+  void complete_request(ViewCompletion completion);
+
+  const std::string path_;
+  mutable std::mutex mutex_;
+  std::condition_variable condition_;
+  std::deque<Request> requests_;
+  std::deque<ViewCompletion> completions_;
+  std::vector<Anchor> anchors_;
+  plainroot::core::stream::Reader reader_;
+  std::thread worker_;
+  SourceProgress progress_;
+  std::uint64_t scan_offset_ = 0;
+  std::uint64_t next_line_number_ = 1;
+  std::uint32_t utf8_codepoint_ = 0;
+  std::uint32_t utf8_minimum_ = 0;
+  std::uint8_t utf8_remaining_ = 0;
+  std::uint64_t next_request_id_ = 1;
+  std::size_t outstanding_requests_ = 0;
+  bool pending_carriage_return_ = false;
+  bool scan_failed_ = false;
+  bool started_ = false;
+  bool stop_requested_ = false;
+  bool worker_done_ = false;
+};
+
+const char *source_error_name(SourceError error);
+
+} // namespace plainroot::editor::prototype
