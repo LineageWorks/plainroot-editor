@@ -80,6 +80,22 @@ if get_option('build_large_document_prototype')
     args: [meson.current_build_dir()],
     timeout: 30,
   )
+
+  large_document_oversized_line_test = executable(
+    'plainroot-editor-large-document-oversized-line-test',
+    large_document_source_files + [
+      'tests/large_document_oversized_line_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document oversized-line metadata and byte preservation',
+    large_document_oversized_line_test,
+    args: [meson.current_build_dir()],
+    timeout: 60,
+  )
 endif
 
 install_data(

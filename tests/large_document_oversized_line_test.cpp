@@ -1,0 +1,253 @@
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "large_document_piece_table_prototype.hpp"
+#include "large_document_source_prototype.hpp"
+
+namespace {
+using namespace std::chrono_literals;
+using plainroot::editor::prototype::EditResult;
+using plainroot::editor::prototype::LargeDocumentPieceTable;
+using plainroot::editor::prototype::LargeDocumentSource;
+using plainroot::editor::prototype::RequestStatus;
+using plainroot::editor::prototype::SourceError;
+using plainroot::editor::prototype::ViewCompletion;
+
+int failures = 0;
+
+bool check(bool condition, std::string_view message) {
+  if (!condition) {
+    std::cerr << "FAIL: " << message << '\n';
+    ++failures;
+  }
+  return condition;
+}
+
+bool await_request(LargeDocumentSource& source, std::uint64_t request_id,
+                   ViewCompletion* result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    source.wait_for_completion(100ms);
+    ViewCompletion completion;
+    while (source.take_completion(&completion)) {
+      if (completion.request_id == request_id) {
+        *result = std::move(completion);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+bool read_lines(LargeDocumentSource& source, std::uint64_t revision,
+                ViewCompletion* completion) {
+  std::uint64_t request_id = 0;
+  if (source.request_lines(1, 4, revision, &request_id) !=
+      RequestStatus::queued)
+    return false;
+  return await_request(source, request_id, completion);
+}
+
+bool replace(LargeDocumentSource& source, std::uint64_t offset,
+             std::uint64_t removed, std::string_view inserted,
+             std::uint64_t revision, ViewCompletion* completion) {
+  std::uint64_t request_id = 0;
+  if (source.request_replace(offset, removed, inserted, revision,
+                             &request_id) != RequestStatus::queued)
+    return false;
+  return await_request(source, request_id, completion);
+}
+
+bool check_oversized_view(const ViewCompletion& completion,
+                          std::uint64_t revision, std::uint64_t long_line_bytes,
+                          std::uint64_t long_line_offset,
+                          std::uint64_t following_line_offset,
+                          std::uint64_t final_line_offset,
+                          std::string_view first_line,
+                          std::string_view following_line) {
+  bool ok = true;
+  ok &= check(completion.error == SourceError::none,
+              "viewport succeeds for an oversized line");
+  ok &= check(completion.document_revision == revision,
+              "viewport returns the current document revision");
+  ok &= check(completion.line_count_exact && completion.index_complete &&
+                  completion.range_complete && completion.lines.size() == 4,
+              "viewport has four complete indexed lines");
+  if (completion.lines.size() != 4) return false;
+
+  ok &= check(completion.lines[0].line_number == 1 &&
+                  completion.lines[0].document_byte_offset == 0 &&
+                  completion.lines[0].utf8 == first_line &&
+                  completion.lines[0].byte_length == first_line.size() &&
+                  !completion.lines[0].oversized,
+              "ordinary line before the oversized row remains materialized");
+  ok &= check(
+      completion.lines[1].line_number == 2 &&
+          completion.lines[1].document_byte_offset == long_line_offset &&
+          completion.lines[1].byte_length == long_line_bytes &&
+          completion.lines[1].oversized && completion.lines[1].utf8.empty(),
+      "oversized row returns exact metadata without retaining text");
+  ok &= check(
+      completion.lines[2].line_number == 3 &&
+          completion.lines[2].document_byte_offset == following_line_offset &&
+          completion.lines[2].utf8 == following_line &&
+          completion.lines[2].byte_length == following_line.size() &&
+          !completion.lines[2].oversized,
+      "ordinary line after the oversized row remains materialized");
+  ok &=
+      check(completion.lines[3].line_number == 4 &&
+                completion.lines[3].document_byte_offset == final_line_offset &&
+                completion.lines[3].utf8 == "last" &&
+                completion.lines[3].byte_length == 4 &&
+                !completion.lines[3].oversized,
+            "line after the oversized row has the correct shifted offset");
+  return ok;
+}
+
+bool run_source_contract(const std::filesystem::path& fixture,
+                         const std::string& document,
+                         std::uint64_t long_line_bytes) {
+  {
+    std::ofstream output(fixture, std::ios::binary | std::ios::trunc);
+    if (!output || !output.write(document.data(),
+                                 static_cast<std::streamsize>(document.size())))
+      return check(false, "write oversized-line fixture");
+  }
+
+  LargeDocumentSource source(fixture.string());
+  if (!check(source.start(), "start source worker")) return false;
+  if (!check(source.wait_for_index(10s), "index oversized-line fixture"))
+    return false;
+  const auto progress = source.progress();
+  if (!check(!progress.failed && progress.index_complete &&
+                 progress.line_count_exact && progress.known_line_starts == 4,
+             "initial index reports four exact lines"))
+    return false;
+
+  ViewCompletion completion;
+  if (!check(read_lines(source, 1, &completion), "read original viewport"))
+    return false;
+  if (!check_oversized_view(completion, 1, long_line_bytes, 7,
+                            long_line_bytes + 8, long_line_bytes + 14, "before",
+                            "after"))
+    return false;
+
+  if (!check(replace(source, 0, 6, "prior", 1, &completion),
+             "replace a line before the oversized row"))
+    return false;
+  if (!check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 2 &&
+                 completion.edit.line_count_exact &&
+                 completion.edit.line_count == 4,
+             "edit before the oversized row preserves the exact line count"))
+    return false;
+
+  const std::uint64_t following_line_offset = long_line_bytes + 7;
+  if (!check(
+          replace(source, following_line_offset, 5, "after!!", 2, &completion),
+          "replace a line after the oversized row"))
+    return false;
+  if (!check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 3 &&
+                 completion.edit.document_bytes == document.size() + 1,
+             "edit after the oversized row advances revision and size"))
+    return false;
+  if (!check(source.wait_for_index(10s),
+             "rebuild the sparse index after adjacent edits"))
+    return false;
+  if (!check(read_lines(source, 3, &completion),
+             "read viewport after adjacent edits"))
+    return false;
+  const bool view_ok = check_oversized_view(
+      completion, 3, long_line_bytes, 6, long_line_bytes + 7,
+      long_line_bytes + 15, "prior", "after!!");
+  source.stop();
+  return view_ok;
+}
+
+bool check_piece_table_byte_preservation(const std::string& document,
+                                         const std::string& long_line,
+                                         std::uint64_t long_line_bytes) {
+  LargeDocumentPieceTable table(
+      document.size(),
+      [&document](std::uint64_t offset, std::span<char> destination,
+                  std::size_t* bytes_read, std::int32_t* native_error) {
+        if (bytes_read == nullptr || offset > document.size())
+          return SourceError::out_of_range;
+        if (native_error != nullptr) *native_error = 0;
+        const std::size_t count = std::min<std::size_t>(
+            destination.size(),
+            document.size() - static_cast<std::size_t>(offset));
+        if (count != 0)
+          std::memcpy(destination.data(), document.data() + offset, count);
+        *bytes_read = count;
+        return SourceError::none;
+      });
+  table.set_line_count(4);
+
+  const auto first = table.replace(0, 6, "prior", 1);
+  if (!check(
+          first.result == EditResult::applied && first.document_revision == 2,
+          "piece table applies an edit before the long line"))
+    return false;
+  const auto second = table.replace(long_line_bytes + 7, 5, "after!!", 2);
+  if (!check(
+          second.result == EditResult::applied && second.document_revision == 3,
+          "piece table applies an edit after the long line"))
+    return false;
+
+  std::string actual;
+  actual.reserve(static_cast<std::size_t>(table.size_bytes()));
+  std::array<char, 64 * 1024> buffer{};
+  std::uint64_t offset = 0;
+  while (offset < table.size_bytes()) {
+    std::size_t count = 0;
+    std::int32_t native_error = 0;
+    const auto error = table.read(offset, buffer, &count, &native_error);
+    if (!check(error == SourceError::none && count != 0,
+               "read edited logical document in bounded chunks"))
+      return false;
+    actual.append(buffer.data(), count);
+    offset += count;
+  }
+
+  const std::string expected = "prior\n" + long_line + "\nafter!!\nlast";
+  return check(actual == expected,
+               "edits outside the oversized row preserve every original byte");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc != 2)
+    return check(false, "expected the Meson build directory argument") ? 0 : 1;
+
+  constexpr std::size_t long_line_bytes =
+      LargeDocumentSource::kMaximumLineBytes + 37;
+  const std::string long_line(long_line_bytes, 'x');
+  const std::string document = "before\n" + long_line + "\nafter\nlast";
+  const std::filesystem::path fixture =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-oversized-line-fixture.txt";
+
+  const bool source_ok =
+      run_source_contract(fixture, document, long_line_bytes);
+  const bool bytes_ok =
+      check_piece_table_byte_preservation(document, long_line, long_line_bytes);
+  std::error_code error;
+  std::filesystem::remove(fixture, error);
+  if (error) check(false, "remove oversized-line fixture");
+
+  return source_ok && bytes_ok && failures == 0 ? 0 : 1;
+}
