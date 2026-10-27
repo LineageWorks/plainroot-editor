@@ -106,6 +106,10 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
 }
 
 void EditorUi::activate_file_action(FileAction action) {
+  if (open_pending_ && action != FileAction::exit) {
+    set_status(_("Please wait while the file opens."));
+    return;
+  }
   switch (action) {
     case FileAction::new_document:
       if (document_->dirty()) {

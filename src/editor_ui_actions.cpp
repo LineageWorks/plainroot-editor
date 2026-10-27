@@ -25,7 +25,7 @@ void EditorUi::button_activated(void* user_data, plainroot_ui_widget* widget) {
 void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self == nullptr || self->syncing_text_ || widget != self->text_area_ ||
-      self->document_ == nullptr)
+      self->document_ == nullptr || self->open_pending_)
     return;
   const char* utf8 = nullptr;
   std::uint32_t utf8_length = 0;
@@ -45,6 +45,7 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
+  if (open_pending_) return;
   if (widget == undo_button_) {
     Selection selection;
     if (document_->undo(&selection)) {

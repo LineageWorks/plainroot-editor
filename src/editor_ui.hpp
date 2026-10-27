@@ -2,8 +2,11 @@
 
 #include "document.hpp"
 
+#include <plainroot/core/filesystem_async.hpp>
 #include <plainroot/toolkit/toolkit.h>
+#include <plainroot/ui/style.h>
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -19,6 +22,9 @@ class EditorUi final {
 
   bool initialize(const std::string& font_path, const char* language_tag,
                   std::string* error);
+  bool initialize_file_operations(
+      plainroot_toolkit_application* application, std::string* error);
+  void shutdown_file_operations();
   plainroot_ui_context* context() const { return context_; }
   void attach_window(plainroot_toolkit_window* window) { window_ = window; }
   void open_initial_path(const std::string& path);
@@ -62,6 +68,12 @@ class EditorUi final {
   void show_prompt(PromptKind kind);
   void accept_prompt();
   void submit_open_path(std::string path);
+  void complete_open(
+      plainroot::core::filesystem::AsyncRequest& request,
+      plainroot_core_fs_result_v1 result, std::int32_t native_error);
+  void post_filesystem_dispatch();
+  static void filesystem_wakeup(void* user_data);
+  static void dispatch_filesystem_completions(void* user_data);
   void save_to(std::string path, bool overwrite_external);
   void save(bool save_as);
   void report_file_error(plainroot_core_fs_result_v1 result,
@@ -74,6 +86,13 @@ class EditorUi final {
   void go_to_line();
 
   Document* document_ = nullptr;
+  plainroot_toolkit_application* application_ = nullptr;
+  plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
+  plainroot::core::filesystem::AsyncRequest open_request_;
+  std::atomic_bool filesystem_dispatch_posted_ = false;
+  std::atomic_bool shutting_down_filesystem_ = false;
+  std::string pending_open_path_;
+  bool open_pending_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;

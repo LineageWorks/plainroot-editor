@@ -54,15 +54,24 @@ plainroot_core_fs_result_v1 Document::open(std::string path,
       path, contents, {}, native_error);
   if (result != PLAINROOT_CORE_FS_OK) return result;
 
+  return open_loaded_utf8(std::move(path), contents.text());
+}
+
+plainroot_core_fs_result_v1 Document::open_loaded_utf8(
+    std::string path, std::string_view contents) {
+  if (path.empty() || path.find('\0') != std::string::npos)
+    return PLAINROOT_CORE_FS_INVALID_ARGUMENT;
+  if (contents.size() > kMaximumFileBytes) return PLAINROOT_CORE_FS_TOO_LARGE;
+
   std::string next_text;
   std::string next_newline;
   bool next_bom = false;
-  if (!decode(contents.text(), &next_text, &next_bom, &next_newline))
+  if (!decode(contents, &next_text, &next_bom, &next_newline))
     return PLAINROOT_CORE_FS_INVALID_ARGUMENT;
 
   try {
     std::string next_saved_text = next_text;
-    std::string next_saved_bytes(contents.text());
+    std::string next_saved_bytes(contents);
     text_.swap(next_text);
     saved_text_.swap(next_saved_text);
     saved_bytes_.swap(next_saved_bytes);

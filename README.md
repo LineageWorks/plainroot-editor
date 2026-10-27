@@ -20,13 +20,15 @@ editing and preview are planned for a later phase.
 
 The text area owns interactive cursor movement and selection. The C++ document
 model owns file state, dirty tracking, edit history, search/replace operations,
-and conflict checks. Opening and saving use `plainroot-core`'s bounded file
-operations. Saves replace files atomically, preserve existing permission bits,
-and ask for a second explicit Save action if the on-disk bytes changed since
-open. This check detects ordinary external edits but has a small race if another
-process changes the file between the check and atomic replacement. Atomic
-replacement creates a new inode; ownership, ACLs, extended attributes, and
-hard-link relationships are not preserved. New files use the core API's
+and conflict checks. Opening uses `plainroot-core`'s bounded asynchronous UTF-8
+read, so disk access does not block the application thread. Saving uses the
+bounded synchronous API to replace files atomically and preserve existing
+permission bits.
+If the on-disk bytes changed since open, the editor asks for a second explicit
+Save action. This check detects ordinary external edits but has a small race if
+another process changes the file between the check and atomic replacement.
+Atomic replacement creates a new inode; ownership, ACLs, extended attributes,
+and hard-link relationships are not preserved. New files use the core API's
 private `0600` default.
 
 The initial UI uses the selected PlainrootDE theme and the shared Material 3

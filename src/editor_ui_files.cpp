@@ -151,6 +151,7 @@ void EditorUi::save(bool save_as) {
 }
 
 void EditorUi::submit_open_path(std::string path) {
+  if (open_pending_) return;
   if (document_->dirty()) {
     set_status(_("Save or revert this document before opening another."));
     return;
@@ -159,14 +160,25 @@ void EditorUi::submit_open_path(std::string path) {
     set_status(_("Enter a file path."));
     return;
   }
-  const auto result = document_->open(std::move(path));
+  pending_open_path_ = std::move(path);
+  open_pending_ = true;
+  if (text_area_ != nullptr)
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+  set_status(_("Loading file…"));
+  const auto result = filesystem_executor_.read_utf8(
+      pending_open_path_, open_request_, {},
+      [this](plainroot::core::filesystem::AsyncRequest& request,
+             plainroot_core_fs_result_v1 completion_result,
+             std::int32_t native_error) {
+        complete_open(request, completion_result, native_error);
+      });
   if (result != PLAINROOT_CORE_FS_OK) {
+    open_pending_ = false;
+    pending_open_path_.clear();
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
     report_file_error(result, "open");
-    return;
   }
-  pending_overwrite_path_.clear();
-  sync_text_area();
-  set_status(_("File opened."));
 }
 
 void EditorUi::save_to(std::string path, bool overwrite_external) {

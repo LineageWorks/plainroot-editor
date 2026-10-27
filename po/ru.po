@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-24 11:47+0300\n"
+"POT-Creation-Date: 2026-10-27 08:00+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -17,163 +17,129 @@ msgstr ""
 msgid "The document change could not be recorded."
 msgstr "Не удалось сохранить изменение документа в истории."
 
-#: src/editor_ui_actions.cpp:53
+#: src/editor_ui_actions.cpp:54
 msgid "Edit undone."
 msgstr "Изменение отменено."
 
-#: src/editor_ui_actions.cpp:55
+#: src/editor_ui_actions.cpp:56
 msgid "Nothing to undo."
 msgstr "Нет изменений для отмены."
 
-#: src/editor_ui_actions.cpp:64
+#: src/editor_ui_actions.cpp:65
 msgid "Edit redone."
 msgstr "Изменение повторено."
 
-#: src/editor_ui_actions.cpp:66
+#: src/editor_ui_actions.cpp:67
 msgid "Nothing to redo."
 msgstr "Нет изменений для повтора."
 
-#: src/editor_ui_actions.cpp:80
+#: src/editor_ui_actions.cpp:81
 msgid "The document has no unsaved changes."
 msgstr "В документе нет несохранённых изменений."
 
-#: src/editor_ui_actions.cpp:85
+#: src/editor_ui_actions.cpp:86
 msgid "Changes reverted."
 msgstr "Изменения отменены."
 
-#: src/editor_ui_actions.cpp:134 src/editor_ui_menu.cpp:135
-#: src/editor_ui_menu.cpp:145
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:139
+#: src/editor_ui_menu.cpp:149
 msgid "Save or revert changes before closing."
 msgstr "Сохраните или отмените изменения перед закрытием."
 
-#: src/editor_ui_actions.cpp:146 src/main.cpp:135
+#: src/editor_ui_actions.cpp:147 src/main.cpp:135
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:148 src/editor_ui.cpp:110
+#: src/editor_ui_actions.cpp:149 src/editor_ui.cpp:111
 msgid "Untitled"
 msgstr "Без названия"
 
-#: src/editor_ui_actions.cpp:153 src/editor_ui_menu.cpp:28
-#: src/editor_ui_files.cpp:67
+#: src/editor_ui_actions.cpp:154 src/editor_ui_files.cpp:67
+#: src/editor_ui_menu.cpp:28
 msgid "Save"
 msgstr "Сохранить"
 
-#: src/editor_ui_actions.cpp:154
+#: src/editor_ui_actions.cpp:155
 msgid "Overwrite"
 msgstr "Перезаписать"
 
-#: src/editor_ui_actions.cpp:167
+#: src/editor_ui_actions.cpp:168
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "Строка %zu, столбец %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:168
+#: src/editor_ui_actions.cpp:169
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "Строка %zu, столбец %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:174
+#: src/editor_ui_actions.cpp:175
 msgid "Modified"
 msgstr "Изменён"
 
-#: src/editor_ui.cpp:35
+#: src/editor_ui_async.cpp:19 src/editor_ui_async.cpp:37
+msgid "Unable to initialize file loading."
+msgstr "Не удалось инициализировать загрузку файлов."
+
+#: src/editor_ui_async.cpp:108
+msgid "File opened."
+msgstr "Файл открыт."
+
+#: src/editor_ui.cpp:36
 msgid "Unable to load the default Material theme."
 msgstr "Не удалось загрузить стандартную тему Material."
 
-#: src/editor_ui.cpp:70
+#: src/editor_ui.cpp:71
 msgid "Unable to resolve system fonts for the active language."
 msgstr "Не удалось найти системные шрифты для выбранного языка."
 
-#: src/editor_ui.cpp:76 src/editor_ui.cpp:184
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:185
 msgid "Unable to create the editor interface."
 msgstr "Не удалось создать интерфейс редактора."
 
-#: src/editor_ui.cpp:87 src/editor_ui.cpp:128
+#: src/editor_ui.cpp:88 src/editor_ui.cpp:129
 msgid "Unable to assemble the editor interface."
 msgstr "Не удалось собрать интерфейс редактора."
 
-#: src/editor_ui.cpp:96 src/editor_ui.cpp:101 src/editor_ui_menu.cpp:47
+#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:47
 msgid "Unable to create an editor control."
 msgstr "Не удалось создать элемент управления редактора."
 
-#: src/editor_ui.cpp:111
+#: src/editor_ui.cpp:112
 msgid "File menu"
 msgstr "Меню файла"
 
-#: src/editor_ui.cpp:146
+#: src/editor_ui.cpp:147
 msgid "Undo"
 msgstr "Отменить"
 
-#: src/editor_ui.cpp:147
+#: src/editor_ui.cpp:148
 msgid "Redo"
 msgstr "Повторить"
 
-#: src/editor_ui.cpp:148 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:149 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "Поиск и замена"
 
-#: src/editor_ui.cpp:149
+#: src/editor_ui.cpp:150
 msgid "Go to Line"
 msgstr "Перейти к строке"
 
-#: src/editor_ui.cpp:150
+#: src/editor_ui.cpp:151
 msgid "Revert"
 msgstr "Вернуть"
 
-#: src/editor_ui.cpp:168
+#: src/editor_ui.cpp:169
 msgid "Document text"
 msgstr "Текст документа"
 
-#: src/editor_ui.cpp:170
+#: src/editor_ui.cpp:171
 msgid "Unable to create the document editing area."
 msgstr "Не удалось создать область редактирования документа."
 
-#: src/editor_ui.cpp:174
+#: src/editor_ui.cpp:175
 msgid "Ready."
 msgstr "Готово."
-
-#: src/editor_ui_menu.cpp:21
-msgid "New"
-msgstr "Создать"
-
-#: src/editor_ui_menu.cpp:24 src/editor_ui_files.cpp:33
-#: src/editor_ui_files.cpp:66
-msgid "Open"
-msgstr "Открыть"
-
-#: src/editor_ui_menu.cpp:31
-msgid "Save As"
-msgstr "Сохранить как"
-
-#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
-msgid "Close"
-msgstr "Закрыть"
-
-#: src/editor_ui_menu.cpp:39
-msgid "Exit"
-msgstr "Выход"
-
-#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
-msgid "Unable to open the File menu."
-msgstr "Не удалось открыть меню файла."
-
-#: src/editor_ui_menu.cpp:112
-msgid "Save or revert this document before creating another."
-msgstr "Сохраните или отмените изменения, прежде чем создавать новый документ."
-
-#: src/editor_ui_menu.cpp:118
-msgid "New document."
-msgstr "Создан новый документ."
-
-#: src/editor_ui_menu.cpp:122 src/editor_ui_files.cpp:155
-msgid "Save or revert this document before opening another."
-msgstr ""
-"Сохраните или отмените изменения, прежде чем открывать другой документ."
-
-#: src/editor_ui_menu.cpp:141
-msgid "Document closed."
-msgstr "Документ закрыт."
 
 #: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:61
 msgid "Open file"
@@ -183,6 +149,11 @@ msgstr "Открыть файл"
 #: src/editor_ui_files.cpp:70
 msgid "File path"
 msgstr "Путь к файлу"
+
+#: src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:66
+#: src/editor_ui_menu.cpp:24
+msgid "Open"
+msgstr "Открыть"
 
 #: src/editor_ui_files.cpp:36
 msgid "Cancel"
@@ -228,61 +199,102 @@ msgstr "Эта строка находится за пределами доку�
 msgid "Moved to the requested line."
 msgstr "Переход к указанной строке выполнен."
 
-#: src/editor_ui_files.cpp:159 src/editor_ui_files.cpp:174
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:126
+msgid "Save or revert this document before opening another."
+msgstr ""
+"Сохраните или отмените изменения, прежде чем открывать другой документ."
+
+#: src/editor_ui_files.cpp:160 src/editor_ui_files.cpp:186
 msgid "Enter a file path."
 msgstr "Введите путь к файлу."
 
-#: src/editor_ui_files.cpp:169
-msgid "File opened."
-msgstr "Файл открыт."
+#: src/editor_ui_files.cpp:167
+msgid "Loading file…"
+msgstr "Загрузка файла…"
 
-#: src/editor_ui_files.cpp:181
+#: src/editor_ui_files.cpp:193
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr "Файл на диске изменён. Нажмите «Перезаписать», чтобы заменить его."
 
-#: src/editor_ui_files.cpp:187
+#: src/editor_ui_files.cpp:199
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr "Файл сохранён, но не удалось подтвердить запись данных на диск."
 
-#: src/editor_ui_files.cpp:196
+#: src/editor_ui_files.cpp:208
 msgid "File saved."
 msgstr "Файл сохранён."
 
-#: src/editor_ui_files.cpp:204
+#: src/editor_ui_files.cpp:216
 msgid "File not found."
 msgstr "Файл не найден."
 
-#: src/editor_ui_files.cpp:207
+#: src/editor_ui_files.cpp:219
 msgid "Permission denied while accessing the file."
 msgstr "Недостаточно прав для доступа к файлу."
 
-#: src/editor_ui_files.cpp:210
+#: src/editor_ui_files.cpp:222
 msgid "This file is not valid UTF-8 text."
 msgstr "Файл содержит текст в неверной кодировке UTF-8."
 
-#: src/editor_ui_files.cpp:213
+#: src/editor_ui_files.cpp:225
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "Файлы размером более 64 МиБ пока не поддерживаются."
 
-#: src/editor_ui_files.cpp:216
+#: src/editor_ui_files.cpp:228
 msgid "This file contains unsupported binary data."
 msgstr "Файл содержит неподдерживаемые двоичные данные."
 
-#: src/editor_ui_files.cpp:219
+#: src/editor_ui_files.cpp:231
 msgid "A directory cannot be opened as a text document."
 msgstr "Каталог нельзя открыть как текстовый документ."
 
-#: src/editor_ui_files.cpp:222
+#: src/editor_ui_files.cpp:234
 msgid "Saving through a symbolic link is not supported."
 msgstr "Сохранение через символическую ссылку не поддерживается."
 
-#: src/editor_ui_files.cpp:225
+#: src/editor_ui_files.cpp:237
 msgid "Unable to open this file."
 msgstr "Не удалось открыть этот файл."
 
-#: src/editor_ui_files.cpp:226
+#: src/editor_ui_files.cpp:238
 msgid "Unable to save this file."
 msgstr "Не удалось сохранить этот файл."
+
+#: src/editor_ui_menu.cpp:21
+msgid "New"
+msgstr "Создать"
+
+#: src/editor_ui_menu.cpp:31
+msgid "Save As"
+msgstr "Сохранить как"
+
+#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+msgid "Close"
+msgstr "Закрыть"
+
+#: src/editor_ui_menu.cpp:39
+msgid "Exit"
+msgstr "Выход"
+
+#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+msgid "Unable to open the File menu."
+msgstr "Не удалось открыть меню файла."
+
+#: src/editor_ui_menu.cpp:110
+msgid "Please wait while the file opens."
+msgstr "Дождитесь завершения открытия файла."
+
+#: src/editor_ui_menu.cpp:116
+msgid "Save or revert this document before creating another."
+msgstr "Сохраните или отмените изменения, прежде чем создавать новый документ."
+
+#: src/editor_ui_menu.cpp:122
+msgid "New document."
+msgstr "Создан новый документ."
+
+#: src/editor_ui_menu.cpp:145
+msgid "Document closed."
+msgstr "Документ закрыт."
 
 #: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:44
 msgid "Find text"

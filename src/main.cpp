@@ -165,6 +165,12 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
+  if (!ui.initialize_file_operations(application, &error)) {
+    std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());
+    (void)plainroot_toolkit_window_destroy(window);
+    plainroot_toolkit_application_destroy(application);
+    return 1;
+  }
   ui.open_initial_path(initial_path);
 
   const auto result = plainroot_toolkit_application_run_v1(
@@ -174,6 +180,7 @@ int main(int argc, char** argv) {
         PLAINROOT_LOG_LEVEL_ERROR, "application", error_buffer.data());
     std::fprintf(stderr, "plainroot-editor: %s\n", error_buffer.data());
   }
+  ui.shutdown_file_operations();
   (void)plainroot_toolkit_window_destroy(window);
   plainroot_toolkit_application_destroy(application);
   return result == PLAINROOT_TOOLKIT_RESULT_OK ? 0 : 1;
