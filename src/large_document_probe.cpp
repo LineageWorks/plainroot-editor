@@ -265,6 +265,7 @@ int main(int argc, char **argv) {
             << " exact=" << (final_progress.line_count_exact ? "yes" : "no")
             << " index-complete="
             << (final_progress.index_complete ? "yes" : "no")
+            << " oversized-lines=" << final_progress.oversized_line_count
             << " sparse-index-bytes=" << final_progress.sparse_index_bytes;
   if (final_progress.failed)
     std::cout << " error=" << source_error_name(final_progress.error);

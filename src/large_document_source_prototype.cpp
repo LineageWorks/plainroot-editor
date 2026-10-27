@@ -286,7 +286,8 @@ void LargeDocumentSource::publish_failure(SourceError error,
     progress_.known_line_starts = next_line_number_;
     progress_.indexed_line_starts = next_line_number_;
     progress_.index_complete = false;
-    progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
+    progress_.oversized_line_count = oversized_lines_.size();
+    progress_.sparse_index_bytes = index_storage_bytes();
     worker_done_ = true;
     while (!requests_.empty()) {
       Request request = std::move(requests_.front());

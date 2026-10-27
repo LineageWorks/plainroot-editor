@@ -65,6 +65,8 @@ bool LargeDocumentSource::open_source() {
   }
   original_document_bytes_ = info.size_bytes - original_byte_offset_;
   scan_offset_ = 0;
+  current_line_start_ = 0;
+  carriage_return_offset_ = 0;
   try {
     editable_ = std::make_unique<LargeDocumentPieceTable>(
         original_document_bytes_,
@@ -92,7 +94,8 @@ bool LargeDocumentSource::open_source() {
     progress_.known_line_starts = 1;
     progress_.indexed_line_starts = 1;
     progress_.index_complete = false;
-    progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
+    progress_.oversized_line_count = oversized_lines_.size();
+    progress_.sparse_index_bytes = index_storage_bytes();
   }
   condition_.notify_all();
   return true;
@@ -130,8 +133,11 @@ void LargeDocumentSource::reset_index_after_edit() {
   if (editable_ == nullptr)
     return;
   anchors_.clear();
+  oversized_lines_.clear();
   anchors_.push_back({1, 0});
   scan_offset_ = 0;
+  current_line_start_ = 0;
+  carriage_return_offset_ = 0;
   next_line_number_ = 1;
   utf8_codepoint_ = 0;
   utf8_minimum_ = 0;
@@ -145,7 +151,8 @@ void LargeDocumentSource::reset_index_after_edit() {
     progress_.size_known = true;
     progress_.known_line_starts = editable_->line_count();
     progress_.indexed_line_starts = 1;
-    progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
+    progress_.oversized_line_count = 0;
+    progress_.sparse_index_bytes = index_storage_bytes();
     progress_.line_count_exact = editable_->line_count_exact();
     progress_.index_complete = false;
     progress_.failed = false;
@@ -170,9 +177,13 @@ bool LargeDocumentSource::scan_chunk() {
     }
     if (pending_carriage_return_) {
       pending_carriage_return_ = false;
+      if (!finish_line(carriage_return_offset_, scan_offset_))
+        return false;
       begin_line(scan_offset_);
       if (scan_failed_)
         return false;
+    } else if (!finish_line(scan_offset_, scan_offset_)) {
+      return false;
     }
     {
       std::lock_guard lock(mutex_);
@@ -180,7 +191,8 @@ bool LargeDocumentSource::scan_chunk() {
       progress_.bytes_scanned = scan_offset_;
       progress_.known_line_starts = next_line_number_;
       progress_.indexed_line_starts = next_line_number_;
-      progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
+      progress_.oversized_line_count = oversized_lines_.size();
+      progress_.sparse_index_bytes = index_storage_bytes();
       progress_.line_count_exact = true;
       progress_.index_complete = true;
       progress_.source_size_bytes = editable_->size_bytes();
@@ -220,19 +232,29 @@ bool LargeDocumentSource::scan_chunk() {
     if (pending_carriage_return_) {
       if (value == '\n') {
         pending_carriage_return_ = false;
+        if (!finish_line(carriage_return_offset_, offset + 1))
+          return false;
         begin_line(offset + 1);
+        if (scan_failed_)
+          return false;
         continue;
       }
       pending_carriage_return_ = false;
+      if (!finish_line(carriage_return_offset_, offset))
+        return false;
       begin_line(offset);
       if (scan_failed_)
         return false;
     }
 
-    if (value == '\r')
+    if (value == '\r') {
+      carriage_return_offset_ = offset;
       pending_carriage_return_ = true;
-    else if (value == '\n')
+    } else if (value == '\n') {
+      if (!finish_line(offset, offset + 1))
+        return false;
       begin_line(offset + 1);
+    }
     if (scan_failed_)
       return false;
   }
@@ -243,7 +265,8 @@ bool LargeDocumentSource::scan_chunk() {
     progress_.indexed_line_starts = next_line_number_;
     if (!progress_.line_count_exact)
       progress_.known_line_starts = next_line_number_;
-    progress_.sparse_index_bytes = anchors_.capacity() * sizeof(Anchor);
+    progress_.oversized_line_count = oversized_lines_.size();
+    progress_.sparse_index_bytes = index_storage_bytes();
   }
   condition_.notify_all();
   return true;
@@ -258,26 +281,106 @@ void LargeDocumentSource::begin_line(std::uint64_t byte_offset) {
     return;
   }
   ++next_line_number_;
+  current_line_start_ = byte_offset;
   if (next_line_number_ % kSparseLineStride != 0)
     return;
 
-  const std::size_t maximum_anchors = kSparseIndexBudgetBytes / sizeof(Anchor);
-  if (anchors_.size() >= maximum_anchors) {
+  if (!reserve_anchor_capacity()) {
     scan_failed_ = true;
     publish_failure(SourceError::index_budget_exceeded, 0);
     return;
   }
   try {
-    if (anchors_.size() == anchors_.capacity()) {
-      const std::size_t next_capacity = std::min(
-          maximum_anchors, std::max<std::size_t>(8, anchors_.capacity() * 2));
-      anchors_.reserve(next_capacity);
-    }
     anchors_.push_back({next_line_number_, byte_offset});
   } catch (...) {
     scan_failed_ = true;
     publish_failure(SourceError::index_budget_exceeded, 0);
   }
+}
+
+bool LargeDocumentSource::finish_line(std::uint64_t byte_end_offset,
+                                      std::uint64_t next_byte_offset) {
+  if (byte_end_offset < current_line_start_ ||
+      next_byte_offset < byte_end_offset) {
+    scan_failed_ = true;
+    publish_failure(SourceError::io_error, 0);
+    return false;
+  }
+  const std::uint64_t byte_length = byte_end_offset - current_line_start_;
+  if (byte_length <= kMaximumLineBytes)
+    return true;
+
+  if (!reserve_oversized_line_capacity()) {
+    scan_failed_ = true;
+    publish_failure(SourceError::index_budget_exceeded, 0);
+    return false;
+  }
+  try {
+    oversized_lines_.push_back({next_line_number_, current_line_start_,
+                                byte_length, next_byte_offset});
+  } catch (...) {
+    scan_failed_ = true;
+    publish_failure(SourceError::index_budget_exceeded, 0);
+    return false;
+  }
+  {
+    std::lock_guard lock(mutex_);
+    progress_.oversized_line_count = oversized_lines_.size();
+    progress_.sparse_index_bytes = index_storage_bytes();
+  }
+  condition_.notify_all();
+  return true;
+}
+
+bool LargeDocumentSource::reserve_anchor_capacity() {
+  if (index_storage_bytes() > kSparseIndexBudgetBytes)
+    return false;
+  if (anchors_.size() < anchors_.capacity())
+    return true;
+  const std::size_t oversized_bytes =
+      oversized_lines_.capacity() * sizeof(OversizedLine);
+  if (oversized_bytes >= kSparseIndexBudgetBytes)
+    return false;
+  const std::size_t maximum_capacity =
+      (kSparseIndexBudgetBytes - oversized_bytes) / sizeof(Anchor);
+  if (anchors_.size() >= maximum_capacity)
+    return false;
+  const std::size_t next_capacity = std::min(
+      maximum_capacity, std::max<std::size_t>(8, anchors_.capacity() * 2));
+  try {
+    anchors_.reserve(next_capacity);
+  } catch (...) {
+    return false;
+  }
+  return index_storage_bytes() <= kSparseIndexBudgetBytes;
+}
+
+bool LargeDocumentSource::reserve_oversized_line_capacity() {
+  if (index_storage_bytes() > kSparseIndexBudgetBytes)
+    return false;
+  if (oversized_lines_.size() < oversized_lines_.capacity())
+    return true;
+  const std::size_t anchor_bytes = anchors_.capacity() * sizeof(Anchor);
+  if (anchor_bytes >= kSparseIndexBudgetBytes)
+    return false;
+  const std::size_t maximum_capacity =
+      (kSparseIndexBudgetBytes - anchor_bytes) / sizeof(OversizedLine);
+  if (oversized_lines_.size() >= maximum_capacity)
+    return false;
+  const std::size_t next_capacity = std::min(
+      maximum_capacity,
+      std::max<std::size_t>(8, oversized_lines_.capacity() * 2));
+  try {
+    oversized_lines_.reserve(next_capacity);
+  } catch (...) {
+    return false;
+  }
+  return index_storage_bytes() <= kSparseIndexBudgetBytes;
+}
+
+std::size_t LargeDocumentSource::index_storage_bytes() const {
+  return anchors_.capacity() * sizeof(Anchor) +
+         oversized_lines_.capacity() * sizeof(OversizedLine);
 }
 
 } // namespace plainroot::editor::prototype

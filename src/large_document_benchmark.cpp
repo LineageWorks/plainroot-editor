@@ -128,6 +128,7 @@ bool run_large_document_benchmark(std::string_view path) {
             << " file-bytes=" << index_progress.source_size_bytes
             << " bytes-scanned=" << index_progress.bytes_scanned
             << " lines=" << index_progress.known_line_starts
+            << " oversized-lines=" << index_progress.oversized_line_count
             << " sparse-index-bytes=" << index_progress.sparse_index_bytes
             << '\n';
   report_memory("initial-index");
@@ -179,6 +180,7 @@ bool run_large_document_benchmark(std::string_view path) {
             << elapsed_ms(rebuild_started)
             << " bytes-scanned=" << rebuilt.bytes_scanned
             << " lines=" << rebuilt.known_line_starts
+            << " oversized-lines=" << rebuilt.oversized_line_count
             << " sparse-index-bytes=" << rebuilt.sparse_index_bytes << '\n';
   report_memory("post-edit-index");
 

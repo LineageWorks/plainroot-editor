@@ -88,6 +88,7 @@ struct SourceProgress final {
   std::uint64_t source_size_bytes = 0;
   std::uint64_t known_line_starts = 1;
   std::uint64_t indexed_line_starts = 1;
+  std::uint64_t oversized_line_count = 0;
   std::size_t sparse_index_bytes = 0;
   bool size_known = false;
   bool line_count_exact = false;
@@ -139,6 +140,13 @@ private:
     std::uint64_t byte_offset = 0;
   };
 
+  struct OversizedLine final {
+    std::uint64_t line_number = 0;
+    std::uint64_t byte_offset = 0;
+    std::uint64_t byte_length = 0;
+    std::uint64_t next_byte_offset = 0;
+  };
+
   struct Request final {
     enum class Kind { view, replace, undo, redo };
     Kind kind = Kind::view;
@@ -161,6 +169,11 @@ private:
                             std::int32_t *native_error);
   void reset_index_after_edit();
   void begin_line(std::uint64_t byte_offset);
+  bool finish_line(std::uint64_t byte_end_offset,
+                   std::uint64_t next_byte_offset);
+  bool reserve_anchor_capacity();
+  bool reserve_oversized_line_capacity();
+  std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
@@ -176,13 +189,16 @@ private:
   std::deque<Request> requests_;
   std::deque<ViewCompletion> completions_;
   std::vector<Anchor> anchors_;
+  std::vector<OversizedLine> oversized_lines_;
   plainroot::core::stream::Reader reader_;
   std::thread worker_;
   SourceProgress progress_;
   std::uint64_t scan_offset_ = 0;
+  std::uint64_t current_line_start_ = 0;
   std::uint64_t original_byte_offset_ = 0;
   std::uint64_t original_document_bytes_ = 0;
   std::uint64_t next_line_number_ = 1;
+  std::uint64_t carriage_return_offset_ = 0;
   std::uint32_t utf8_codepoint_ = 0;
   std::uint32_t utf8_minimum_ = 0;
   std::uint8_t utf8_remaining_ = 0;

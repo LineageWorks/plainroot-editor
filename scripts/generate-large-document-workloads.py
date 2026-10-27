@@ -58,6 +58,17 @@ def main() -> None:
         f"oversized-line-bytes={line_bytes}"
     )
 
+    many_oversized_path = args.output_dir / "oversized-many-lines.txt"
+    oversized_line = b"x" * (MIB + 1) + b"\n"
+    with many_oversized_path.open("wb") as output:
+        for _ in range(args.large_mib):
+            output.write(oversized_line)
+    print(
+        f"fixture={many_oversized_path} "
+        f"bytes={many_oversized_path.stat().st_size} "
+        f"oversized-lines={args.large_mib} line-bytes={MIB + 1}"
+    )
+
 
 if __name__ == "__main__":
     main()

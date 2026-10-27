@@ -49,10 +49,30 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   if (anchor_after == anchors_.begin())
     return SourceError::io_error;
   const Anchor anchor = *(anchor_after - 1);
+  auto oversized_after = std::lower_bound(
+      oversized_lines_.begin(), oversized_lines_.end(), anchor.line_number,
+      [](const OversizedLine &line, std::uint64_t number) {
+        return line.line_number < number;
+      });
 
   std::int32_t native_error = 0;
   std::uint64_t byte_offset = anchor.byte_offset;
   for (std::uint64_t line_number = anchor.line_number;; ++line_number) {
+    if (oversized_after != oversized_lines_.end() &&
+        oversized_after->line_number == line_number) {
+      if (line_number >= request.first_line) {
+        const OversizedLine indexed = *oversized_after;
+        completion->lines.push_back({indexed.line_number,
+                                     indexed.byte_offset,
+                                     indexed.byte_length, true, {}});
+      }
+      byte_offset = oversized_after->next_byte_offset;
+      ++oversized_after;
+      if (line_number == last_line)
+        break;
+      continue;
+    }
+
     std::string text;
     std::uint64_t next_byte_offset = byte_offset;
     std::uint64_t line_byte_length = 0;
