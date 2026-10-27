@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 08:23+0200\n"
+"POT-Creation-Date: 2026-10-27 08:34+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Hebrew\n"
@@ -41,8 +41,8 @@ msgstr "אין במסמך שינויים שלא נשמרו."
 msgid "Changes reverted."
 msgstr "השינויים בוטלו."
 
-#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:141
-#: src/editor_ui_menu.cpp:153
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:159
+#: src/editor_ui_menu.cpp:171
 msgid "Save or revert changes before closing."
 msgstr "יש לשמור את השינויים או לבטל אותם לפני הסגירה."
 
@@ -55,7 +55,7 @@ msgid "Untitled"
 msgstr "ללא שם"
 
 #: src/editor_ui_actions.cpp:154 src/editor_ui_files.cpp:67
-#: src/editor_ui_menu.cpp:28
+#: src/editor_ui_menu.cpp:31
 msgid "Save"
 msgstr "שמירה"
 
@@ -109,7 +109,7 @@ msgstr "לא ניתן ליצור את ממשק העורך."
 msgid "Unable to assemble the editor interface."
 msgstr "לא ניתן להרכיב את ממשק העורך."
 
-#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:47
+#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:51
 msgid "Unable to create an editor control."
 msgstr "לא ניתן ליצור רכיב בקרה לעורך."
 
@@ -207,7 +207,7 @@ msgstr "השורה הזו נמצאת מחוץ למסמך."
 msgid "Moved to the requested line."
 msgstr "המעבר לשורה המבוקשת הושלם."
 
-#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:128
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:135
 msgid "Save or revert this document before opening another."
 msgstr "יש לשמור את המסמך או לבטל את השינויים לפני פתיחת מסמך אחר."
 
@@ -271,35 +271,47 @@ msgstr "לא ניתן לשמור את הקובץ."
 msgid "New"
 msgstr "חדש"
 
-#: src/editor_ui_menu.cpp:31
+#: src/editor_ui_menu.cpp:27
+msgid "Reload from Disk"
+msgstr "טעינה מחדש מהדיסק"
+
+#: src/editor_ui_menu.cpp:34
 msgid "Save As"
 msgstr "שמירה בשם"
 
-#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+#: src/editor_ui_menu.cpp:38 src/editor_ui_search.cpp:58
 msgid "Close"
 msgstr "סגירה"
 
-#: src/editor_ui_menu.cpp:39
+#: src/editor_ui_menu.cpp:42
 msgid "Exit"
 msgstr "יציאה"
 
-#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+#: src/editor_ui_menu.cpp:84 src/editor_ui_menu.cpp:94
 msgid "Unable to open the File menu."
 msgstr "לא ניתן לפתוח את תפריט הקובץ."
 
-#: src/editor_ui_menu.cpp:110
+#: src/editor_ui_menu.cpp:117
 msgid "Please wait while the file opens."
 msgstr "נא להמתין עד שהקובץ ייפתח."
 
-#: src/editor_ui_menu.cpp:116
+#: src/editor_ui_menu.cpp:123
 msgid "Save or revert this document before creating another."
 msgstr "יש לשמור את המסמך או לבטל את השינויים לפני יצירת מסמך נוסף."
 
-#: src/editor_ui_menu.cpp:124
+#: src/editor_ui_menu.cpp:131
 msgid "New document."
 msgstr "נוצר מסמך חדש."
 
-#: src/editor_ui_menu.cpp:149
+#: src/editor_ui_menu.cpp:142
+msgid "This document has no associated file."
+msgstr "אין למסמך הזה קובץ משויך."
+
+#: src/editor_ui_menu.cpp:146
+msgid "Save or revert edits before reloading."
+msgstr "יש לשמור או לבטל את השינויים לפני הטעינה מחדש."
+
+#: src/editor_ui_menu.cpp:167
 msgid "Document closed."
 msgstr "המסמך נסגר."
 

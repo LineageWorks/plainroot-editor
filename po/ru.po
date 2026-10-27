@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 08:23+0200\n"
+"POT-Creation-Date: 2026-10-27 08:34+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -41,8 +41,8 @@ msgstr "В документе нет несохранённых изменени
 msgid "Changes reverted."
 msgstr "Изменения отменены."
 
-#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:141
-#: src/editor_ui_menu.cpp:153
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:159
+#: src/editor_ui_menu.cpp:171
 msgid "Save or revert changes before closing."
 msgstr "Сохраните или отмените изменения перед закрытием."
 
@@ -55,7 +55,7 @@ msgid "Untitled"
 msgstr "Без названия"
 
 #: src/editor_ui_actions.cpp:154 src/editor_ui_files.cpp:67
-#: src/editor_ui_menu.cpp:28
+#: src/editor_ui_menu.cpp:31
 msgid "Save"
 msgstr "Сохранить"
 
@@ -109,7 +109,7 @@ msgstr "Не удалось создать интерфейс редактора
 msgid "Unable to assemble the editor interface."
 msgstr "Не удалось собрать интерфейс редактора."
 
-#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:47
+#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:51
 msgid "Unable to create an editor control."
 msgstr "Не удалось создать элемент управления редактора."
 
@@ -207,7 +207,7 @@ msgstr "Эта строка находится за пределами доку�
 msgid "Moved to the requested line."
 msgstr "Переход к указанной строке выполнен."
 
-#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:128
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:135
 msgid "Save or revert this document before opening another."
 msgstr ""
 "Сохраните или отмените изменения, прежде чем открывать другой документ."
@@ -272,35 +272,47 @@ msgstr "Не удалось сохранить этот файл."
 msgid "New"
 msgstr "Создать"
 
-#: src/editor_ui_menu.cpp:31
+#: src/editor_ui_menu.cpp:27
+msgid "Reload from Disk"
+msgstr "Перезагрузить с диска"
+
+#: src/editor_ui_menu.cpp:34
 msgid "Save As"
 msgstr "Сохранить как"
 
-#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+#: src/editor_ui_menu.cpp:38 src/editor_ui_search.cpp:58
 msgid "Close"
 msgstr "Закрыть"
 
-#: src/editor_ui_menu.cpp:39
+#: src/editor_ui_menu.cpp:42
 msgid "Exit"
 msgstr "Выход"
 
-#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+#: src/editor_ui_menu.cpp:84 src/editor_ui_menu.cpp:94
 msgid "Unable to open the File menu."
 msgstr "Не удалось открыть меню файла."
 
-#: src/editor_ui_menu.cpp:110
+#: src/editor_ui_menu.cpp:117
 msgid "Please wait while the file opens."
 msgstr "Дождитесь завершения открытия файла."
 
-#: src/editor_ui_menu.cpp:116
+#: src/editor_ui_menu.cpp:123
 msgid "Save or revert this document before creating another."
 msgstr "Сохраните или отмените изменения, прежде чем создавать новый документ."
 
-#: src/editor_ui_menu.cpp:124
+#: src/editor_ui_menu.cpp:131
 msgid "New document."
 msgstr "Создан новый документ."
 
-#: src/editor_ui_menu.cpp:149
+#: src/editor_ui_menu.cpp:142
+msgid "This document has no associated file."
+msgstr "У документа нет связанного файла."
+
+#: src/editor_ui_menu.cpp:146
+msgid "Save or revert edits before reloading."
+msgstr "Сохраните или отмените изменения перед перезагрузкой."
+
+#: src/editor_ui_menu.cpp:167
 msgid "Document closed."
 msgstr "Документ закрыт."
 

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 08:23+0200\n"
+"POT-Creation-Date: 2026-10-27 08:34+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -41,8 +41,8 @@ msgstr "لا توجد تغييرات غير محفوظة في المستند."
 msgid "Changes reverted."
 msgstr "تم التراجع عن التغييرات."
 
-#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:141
-#: src/editor_ui_menu.cpp:153
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:159
+#: src/editor_ui_menu.cpp:171
 msgid "Save or revert changes before closing."
 msgstr "احفظ التغييرات أو تراجع عنها قبل الإغلاق."
 
@@ -55,7 +55,7 @@ msgid "Untitled"
 msgstr "بلا عنوان"
 
 #: src/editor_ui_actions.cpp:154 src/editor_ui_files.cpp:67
-#: src/editor_ui_menu.cpp:28
+#: src/editor_ui_menu.cpp:31
 msgid "Save"
 msgstr "حفظ"
 
@@ -109,7 +109,7 @@ msgstr "تعذّر إنشاء واجهة المحرّر."
 msgid "Unable to assemble the editor interface."
 msgstr "تعذّر تكوين واجهة المحرّر."
 
-#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:47
+#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:51
 msgid "Unable to create an editor control."
 msgstr "تعذّر إنشاء عنصر تحكّم للمحرّر."
 
@@ -207,7 +207,7 @@ msgstr "هذا السطر خارج المستند."
 msgid "Moved to the requested line."
 msgstr "تم الانتقال إلى السطر المطلوب."
 
-#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:128
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:135
 msgid "Save or revert this document before opening another."
 msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل فتح مستند آخر."
 
@@ -271,35 +271,47 @@ msgstr "تعذّر حفظ هذا الملف."
 msgid "New"
 msgstr "جديد"
 
-#: src/editor_ui_menu.cpp:31
+#: src/editor_ui_menu.cpp:27
+msgid "Reload from Disk"
+msgstr "إعادة التحميل من القرص"
+
+#: src/editor_ui_menu.cpp:34
 msgid "Save As"
 msgstr "حفظ باسم"
 
-#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+#: src/editor_ui_menu.cpp:38 src/editor_ui_search.cpp:58
 msgid "Close"
 msgstr "إغلاق"
 
-#: src/editor_ui_menu.cpp:39
+#: src/editor_ui_menu.cpp:42
 msgid "Exit"
 msgstr "خروج"
 
-#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+#: src/editor_ui_menu.cpp:84 src/editor_ui_menu.cpp:94
 msgid "Unable to open the File menu."
 msgstr "تعذّر فتح قائمة الملف."
 
-#: src/editor_ui_menu.cpp:110
+#: src/editor_ui_menu.cpp:117
 msgid "Please wait while the file opens."
 msgstr "يرجى الانتظار حتى يفتح الملف."
 
-#: src/editor_ui_menu.cpp:116
+#: src/editor_ui_menu.cpp:123
 msgid "Save or revert this document before creating another."
 msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل إنشاء مستند آخر."
 
-#: src/editor_ui_menu.cpp:124
+#: src/editor_ui_menu.cpp:131
 msgid "New document."
 msgstr "مستند جديد."
 
-#: src/editor_ui_menu.cpp:149
+#: src/editor_ui_menu.cpp:142
+msgid "This document has no associated file."
+msgstr "لا يرتبط هذا المستند بملف."
+
+#: src/editor_ui_menu.cpp:146
+msgid "Save or revert edits before reloading."
+msgstr "احفظ التغييرات أو تراجع عنها قبل إعادة التحميل."
+
+#: src/editor_ui_menu.cpp:167
 msgid "Document closed."
 msgstr "تم إغلاق المستند."
 

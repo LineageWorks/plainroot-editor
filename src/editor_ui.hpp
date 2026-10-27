@@ -39,7 +39,15 @@ class EditorUi final {
 
  private:
   enum class PromptKind { none, open, save_as, go_to_line };
-  enum class FileAction { new_document, open, save, save_as, close, exit };
+  enum class FileAction {
+    new_document,
+    open,
+    reload_from_disk,
+    save,
+    save_as,
+    close,
+    exit
+  };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
@@ -109,6 +117,7 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_ = nullptr;
   plainroot_ui_widget* file_menu_new_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_item_ = nullptr;
+  plainroot_ui_widget* file_menu_reload_item_ = nullptr;
   plainroot_ui_widget* file_menu_save_item_ = nullptr;
   plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
   plainroot_ui_widget* file_menu_close_item_ = nullptr;

@@ -12,7 +12,7 @@ editing and preview are planned for a later phase.
 - Cut, copy, and paste through the toolkit's Wayland text clipboard.
 - Undo and redo with adjacent typing and backspace edits grouped together.
 - Literal, case-sensitive find, replace, and replace-all actions.
-- Create, open, save, save-as, revert, and go to line.
+- Create, open, reload from disk, save, save-as, revert, and go to line.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
@@ -29,6 +29,8 @@ Save action. While a document is open, a core file watcher also reports
 external changes in the status line. Watch events are best-effort hints; the
 save-time byte comparison remains the conflict check and has a small race if
 another process changes the file between the check and atomic replacement.
+The File menu's Reload from Disk action rereads a clean document; it refuses to
+replace unsaved edits.
 Atomic replacement creates a new inode; ownership, ACLs, extended attributes,
 and hard-link relationships are not preserved. New files use the core API's
 private `0600` default.

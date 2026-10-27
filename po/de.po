@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-27 08:23+0200\n"
+"POT-Creation-Date: 2026-10-27 08:34+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -40,8 +40,8 @@ msgstr "Das Dokument enthält keine ungespeicherten Änderungen."
 msgid "Changes reverted."
 msgstr "Änderungen zurückgesetzt."
 
-#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:141
-#: src/editor_ui_menu.cpp:153
+#: src/editor_ui_actions.cpp:135 src/editor_ui_menu.cpp:159
+#: src/editor_ui_menu.cpp:171
 msgid "Save or revert changes before closing."
 msgstr ""
 "Speichern Sie die Änderungen oder setzen Sie sie zurück, bevor Sie das "
@@ -56,7 +56,7 @@ msgid "Untitled"
 msgstr "Unbenannt"
 
 #: src/editor_ui_actions.cpp:154 src/editor_ui_files.cpp:67
-#: src/editor_ui_menu.cpp:28
+#: src/editor_ui_menu.cpp:31
 msgid "Save"
 msgstr "Speichern"
 
@@ -110,7 +110,7 @@ msgstr "Die Editoroberfläche konnte nicht erstellt werden."
 msgid "Unable to assemble the editor interface."
 msgstr "Die Editoroberfläche konnte nicht zusammengesetzt werden."
 
-#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:47
+#: src/editor_ui.cpp:97 src/editor_ui.cpp:102 src/editor_ui_menu.cpp:51
 msgid "Unable to create an editor control."
 msgstr "Ein Editor-Steuerelement konnte nicht erstellt werden."
 
@@ -208,7 +208,7 @@ msgstr "Diese Zeile liegt außerhalb des Dokuments."
 msgid "Moved to the requested line."
 msgstr "Zur angegebenen Zeile gewechselt."
 
-#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:128
+#: src/editor_ui_files.cpp:156 src/editor_ui_menu.cpp:135
 msgid "Save or revert this document before opening another."
 msgstr ""
 "Speichern Sie das Dokument oder setzen Sie es zurück, bevor Sie ein anderes "
@@ -278,37 +278,49 @@ msgstr "Diese Datei konnte nicht gespeichert werden."
 msgid "New"
 msgstr "Neu"
 
-#: src/editor_ui_menu.cpp:31
+#: src/editor_ui_menu.cpp:27
+msgid "Reload from Disk"
+msgstr "Von der Festplatte neu laden"
+
+#: src/editor_ui_menu.cpp:34
 msgid "Save As"
 msgstr "Speichern unter"
 
-#: src/editor_ui_menu.cpp:35 src/editor_ui_search.cpp:58
+#: src/editor_ui_menu.cpp:38 src/editor_ui_search.cpp:58
 msgid "Close"
 msgstr "Schließen"
 
-#: src/editor_ui_menu.cpp:39
+#: src/editor_ui_menu.cpp:42
 msgid "Exit"
 msgstr "Beenden"
 
-#: src/editor_ui_menu.cpp:79 src/editor_ui_menu.cpp:89
+#: src/editor_ui_menu.cpp:84 src/editor_ui_menu.cpp:94
 msgid "Unable to open the File menu."
 msgstr "Das Dateimenü konnte nicht geöffnet werden."
 
-#: src/editor_ui_menu.cpp:110
+#: src/editor_ui_menu.cpp:117
 msgid "Please wait while the file opens."
 msgstr "Bitte warten Sie, bis die Datei geöffnet wurde."
 
-#: src/editor_ui_menu.cpp:116
+#: src/editor_ui_menu.cpp:123
 msgid "Save or revert this document before creating another."
 msgstr ""
 "Speichern Sie das Dokument oder setzen Sie es zurück, bevor Sie ein neues "
 "erstellen."
 
-#: src/editor_ui_menu.cpp:124
+#: src/editor_ui_menu.cpp:131
 msgid "New document."
 msgstr "Neues Dokument."
 
-#: src/editor_ui_menu.cpp:149
+#: src/editor_ui_menu.cpp:142
+msgid "This document has no associated file."
+msgstr "Dieses Dokument hat keine zugehörige Datei."
+
+#: src/editor_ui_menu.cpp:146
+msgid "Save or revert edits before reloading."
+msgstr "Speichern oder Änderungen verwerfen, bevor Sie neu laden."
+
+#: src/editor_ui_menu.cpp:167
 msgid "Document closed."
 msgstr "Dokument geschlossen."
 
