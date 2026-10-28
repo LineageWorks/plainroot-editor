@@ -152,11 +152,14 @@ bool EditorUi::build(std::string* error) {
       context_, _("Unsaved drafts"), length(_("Unsaved drafts")), 1, 0.0F,
       nullptr, nullptr);
   recovery_draft_list_ = plainroot_ui_list_create_v1(context_, 0.0F);
-  folder_section_header_ = plainroot_ui_box_create_v1(
+  folder_disclosure_item_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 4.0F, 0.0F);
   folder_disclosure_ = plainroot_ui_disclosure_create_v1(
       context_, _("Open directory"), length(_("Open directory")), 1, 0.0F,
       nullptr, nullptr);
+  // Keep the close affordance in the accordion header when its body expands.
+  folder_close_alignment_ = plainroot_ui_alignment_create_v1(
+      context_, PLAINROOT_UI_ALIGN_END, PLAINROOT_UI_ALIGN_START, 0.0F);
   const char* close_folder_label = _("Close folder");
   folder_close_button_ = plainroot_ui_icon_button_create_v1(
       context_, PLAINROOT_UI_ICON_CLOSE, close_folder_label,
@@ -175,8 +178,8 @@ bool EditorUi::build(std::string* error) {
       editor_pane_ == nullptr || folder_sidebar_ == nullptr ||
       sidebar_scroll == nullptr || sidebar_scroll_content_ == nullptr ||
       recovery_disclosure_ == nullptr || folder_disclosure_ == nullptr ||
-      recovery_draft_list_ == nullptr || folder_section_header_ == nullptr ||
-      folder_close_button_ == nullptr ||
+      recovery_draft_list_ == nullptr || folder_disclosure_item_ == nullptr ||
+      folder_close_alignment_ == nullptr || folder_close_button_ == nullptr ||
       folder_heading_ == nullptr || folder_file_list_ == nullptr ||
       folder_empty_label_ == nullptr ||
       !append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
@@ -187,9 +190,10 @@ bool EditorUi::build(std::string* error) {
       !append(sidebar_scroll, sidebar_scroll_content_, error) ||
       !append(sidebar_scroll_content_, recovery_disclosure_, error) ||
       !append(recovery_disclosure_, recovery_draft_list_, error) ||
-      !append(sidebar_scroll_content_, folder_section_header_, error) ||
-      !append(folder_section_header_, folder_disclosure_, error) ||
-      !append(folder_section_header_, folder_close_button_, error) ||
+      !append(sidebar_scroll_content_, folder_disclosure_item_, error) ||
+      !append(folder_disclosure_item_, folder_disclosure_, error) ||
+      !append(folder_disclosure_item_, folder_close_alignment_, error) ||
+      !append(folder_close_alignment_, folder_close_button_, error) ||
       !append(folder_disclosure_, folder_heading_, error) ||
       !append(folder_disclosure_, folder_file_list_, error) ||
       !append(folder_disclosure_, folder_empty_label_, error) ||
@@ -200,7 +204,7 @@ bool EditorUi::build(std::string* error) {
   if (plainroot_ui_widget_set_flex_v1(folder_disclosure_, 1.0F) !=
           PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_text_direction_v1(
-          folder_section_header_, text_direction_) !=
+          folder_disclosure_item_, text_direction_) !=
           PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_tooltip_v1(
           folder_close_button_, close_folder_label,
@@ -209,7 +213,7 @@ bool EditorUi::build(std::string* error) {
     return false;
   }
   (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, 0);
-  (void)plainroot_ui_widget_set_visible_v1(folder_section_header_, 0);
+  (void)plainroot_ui_widget_set_visible_v1(folder_disclosure_item_, 0);
   (void)plainroot_ui_widget_set_accessible_name_v1(
       folder_sidebar_, _("Editor sidebar"), length(_("Editor sidebar")));
   (void)plainroot_ui_widget_set_accessible_name_v1(

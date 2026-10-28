@@ -217,8 +217,9 @@ class EditorUi final {
   plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
   plainroot_ui_widget* recovery_disclosure_ = nullptr;
   plainroot_ui_widget* recovery_draft_list_ = nullptr;
-  plainroot_ui_widget* folder_section_header_ = nullptr;
+  plainroot_ui_widget* folder_disclosure_item_ = nullptr;
   plainroot_ui_widget* folder_disclosure_ = nullptr;
+  plainroot_ui_widget* folder_close_alignment_ = nullptr;
   plainroot_ui_widget* folder_close_button_ = nullptr;
   plainroot_ui_widget* folder_heading_ = nullptr;
   plainroot_ui_widget* folder_file_list_ = nullptr;

@@ -97,8 +97,8 @@ void EditorUi::update_sidebar_visibility() {
   if (recovery_disclosure_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(recovery_disclosure_,
                                              recovery_drafts_.empty() ? 0 : 1);
-  if (folder_section_header_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_section_header_,
+  if (folder_disclosure_item_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_disclosure_item_,
                                              has_folder ? 1 : 0);
   if (folder_close_button_ != nullptr) {
     const bool folder_open = !folder_path_.empty();
