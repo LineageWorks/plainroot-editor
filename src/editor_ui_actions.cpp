@@ -34,14 +34,16 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   if (plainroot_ui_text_field_get_text_v1(widget, &utf8, &utf8_length) !=
           PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) !=
-          PLAINROOT_UI_RESULT_OK ||
-      !self->document_->accept_widget_edit(
-          std::string_view(utf8, utf8_length), {anchor, cursor})) {
+          PLAINROOT_UI_RESULT_OK) {
     self->set_status(_("The document change could not be recorded."));
     return;
   }
-  const bool content_changed =
-      self->document_->text() != std::string_view(utf8, utf8_length);
+  const std::string_view next_text(utf8, utf8_length);
+  const bool content_changed = self->document_->text() != next_text;
+  if (!self->document_->accept_widget_edit(next_text, {anchor, cursor})) {
+    self->set_status(_("The document change could not be recorded."));
+    return;
+  }
   self->update_title();
   self->update_status_position();
   if (content_changed) self->update_active_draft();
