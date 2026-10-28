@@ -76,7 +76,10 @@ void EditorUi::unsaved_dialog_dismissed(void* user_data, std::uint32_t reason) {
 void EditorUi::begin_deferred_action(FileAction action) {
   if (action == FileAction::none)
     return;
-  if (!document_->dirty()) {
+  const bool untitled_has_content =
+      action == FileAction::close_open_document && !document_->has_path() &&
+      !document_->text().empty();
+  if (!document_->dirty() && !untitled_has_content) {
     if (action == FileAction::close_open_document) {
       const auto id = deferred_open_document_id_;
       deferred_open_document_id_ = 0;

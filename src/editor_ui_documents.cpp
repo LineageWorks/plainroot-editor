@@ -138,11 +138,12 @@ void EditorUi::request_close_open_document(std::uint64_t id) {
   if (state == nullptr) return;
   if (state != active_open_document_ && !activate_open_document(id)) return;
 
-  if (!document_->has_path() && !state->draft_id.empty()) {
-    if (checkpoint_active_draft(true)) close_open_document(id);
+  if (!document_->has_path() && document_->text().empty()) {
+    discard_active_draft();
+    close_open_document(id);
     return;
   }
-  if (document_->dirty()) {
+  if (document_->dirty() || !document_->has_path()) {
     deferred_open_document_id_ = id;
     begin_deferred_action(FileAction::close_open_document);
     return;
@@ -157,7 +158,7 @@ void EditorUi::close_open_document(std::uint64_t id) {
   if (found == open_documents_.end()) return;
   bool was_active = found->get() == active_open_document_;
   if (was_active && open_documents_.size() == 1U) {
-    if (!create_open_document(true)) return;
+    if (!create_open_document(false)) return;
     found = std::find_if(
         open_documents_.begin(), open_documents_.end(),
         [id](const auto& document) { return document->id == id; });
