@@ -140,9 +140,20 @@ void EditorUi::save(bool save_as) {
 }
 
 void EditorUi::submit_open_path(std::string path, bool replace_active) {
-  if (open_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
+    return;
+  }
+  if (open_pending_) {
+    try {
+      PendingOpen pending;
+      pending.path = std::move(path);
+      queued_open_paths_.push_back(std::move(pending));
+      if (restoring_session_) restore_active_document_.reset();
+      set_status(_("Please wait for the current file operation to finish."));
+    } catch (...) {
+      set_status(_("Unable to open another document."));
+    }
     return;
   }
   if (auto* existing = find_open_document_by_path(path); existing != nullptr) {
