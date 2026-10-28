@@ -205,16 +205,22 @@ void EditorUi::clear_folder_file_items() {
 
 void EditorUi::update_sidebar_selection() {
   for (const auto& [button, id] : recovery_draft_ids_) {
+    const auto* open_document = find_open_document_by_draft(id);
     const auto style = active_open_document_ != nullptr &&
-                               id == active_open_document_->draft_id
+                               open_document == active_open_document_
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
+                       : open_document != nullptr
+                           ? PLAINROOT_UI_BUTTON_STYLE_OUTLINED
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);
   }
   for (const auto& [button, path] : folder_file_paths_) {
-    const auto style = document_ != nullptr && document_->has_path() &&
-                               path == document_->path()
+    const auto* open_document = find_open_document_by_path(path);
+    const auto style = active_open_document_ != nullptr &&
+                               open_document == active_open_document_
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
+                       : open_document != nullptr
+                           ? PLAINROOT_UI_BUTTON_STYLE_OUTLINED
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);
   }

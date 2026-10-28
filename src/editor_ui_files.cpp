@@ -276,6 +276,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   discard_active_draft();
   start_file_watch(document_->path());
   update_title();
+  update_sidebar_selection();
   refresh_open_documents();
   set_status(_("File saved."));
   return true;
