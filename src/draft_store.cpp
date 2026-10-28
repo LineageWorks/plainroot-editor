@@ -164,7 +164,7 @@ std::string DraftStore::path_for(std::string_view id) const {
 bool DraftStore::schedule(std::string_view id, std::string_view contents,
                           bool immediate) {
   const std::string path = path_for(id);
-  if (!initialized_ || path.empty() || contents.empty() ||
+  if (!initialized_ || path.empty() ||
       contents.size() > PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES)
     return false;
   try {

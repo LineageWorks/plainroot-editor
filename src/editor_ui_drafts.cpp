@@ -116,14 +116,14 @@ void EditorUi::update_sidebar_visibility() {
         visible && recovery_drafts_.empty() ? 1 : 0);
 }
 
-void EditorUi::update_active_draft() {
+void EditorUi::update_active_draft(bool create_if_empty) {
   if (document_ == nullptr) return;
   if (document_->has_path()) {
     discard_active_draft();
     return;
   }
-  if (document_->text().empty()) {
-    discard_active_draft();
+  if (document_->text().empty() && active_draft_id_.empty() &&
+      !create_if_empty) {
     return;
   }
   if (!draft_store_.available()) {

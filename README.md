@@ -16,11 +16,13 @@ editing and preview are planned for a later phase.
   disk, save, save-as, revert, and go to line.
 - Recover untitled files from the private
   `$XDG_CACHE_HOME/plainroot/editor/drafts` cache (or
-  `~/.cache/plainroot/editor/drafts` when `XDG_CACHE_HOME` is unset). The first
-  edit is written asynchronously; later edits are saved after a short quiet
-  period. Unsaved files remain available after closing the editor and appear
-  under **Untitled files** in the sidebar on the next launch. Saving or
-  explicitly discarding one removes its recovery copy.
+  `~/.cache/plainroot/editor/drafts` when `XDG_CACHE_HOME` is unset). Starting
+  the editor without a file opens a blank untitled draft, focuses the editor
+  for typing, and lists it under **Untitled files**. Draft snapshots are written
+  asynchronously; later edits are saved after a short quiet period. Unsaved
+  files remain available after closing the editor and appear in the sidebar on
+  the next launch. Saving or explicitly discarding one removes its recovery
+  copy.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
