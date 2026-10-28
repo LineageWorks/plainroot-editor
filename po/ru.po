@@ -184,10 +184,6 @@ msgstr "Меню файла"
 msgid "Untitled files"
 msgstr "Файлы без названия"
 
-#: src/editor_ui.cpp:158
-msgid "No untitled files."
-msgstr "Нет файлов без названия."
-
 #: src/editor_ui.cpp:163
 msgid "Files"
 msgstr "Файлы"
@@ -308,6 +304,14 @@ msgstr "Не удалось создать список файлов в папк
 #: src/editor_ui_folder.cpp:168
 msgid "Folder opened."
 msgstr "Папка открыта."
+
+#: src/editor_ui.cpp
+msgid "Close folder"
+msgstr "Закрыть папку"
+
+#: src/editor_ui_folder.cpp
+msgid "Folder closed."
+msgstr "Папка закрыта."
 
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
 #: src/editor_ui_files.cpp:64

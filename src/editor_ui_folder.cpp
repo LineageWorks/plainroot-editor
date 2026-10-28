@@ -90,8 +90,24 @@ void EditorUi::start_folder_listing(std::string path) {
     folder_listing_pending_ = false;
     folder_list_request_ = {};
     pending_folder_path_.clear();
+    update_sidebar_visibility();
     set_status(_("Unable to list this folder."));
   }
+}
+
+void EditorUi::close_folder() {
+  if (folder_listing_pending_) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
+  if (folder_path_.empty()) return;
+  clear_folder_file_items();
+  folder_path_.clear();
+  update_sidebar_visibility();
+  update_sidebar_selection();
+  set_status(_("Folder closed."));
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
 }
 
 void EditorUi::complete_folder_listing(

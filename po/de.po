@@ -186,10 +186,6 @@ msgstr "Dateimenü"
 msgid "Untitled files"
 msgstr "Unbenannte Dateien"
 
-#: src/editor_ui.cpp:158
-msgid "No untitled files."
-msgstr "Keine unbenannten Dateien."
-
 #: src/editor_ui.cpp:163
 msgid "Files"
 msgstr "Dateien"
@@ -310,6 +306,14 @@ msgstr "Die Dateiliste für den Ordner konnte nicht erstellt werden."
 #: src/editor_ui_folder.cpp:168
 msgid "Folder opened."
 msgstr "Ordner geöffnet."
+
+#: src/editor_ui.cpp
+msgid "Close folder"
+msgstr "Ordner schließen"
+
+#: src/editor_ui_folder.cpp
+msgid "Folder closed."
+msgstr "Ordner geschlossen."
 
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
 #: src/editor_ui_files.cpp:64

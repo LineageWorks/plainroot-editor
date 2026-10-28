@@ -120,6 +120,7 @@ class EditorUi final {
   void submit_open_paths(std::vector<std::string> paths);
   void open_next_queued_path();
   void start_folder_listing(std::string path);
+  void close_folder();
   void complete_folder_listing(
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
@@ -216,8 +217,9 @@ class EditorUi final {
   plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
   plainroot_ui_widget* recovery_disclosure_ = nullptr;
   plainroot_ui_widget* recovery_draft_list_ = nullptr;
-  plainroot_ui_widget* recovery_draft_empty_label_ = nullptr;
+  plainroot_ui_widget* folder_section_header_ = nullptr;
   plainroot_ui_widget* folder_disclosure_ = nullptr;
+  plainroot_ui_widget* folder_close_button_ = nullptr;
   plainroot_ui_widget* folder_heading_ = nullptr;
   plainroot_ui_widget* folder_file_list_ = nullptr;
   plainroot_ui_widget* folder_empty_label_ = nullptr;

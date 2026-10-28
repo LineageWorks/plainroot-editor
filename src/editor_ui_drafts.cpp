@@ -83,9 +83,6 @@ void EditorUi::refresh_recovery_drafts() {
     set_status(_("Unable to build the recovery draft list."));
   }
 
-  if (recovery_draft_empty_label_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(
-        recovery_draft_empty_label_, recovery_drafts_.empty() ? 1 : 0);
   update_sidebar_visibility();
   update_sidebar_selection();
   if (window_ != nullptr)
@@ -99,10 +96,17 @@ void EditorUi::update_sidebar_visibility() {
     (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, visible ? 1 : 0);
   if (recovery_disclosure_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(recovery_disclosure_,
-                                             visible ? 1 : 0);
-  if (folder_disclosure_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_disclosure_,
+                                             recovery_drafts_.empty() ? 0 : 1);
+  if (folder_section_header_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_section_header_,
                                              has_folder ? 1 : 0);
+  if (folder_close_button_ != nullptr) {
+    const bool folder_open = !folder_path_.empty();
+    (void)plainroot_ui_widget_set_visible_v1(folder_close_button_,
+                                             folder_open ? 1 : 0);
+    (void)plainroot_ui_widget_set_enabled_v1(
+        folder_close_button_, folder_open && !folder_listing_pending_ ? 1 : 0);
+  }
   if (folder_heading_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_heading_,
                                              has_folder ? 1 : 0);
@@ -116,10 +120,6 @@ void EditorUi::update_sidebar_visibility() {
                 !folder_listing_pending_
             ? 1
             : 0);
-  if (recovery_draft_empty_label_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(
-        recovery_draft_empty_label_,
-        visible && recovery_drafts_.empty() ? 1 : 0);
 }
 
 void EditorUi::update_active_draft(bool create_if_empty) {

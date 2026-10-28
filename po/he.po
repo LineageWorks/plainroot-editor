@@ -184,10 +184,6 @@ msgstr "תפריט קובץ"
 msgid "Untitled files"
 msgstr "קבצים ללא שם"
 
-#: src/editor_ui.cpp:158
-msgid "No untitled files."
-msgstr "אין קבצים ללא שם."
-
 #: src/editor_ui.cpp:163
 msgid "Files"
 msgstr "קבצים"
@@ -308,6 +304,14 @@ msgstr "לא ניתן ליצור את רשימת הקבצים בתיקייה."
 #: src/editor_ui_folder.cpp:168
 msgid "Folder opened."
 msgstr "התיקייה נפתחה."
+
+#: src/editor_ui.cpp
+msgid "Close folder"
+msgstr "סגירת תיקייה"
+
+#: src/editor_ui_folder.cpp
+msgid "Folder closed."
+msgstr "התיקייה נסגרה."
 
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
 #: src/editor_ui_files.cpp:64

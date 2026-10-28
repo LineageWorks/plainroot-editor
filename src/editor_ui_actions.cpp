@@ -69,6 +69,10 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     }
     return;
   }
+  if (widget == folder_close_button_) {
+    close_folder();
+    return;
+  }
   if (open_pending_ || folder_listing_pending_) return;
   if (const auto found = open_document_close_ids_.find(widget);
       found != open_document_close_ids_.end()) {

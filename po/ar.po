@@ -184,10 +184,6 @@ msgstr "قائمة الملف"
 msgid "Untitled files"
 msgstr "ملفات بلا عنوان"
 
-#: src/editor_ui.cpp:158
-msgid "No untitled files."
-msgstr "لا توجد ملفات بلا عنوان."
-
 #: src/editor_ui.cpp:163
 msgid "Files"
 msgstr "الملفات"
@@ -308,6 +304,14 @@ msgstr "تعذّر إنشاء قائمة ملفات المجلد."
 #: src/editor_ui_folder.cpp:168
 msgid "Folder opened."
 msgstr "تم فتح المجلد."
+
+#: src/editor_ui.cpp
+msgid "Close folder"
+msgstr "إغلاق المجلد"
+
+#: src/editor_ui_folder.cpp
+msgid "Folder closed."
+msgstr "تم إغلاق المجلد."
 
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
 #: src/editor_ui_files.cpp:64

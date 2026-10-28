@@ -188,10 +188,6 @@ msgstr ""
 msgid "Untitled files"
 msgstr ""
 
-#: src/editor_ui.cpp:158
-msgid "No untitled files."
-msgstr ""
-
 #: src/editor_ui.cpp:163
 msgid "Files"
 msgstr ""
@@ -311,6 +307,14 @@ msgstr ""
 
 #: src/editor_ui_folder.cpp:168
 msgid "Folder opened."
+msgstr ""
+
+#: src/editor_ui.cpp
+msgid "Close folder"
+msgstr ""
+
+#: src/editor_ui_folder.cpp
+msgid "Folder closed."
 msgstr ""
 
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
