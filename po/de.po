@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 08:23+0200\n"
+"POT-Creation-Date: 2026-10-28 09:01+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -128,7 +128,7 @@ msgstr "Das standardmäßige Material-Design konnte nicht geladen werden."
 msgid "Unable to resolve system fonts for the active language."
 msgstr "Systemschriften für die aktive Sprache konnten nicht gefunden werden."
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:239
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:238
 msgid "Unable to create the editor interface."
 msgstr "Die Editoroberfläche konnte nicht erstellt werden."
 
@@ -144,13 +144,13 @@ msgstr "Ein Editor-Steuerelement konnte nicht erstellt werden."
 msgid "File menu"
 msgstr "Dateimenü"
 
-#: src/editor_ui.cpp:146 src/editor_ui.cpp:193 src/editor_ui.cpp:194
-msgid "Recoverable drafts"
-msgstr "Wiederherstellbare Entwürfe"
+#: src/editor_ui.cpp:146 src/editor_ui.cpp:193
+msgid "Untitled files"
+msgstr "Unbenannte Dateien"
 
 #: src/editor_ui.cpp:153
-msgid "No recoverable drafts."
-msgstr "Keine wiederherstellbaren Entwürfe."
+msgid "No untitled files."
+msgstr "Keine unbenannten Dateien."
 
 #: src/editor_ui.cpp:158
 msgid "Files"
@@ -161,42 +161,42 @@ msgid "No files in this folder."
 msgstr "Keine Dateien in diesem Ordner."
 
 #: src/editor_ui.cpp:191
-msgid "Drafts and files"
-msgstr "Entwürfe und Dateien"
+msgid "Editor sidebar"
+msgstr "Editor-Seitenleiste"
 
-#: src/editor_ui.cpp:196 src/editor_ui.cpp:197
+#: src/editor_ui.cpp:195 src/editor_ui.cpp:196
 msgid "Files in selected folder"
 msgstr "Dateien im ausgewählten Ordner"
 
-#: src/editor_ui.cpp:199
+#: src/editor_ui.cpp:198
 msgid "Undo"
 msgstr "Rückgängig"
 
-#: src/editor_ui.cpp:200
+#: src/editor_ui.cpp:199
 msgid "Redo"
 msgstr "Wiederholen"
 
-#: src/editor_ui.cpp:201 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:200 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "Suchen und Ersetzen"
 
-#: src/editor_ui.cpp:202 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
+#: src/editor_ui.cpp:201 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
 msgid "Go to Line"
 msgstr "Zu Zeile springen"
 
-#: src/editor_ui.cpp:203
+#: src/editor_ui.cpp:202
 msgid "Revert"
 msgstr "Zurücksetzen"
 
-#: src/editor_ui.cpp:221
+#: src/editor_ui.cpp:220
 msgid "Document text"
 msgstr "Dokumenttext"
 
-#: src/editor_ui.cpp:223
+#: src/editor_ui.cpp:222
 msgid "Unable to create the document editing area."
 msgstr "Der Dokumentbereich konnte nicht erstellt werden."
 
-#: src/editor_ui.cpp:227
+#: src/editor_ui.cpp:226
 msgid "Ready."
 msgstr "Bereit."
 
@@ -402,8 +402,8 @@ msgstr ""
 
 #: src/editor_ui_drafts.cpp:46
 #, c-format
-msgid "Draft %zu"
-msgstr "Entwurf %zu"
+msgid "Untitled file %zu"
+msgstr "Unbenannte Datei %zu"
 
 #: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78
 #: src/editor_ui_drafts.cpp:83
@@ -557,13 +557,23 @@ msgstr "Das aktive Design konnte nicht gelesen werden."
 msgid "Unable to register editor shortcuts."
 msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 
+#~ msgid "Recoverable drafts"
+#~ msgstr "Wiederherstellbare Entwürfe"
+
+#~ msgid "No recoverable drafts."
+#~ msgstr "Keine wiederherstellbaren Entwürfe."
+
+#~ msgid "Drafts and files"
+#~ msgstr "Entwürfe und Dateien"
+
+#, c-format
+#~ msgid "Draft %zu"
+#~ msgstr "Entwurf %zu"
+
 #~ msgid "Save or revert changes before closing."
 #~ msgstr ""
 #~ "Speichern Sie die Änderungen oder setzen Sie sie zurück, bevor Sie das "
 #~ "Dokument schließen."
-
-#~ msgid "Folder files"
-#~ msgstr "Dateien im Ordner"
 
 #~ msgid "Save or revert this document before creating another."
 #~ msgstr ""

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 08:23+0200\n"
+"POT-Creation-Date: 2026-10-28 09:01+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -126,7 +126,7 @@ msgstr "تعذّر تحميل سمة Material الافتراضية."
 msgid "Unable to resolve system fonts for the active language."
 msgstr "تعذّر العثور على خطوط النظام للغة النشطة."
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:239
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:238
 msgid "Unable to create the editor interface."
 msgstr "تعذّر إنشاء واجهة المحرّر."
 
@@ -142,13 +142,13 @@ msgstr "تعذّر إنشاء عنصر تحكّم للمحرّر."
 msgid "File menu"
 msgstr "قائمة الملف"
 
-#: src/editor_ui.cpp:146 src/editor_ui.cpp:193 src/editor_ui.cpp:194
-msgid "Recoverable drafts"
-msgstr "مسودات قابلة للاستعادة"
+#: src/editor_ui.cpp:146 src/editor_ui.cpp:193
+msgid "Untitled files"
+msgstr "ملفات بلا عنوان"
 
 #: src/editor_ui.cpp:153
-msgid "No recoverable drafts."
-msgstr "لا توجد مسودات قابلة للاستعادة."
+msgid "No untitled files."
+msgstr "لا توجد ملفات بلا عنوان."
 
 #: src/editor_ui.cpp:158
 msgid "Files"
@@ -159,42 +159,42 @@ msgid "No files in this folder."
 msgstr "لا توجد ملفات في هذا المجلد."
 
 #: src/editor_ui.cpp:191
-msgid "Drafts and files"
-msgstr "المسودات والملفات"
+msgid "Editor sidebar"
+msgstr "الشريط الجانبي للمحرر"
 
-#: src/editor_ui.cpp:196 src/editor_ui.cpp:197
+#: src/editor_ui.cpp:195 src/editor_ui.cpp:196
 msgid "Files in selected folder"
 msgstr "الملفات في المجلد المحدد"
 
-#: src/editor_ui.cpp:199
+#: src/editor_ui.cpp:198
 msgid "Undo"
 msgstr "تراجع"
 
-#: src/editor_ui.cpp:200
+#: src/editor_ui.cpp:199
 msgid "Redo"
 msgstr "إعادة"
 
-#: src/editor_ui.cpp:201 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:200 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "بحث واستبدال"
 
-#: src/editor_ui.cpp:202 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
+#: src/editor_ui.cpp:201 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
 msgid "Go to Line"
 msgstr "انتقال إلى سطر"
 
-#: src/editor_ui.cpp:203
+#: src/editor_ui.cpp:202
 msgid "Revert"
 msgstr "تراجع عن التغييرات"
 
-#: src/editor_ui.cpp:221
+#: src/editor_ui.cpp:220
 msgid "Document text"
 msgstr "نص المستند"
 
-#: src/editor_ui.cpp:223
+#: src/editor_ui.cpp:222
 msgid "Unable to create the document editing area."
 msgstr "تعذّر إنشاء مساحة تحرير المستند."
 
-#: src/editor_ui.cpp:227
+#: src/editor_ui.cpp:226
 msgid "Ready."
 msgstr "جاهز."
 
@@ -392,8 +392,8 @@ msgstr "تعذّر فتح مربع حوار قرار الحفظ."
 
 #: src/editor_ui_drafts.cpp:46
 #, c-format
-msgid "Draft %zu"
-msgstr "المسودة %zu"
+msgid "Untitled file %zu"
+msgstr "ملف بلا عنوان %zu"
 
 #: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78
 #: src/editor_ui_drafts.cpp:83
@@ -547,11 +547,21 @@ msgstr "تعذّرت قراءة السمة النشطة."
 msgid "Unable to register editor shortcuts."
 msgstr "تعذّر تسجيل اختصارات المحرّر."
 
+#~ msgid "Recoverable drafts"
+#~ msgstr "مسودات قابلة للاستعادة"
+
+#~ msgid "No recoverable drafts."
+#~ msgstr "لا توجد مسودات قابلة للاستعادة."
+
+#~ msgid "Drafts and files"
+#~ msgstr "المسودات والملفات"
+
+#, c-format
+#~ msgid "Draft %zu"
+#~ msgstr "المسودة %zu"
+
 #~ msgid "Save or revert changes before closing."
 #~ msgstr "احفظ التغييرات أو تراجع عنها قبل الإغلاق."
-
-#~ msgid "Folder files"
-#~ msgstr "ملفات المجلد"
 
 #~ msgid "Save or revert this document before creating another."
 #~ msgstr "احفظ هذا المستند أو تراجع عن تغييراته قبل إنشاء مستند آخر."

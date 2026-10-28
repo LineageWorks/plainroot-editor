@@ -43,7 +43,7 @@ void EditorUi::refresh_recovery_drafts() {
     recovery_draft_items_.reserve(recovery_drafts_.size());
     for (std::size_t index = 0; index < recovery_drafts_.size(); ++index) {
       char label[64]{};
-      const char* format = _("Draft %zu");
+      const char* format = _("Untitled file %zu");
       std::snprintf(label, sizeof(label), format, index + 1);
       auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
       auto* button = plainroot_ui_button_create_v1(

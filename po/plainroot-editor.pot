@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 08:23+0200\n"
+"POT-Creation-Date: 2026-10-28 09:01+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -130,7 +130,7 @@ msgstr ""
 msgid "Unable to resolve system fonts for the active language."
 msgstr ""
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:239
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:238
 msgid "Unable to create the editor interface."
 msgstr ""
 
@@ -146,12 +146,12 @@ msgstr ""
 msgid "File menu"
 msgstr ""
 
-#: src/editor_ui.cpp:146 src/editor_ui.cpp:193 src/editor_ui.cpp:194
-msgid "Recoverable drafts"
+#: src/editor_ui.cpp:146 src/editor_ui.cpp:193
+msgid "Untitled files"
 msgstr ""
 
 #: src/editor_ui.cpp:153
-msgid "No recoverable drafts."
+msgid "No untitled files."
 msgstr ""
 
 #: src/editor_ui.cpp:158
@@ -163,42 +163,42 @@ msgid "No files in this folder."
 msgstr ""
 
 #: src/editor_ui.cpp:191
-msgid "Drafts and files"
+msgid "Editor sidebar"
 msgstr ""
 
-#: src/editor_ui.cpp:196 src/editor_ui.cpp:197
+#: src/editor_ui.cpp:195 src/editor_ui.cpp:196
 msgid "Files in selected folder"
 msgstr ""
 
-#: src/editor_ui.cpp:199
+#: src/editor_ui.cpp:198
 msgid "Undo"
 msgstr ""
 
-#: src/editor_ui.cpp:200
+#: src/editor_ui.cpp:199
 msgid "Redo"
 msgstr ""
 
-#: src/editor_ui.cpp:201 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:200 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr ""
 
-#: src/editor_ui.cpp:202 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
+#: src/editor_ui.cpp:201 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
 msgid "Go to Line"
 msgstr ""
 
-#: src/editor_ui.cpp:203
+#: src/editor_ui.cpp:202
 msgid "Revert"
 msgstr ""
 
-#: src/editor_ui.cpp:221
+#: src/editor_ui.cpp:220
 msgid "Document text"
 msgstr ""
 
-#: src/editor_ui.cpp:223
+#: src/editor_ui.cpp:222
 msgid "Unable to create the document editing area."
 msgstr ""
 
-#: src/editor_ui.cpp:227
+#: src/editor_ui.cpp:226
 msgid "Ready."
 msgstr ""
 
@@ -396,7 +396,7 @@ msgstr ""
 
 #: src/editor_ui_drafts.cpp:46
 #, c-format
-msgid "Draft %zu"
+msgid "Untitled file %zu"
 msgstr ""
 
 #: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78

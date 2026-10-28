@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 08:23+0200\n"
+"POT-Creation-Date: 2026-10-28 09:01+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -126,7 +126,7 @@ msgstr "Не удалось загрузить стандартную тему M
 msgid "Unable to resolve system fonts for the active language."
 msgstr "Не удалось найти системные шрифты для выбранного языка."
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:239
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:238
 msgid "Unable to create the editor interface."
 msgstr "Не удалось создать интерфейс редактора."
 
@@ -142,13 +142,13 @@ msgstr "Не удалось создать элемент управления �
 msgid "File menu"
 msgstr "Меню файла"
 
-#: src/editor_ui.cpp:146 src/editor_ui.cpp:193 src/editor_ui.cpp:194
-msgid "Recoverable drafts"
-msgstr "Черновики для восстановления"
+#: src/editor_ui.cpp:146 src/editor_ui.cpp:193
+msgid "Untitled files"
+msgstr "Файлы без названия"
 
 #: src/editor_ui.cpp:153
-msgid "No recoverable drafts."
-msgstr "Нет черновиков для восстановления."
+msgid "No untitled files."
+msgstr "Нет файлов без названия."
 
 #: src/editor_ui.cpp:158
 msgid "Files"
@@ -159,42 +159,42 @@ msgid "No files in this folder."
 msgstr "В этой папке нет файлов."
 
 #: src/editor_ui.cpp:191
-msgid "Drafts and files"
-msgstr "Черновики и файлы"
+msgid "Editor sidebar"
+msgstr "Боковая панель редактора"
 
-#: src/editor_ui.cpp:196 src/editor_ui.cpp:197
+#: src/editor_ui.cpp:195 src/editor_ui.cpp:196
 msgid "Files in selected folder"
 msgstr "Файлы в выбранной папке"
 
-#: src/editor_ui.cpp:199
+#: src/editor_ui.cpp:198
 msgid "Undo"
 msgstr "Отменить"
 
-#: src/editor_ui.cpp:200
+#: src/editor_ui.cpp:199
 msgid "Redo"
 msgstr "Повторить"
 
-#: src/editor_ui.cpp:201 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:200 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "Поиск и замена"
 
-#: src/editor_ui.cpp:202 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
+#: src/editor_ui.cpp:201 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
 msgid "Go to Line"
 msgstr "Перейти к строке"
 
-#: src/editor_ui.cpp:203
+#: src/editor_ui.cpp:202
 msgid "Revert"
 msgstr "Вернуть"
 
-#: src/editor_ui.cpp:221
+#: src/editor_ui.cpp:220
 msgid "Document text"
 msgstr "Текст документа"
 
-#: src/editor_ui.cpp:223
+#: src/editor_ui.cpp:222
 msgid "Unable to create the document editing area."
 msgstr "Не удалось создать область редактирования документа."
 
-#: src/editor_ui.cpp:227
+#: src/editor_ui.cpp:226
 msgid "Ready."
 msgstr "Готово."
 
@@ -393,8 +393,8 @@ msgstr "Не удалось открыть диалог выбора дейст�
 
 #: src/editor_ui_drafts.cpp:46
 #, c-format
-msgid "Draft %zu"
-msgstr "Черновик %zu"
+msgid "Untitled file %zu"
+msgstr "Файл без названия %zu"
 
 #: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78
 #: src/editor_ui_drafts.cpp:83
@@ -548,11 +548,21 @@ msgstr "Не удалось прочитать активную тему."
 msgid "Unable to register editor shortcuts."
 msgstr "Не удалось зарегистрировать сочетания клавиш редактора."
 
+#~ msgid "Recoverable drafts"
+#~ msgstr "Черновики для восстановления"
+
+#~ msgid "No recoverable drafts."
+#~ msgstr "Нет черновиков для восстановления."
+
+#~ msgid "Drafts and files"
+#~ msgstr "Черновики и файлы"
+
+#, c-format
+#~ msgid "Draft %zu"
+#~ msgstr "Черновик %zu"
+
 #~ msgid "Save or revert changes before closing."
 #~ msgstr "Сохраните или отмените изменения перед закрытием."
-
-#~ msgid "Folder files"
-#~ msgstr "Файлы папки"
 
 #~ msgid "Save or revert this document before creating another."
 #~ msgstr ""

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 08:23+0200\n"
+"POT-Creation-Date: 2026-10-28 09:01+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Hebrew\n"
@@ -126,7 +126,7 @@ msgstr "לא ניתן לטעון את ערכת Material המוגדרת כברי�
 msgid "Unable to resolve system fonts for the active language."
 msgstr "לא ניתן למצוא גופני מערכת עבור השפה הפעילה."
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:239
+#: src/editor_ui.cpp:77 src/editor_ui.cpp:238
 msgid "Unable to create the editor interface."
 msgstr "לא ניתן ליצור את ממשק העורך."
 
@@ -142,13 +142,13 @@ msgstr "לא ניתן ליצור רכיב בקרה לעורך."
 msgid "File menu"
 msgstr "תפריט קובץ"
 
-#: src/editor_ui.cpp:146 src/editor_ui.cpp:193 src/editor_ui.cpp:194
-msgid "Recoverable drafts"
-msgstr "טיוטות שניתן לשחזר"
+#: src/editor_ui.cpp:146 src/editor_ui.cpp:193
+msgid "Untitled files"
+msgstr "קבצים ללא שם"
 
 #: src/editor_ui.cpp:153
-msgid "No recoverable drafts."
-msgstr "אין טיוטות שניתן לשחזר."
+msgid "No untitled files."
+msgstr "אין קבצים ללא שם."
 
 #: src/editor_ui.cpp:158
 msgid "Files"
@@ -159,42 +159,42 @@ msgid "No files in this folder."
 msgstr "אין קבצים בתיקייה זו."
 
 #: src/editor_ui.cpp:191
-msgid "Drafts and files"
-msgstr "טיוטות וקבצים"
+msgid "Editor sidebar"
+msgstr "סרגל הצד של העורך"
 
-#: src/editor_ui.cpp:196 src/editor_ui.cpp:197
+#: src/editor_ui.cpp:195 src/editor_ui.cpp:196
 msgid "Files in selected folder"
 msgstr "קבצים בתיקייה שנבחרה"
 
-#: src/editor_ui.cpp:199
+#: src/editor_ui.cpp:198
 msgid "Undo"
 msgstr "ביטול"
 
-#: src/editor_ui.cpp:200
+#: src/editor_ui.cpp:199
 msgid "Redo"
 msgstr "ביצוע מחדש"
 
-#: src/editor_ui.cpp:201 src/editor_ui_search.cpp:37
+#: src/editor_ui.cpp:200 src/editor_ui_search.cpp:37
 msgid "Find and Replace"
 msgstr "חיפוש והחלפה"
 
-#: src/editor_ui.cpp:202 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
+#: src/editor_ui.cpp:201 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
 msgid "Go to Line"
 msgstr "מעבר לשורה"
 
-#: src/editor_ui.cpp:203
+#: src/editor_ui.cpp:202
 msgid "Revert"
 msgstr "ביטול שינויים"
 
-#: src/editor_ui.cpp:221
+#: src/editor_ui.cpp:220
 msgid "Document text"
 msgstr "טקסט המסמך"
 
-#: src/editor_ui.cpp:223
+#: src/editor_ui.cpp:222
 msgid "Unable to create the document editing area."
 msgstr "לא ניתן ליצור את אזור עריכת המסמך."
 
-#: src/editor_ui.cpp:227
+#: src/editor_ui.cpp:226
 msgid "Ready."
 msgstr "מוכן."
 
@@ -392,8 +392,8 @@ msgstr "לא ניתן לפתוח את תיבת הדו־שיח להחלטה על 
 
 #: src/editor_ui_drafts.cpp:46
 #, c-format
-msgid "Draft %zu"
-msgstr "טיוטה %zu"
+msgid "Untitled file %zu"
+msgstr "קובץ ללא שם %zu"
 
 #: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78
 #: src/editor_ui_drafts.cpp:83
@@ -547,11 +547,21 @@ msgstr "לא ניתן לקרוא את ערכת הנושא הפעילה."
 msgid "Unable to register editor shortcuts."
 msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך."
 
+#~ msgid "Recoverable drafts"
+#~ msgstr "טיוטות שניתן לשחזר"
+
+#~ msgid "No recoverable drafts."
+#~ msgstr "אין טיוטות שניתן לשחזר."
+
+#~ msgid "Drafts and files"
+#~ msgstr "טיוטות וקבצים"
+
+#, c-format
+#~ msgid "Draft %zu"
+#~ msgstr "טיוטה %zu"
+
 #~ msgid "Save or revert changes before closing."
 #~ msgstr "יש לשמור את השינויים או לבטל אותם לפני הסגירה."
-
-#~ msgid "Folder files"
-#~ msgstr "קובצי התיקייה"
 
 #~ msgid "Save or revert this document before creating another."
 #~ msgstr "יש לשמור את המסמך או לבטל את השינויים לפני יצירת מסמך נוסף."

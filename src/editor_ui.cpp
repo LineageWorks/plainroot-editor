@@ -143,14 +143,14 @@ bool EditorUi::build(std::string* error) {
   folder_sidebar_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
   auto* sidebar_heading = plainroot_ui_label_create_v1(
-      context_, _("Recoverable drafts"), length(_("Recoverable drafts")),
+      context_, _("Untitled files"), length(_("Untitled files")),
       PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
   auto* sidebar_scroll = plainroot_ui_vertical_scroll_area_create_v1(
       context_, 220.0F, 0.0F, 1.0F);
   sidebar_scroll_content_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 6.0F, 0.0F);
   recovery_draft_list_ = plainroot_ui_list_create_v1(context_, 0.0F);
-  const char* empty_drafts_message = _("No recoverable drafts.");
+  const char* empty_drafts_message = _("No untitled files.");
   recovery_draft_empty_label_ = plainroot_ui_label_create_v1(
       context_, empty_drafts_message, length(empty_drafts_message),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
@@ -188,10 +188,9 @@ bool EditorUi::build(std::string* error) {
   (void)plainroot_ui_widget_set_visible_v1(folder_file_list_, 0);
   (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
   (void)plainroot_ui_widget_set_accessible_name_v1(
-      folder_sidebar_, _("Drafts and files"), length(_("Drafts and files")));
+      folder_sidebar_, _("Editor sidebar"), length(_("Editor sidebar")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
-      recovery_draft_list_, _("Recoverable drafts"),
-      length(_("Recoverable drafts")));
+      recovery_draft_list_, _("Untitled files"), length(_("Untitled files")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
       folder_file_list_, _("Files in selected folder"),
       length(_("Files in selected folder")));
