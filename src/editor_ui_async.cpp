@@ -55,8 +55,8 @@ bool EditorUi::initialize_file_operations(
 }
 
 void EditorUi::shutdown_file_operations() {
-  shutting_down_filesystem_.store(true);
-  if (window_ != nullptr)
+  if (shutting_down_filesystem_.exchange(true)) return;
+  if (application_ != nullptr && window_ != nullptr)
     (void)plainroot_toolkit_window_cancel_file_chooser_v1(window_);
   stop_file_watch();
   if (filesystem_executor_.notification_fd() >= 0) {
