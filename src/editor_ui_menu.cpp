@@ -126,8 +126,11 @@ void EditorUi::activate_file_action(FileAction action) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }
+  const bool keeping_recovery_draft =
+      action == FileAction::new_document && !document_->has_path() &&
+      !active_draft_id_.empty();
   if (document_->dirty() && action != FileAction::save &&
-      action != FileAction::save_as) {
+      action != FileAction::save_as && !keeping_recovery_draft) {
     begin_deferred_action(action);
     return;
   }
@@ -137,11 +140,19 @@ void EditorUi::activate_file_action(FileAction action) {
 void EditorUi::perform_file_action(FileAction action) {
   switch (action) {
     case FileAction::new_document:
+      if (!document_->has_path() && !active_draft_id_.empty()) {
+        if (!checkpoint_active_draft(false)) return;
+        active_draft_id_.clear();
+      }
       stop_file_watch();
       document_->new_document();
       pending_overwrite_path_.clear();
       external_change_detected_ = false;
       sync_text_area();
+      update_active_draft(true);
+      if (text_area_ != nullptr)
+        (void)plainroot_ui_widget_accessibility_perform_action_v1(
+            text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
       set_status(_("New document."));
       return;
     case FileAction::open:

@@ -166,6 +166,23 @@ void EditorUi::update_active_draft(bool create_if_empty) {
   if (is_new) refresh_recovery_drafts();
 }
 
+bool EditorUi::checkpoint_active_draft(bool wait_for_write) {
+  if (active_draft_id_.empty()) return true;
+  if (document_ == nullptr || document_->has_path() ||
+      !draft_store_.schedule(active_draft_id_, document_->text(), true)) {
+    set_status(_("Unable to save the recovery draft."));
+    return false;
+  }
+  if (!wait_for_write) return true;
+
+  draft_store_.flush();
+  if (draft_store_.take_error().has_value()) {
+    set_status(_("Unable to save the recovery draft."));
+    return false;
+  }
+  return true;
+}
+
 void EditorUi::discard_active_draft() {
   if (active_draft_id_.empty()) return;
   const std::string id = std::move(active_draft_id_);

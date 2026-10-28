@@ -113,6 +113,7 @@ class EditorUi final {
   void refresh_recovery_drafts();
   void update_sidebar_visibility();
   void update_active_draft(bool create_if_empty = false);
+  bool checkpoint_active_draft(bool wait_for_write);
   void discard_active_draft();
   void open_recovery_draft_now(std::string id);
   void update_sidebar_selection();

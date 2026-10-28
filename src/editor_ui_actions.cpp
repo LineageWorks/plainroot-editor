@@ -68,8 +68,15 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
   if (open_pending_ || folder_listing_pending_) return;
   if (const auto found = recovery_draft_ids_.find(widget);
       found != recovery_draft_ids_.end()) {
-    if (found->second != active_draft_id_)
-      begin_deferred_action(FileAction::open_recovery_draft, found->second);
+    if (found->second != active_draft_id_) {
+      if (!document_->has_path() && !active_draft_id_.empty()) {
+        if (checkpoint_active_draft(true))
+          open_recovery_draft_now(found->second);
+      } else {
+        begin_deferred_action(FileAction::open_recovery_draft,
+                              found->second);
+      }
+    }
     return;
   }
   if (const auto found = folder_file_paths_.find(widget);

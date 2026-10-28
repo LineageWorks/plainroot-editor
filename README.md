@@ -21,8 +21,9 @@ editing and preview are planned for a later phase.
   for typing, and lists it under **Untitled files**. Draft snapshots are written
   asynchronously; later edits are saved after a short quiet period. Unsaved
   files remain available after closing the editor and appear in the sidebar on
-  the next launch. Saving or explicitly discarding one removes its recovery
-  copy.
+  the next launch. **New** keeps the current draft and opens another blank
+  draft; switching between cached drafts keeps each draft independently
+  recoverable. Saving or explicitly discarding one removes its recovery copy.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
