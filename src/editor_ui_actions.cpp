@@ -80,6 +80,18 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     close_folder();
     return;
   }
+  if (widget == welcome_open_file_button_) {
+    activate_file_action(FileAction::open);
+    return;
+  }
+  if (widget == welcome_new_document_button_) {
+    activate_file_action(FileAction::new_document);
+    return;
+  }
+  if (widget == welcome_open_folder_button_) {
+    activate_file_action(FileAction::open_folder);
+    return;
+  }
   if (open_pending_) return;
   if (const auto found = open_document_close_ids_.find(widget);
       found != open_document_close_ids_.end()) {
@@ -319,6 +331,8 @@ void EditorUi::sync_text_area() {
   if (text_area_ == nullptr) return;
   syncing_text_ = true;
   if (document_ == nullptr) {
+    (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
+    (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 1);
     (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
     (void)plainroot_ui_text_area_set_selection_v1(text_area_, 0, 0);
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
@@ -328,8 +342,11 @@ void EditorUi::sync_text_area() {
     update_sidebar_selection();
     refresh_open_documents();
     persist_session_state();
+    focus_welcome_action();
     return;
   }
+  (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 0);
+  (void)plainroot_ui_widget_set_visible_v1(text_area_, 1);
   const auto& text = document_->text();
   (void)plainroot_ui_widget_set_enabled_v1(text_area_, open_pending_ ? 0 : 1);
   (void)plainroot_ui_widget_set_text_v1(
@@ -359,14 +376,10 @@ void EditorUi::open_initial_path(const std::string& path) {
   }
   if (has_restored_session_) {
     restore_session();
-    if (text_area_ != nullptr)
-      (void)plainroot_ui_widget_accessibility_perform_action_v1(
-          text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+    focus_welcome_action();
     return;
   }
-  if (text_area_ != nullptr)
-    (void)plainroot_ui_widget_accessibility_perform_action_v1(
-        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  focus_welcome_action();
 }
 
 }  // namespace plainroot::editor

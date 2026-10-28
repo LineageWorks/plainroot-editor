@@ -16,20 +16,21 @@ editing and preview are planned for a later phase.
   disk, save, save-as, revert, and go to line.
 - Recover untitled files from the private
   `$XDG_CACHE_HOME/plainroot/editor/drafts` cache (or
-  `~/.cache/plainroot/editor/drafts` when `XDG_CACHE_HOME` is unset). Starting
-  the editor without a file opens a blank untitled draft, focuses the editor
-  for typing, and lists it under **Untitled files**. Draft snapshots are written
-  asynchronously; later edits are saved after a short quiet period. Unsaved
-  files remain available after closing the editor and appear in the sidebar on
-  the next launch. **New** keeps the current draft and opens another blank
-  draft; switching between cached drafts keeps each draft independently
-  recoverable. Saving or explicitly discarding one removes its recovery copy.
+  `~/.cache/plainroot/editor/drafts` when `XDG_CACHE_HOME` is unset. Draft
+  snapshots are written asynchronously; later edits are saved after a short
+  quiet period. Unsaved files remain available after closing the editor and
+  appear in the sidebar on the next launch. **New** opens a blank document;
+  the editor creates its recovery draft when the user starts typing. Switching
+  between cached drafts keeps each draft independently recoverable. Saving or
+  explicitly discarding one removes its recovery copy.
 - Restore the last open folder and document list, including recoverable drafts
   and the active document. Session state is stored at
   `$XDG_STATE_HOME/plainroot/editor/session-v1` (or
   `~/.local/state/plainroot/editor/session-v1` when `XDG_STATE_HOME` is unset).
   A file passed on the command line opens directly and replaces the restored
-  document list.
+  document list. When there is no open document, the editor shows a welcome
+  view with actions to create a document, open a file, or browse a folder; it
+  does not create an untitled document automatically.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.

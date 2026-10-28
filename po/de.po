@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 10:40+0200\n"
+"POT-Creation-Date: 2026-10-28 20:49+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -12,124 +12,131 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: src/editor_ui_actions.cpp:39 src/editor_ui_actions.cpp:46
+#: src/editor_ui_actions.cpp:46 src/editor_ui_actions.cpp:53
 msgid "The document change could not be recorded."
 msgstr "Die Dokumentänderung konnte nicht aufgezeichnet werden."
 
-#: src/editor_ui_actions.cpp:68
+#: src/editor_ui_actions.cpp:75
 msgid "Unable to close the save decision dialog."
 msgstr ""
 "Der Dialog zur Entscheidung über das Speichern konnte nicht geschlossen "
 "werden."
 
-#: src/editor_ui_actions.cpp:103
+#: src/editor_ui_actions.cpp:127 src/editor_ui_actions.cpp:209
+#: src/editor_ui_actions.cpp:304 src/editor_ui_files.cpp:60
+#: src/editor_ui_files.cpp:88 src/editor_ui_files.cpp:123
+#: src/editor_ui_files.cpp:254 src/editor_ui_menu.cpp:191
+#: src/editor_ui_menu.cpp:214 src/editor_ui_search.cpp:89
+#: src/editor_ui_search.cpp:105 src/editor_ui_search.cpp:134
+#: src/editor_ui_search.cpp:175
+msgid "No file is open."
+msgstr "Keine Datei geöffnet."
+
+#: src/editor_ui_actions.cpp:135
 msgid "Edit undone."
 msgstr "Änderung rückgängig gemacht."
 
-#: src/editor_ui_actions.cpp:105
+#: src/editor_ui_actions.cpp:137
 msgid "Nothing to undo."
 msgstr "Nichts rückgängig zu machen."
 
-#: src/editor_ui_actions.cpp:114
+#: src/editor_ui_actions.cpp:146
 msgid "Edit redone."
 msgstr "Änderung wiederhergestellt."
 
-#: src/editor_ui_actions.cpp:116
+#: src/editor_ui_actions.cpp:148
 msgid "Nothing to redo."
 msgstr "Nichts wiederherzustellen."
 
-#: src/editor_ui_actions.cpp:130
+#: src/editor_ui_actions.cpp:162
 msgid "The document has no unsaved changes."
 msgstr "Das Dokument enthält keine ungespeicherten Änderungen."
 
-#: src/editor_ui_actions.cpp:136
+#: src/editor_ui_actions.cpp:168
 msgid "Changes reverted."
 msgstr "Änderungen zurückgesetzt."
 
-#: src/editor_ui_actions.cpp:213 src/editor_ui_actions.cpp:220
-#: src/editor_ui_async.cpp:107 src/editor_ui_drafts.cpp:130
-#: src/editor_ui_drafts.cpp:149 src/editor_ui_drafts.cpp:165
-#: src/editor_ui_drafts.cpp:177 src/editor_ui_drafts.cpp:184
+#: src/editor_ui_actions.cpp:250 src/editor_ui_actions.cpp:257
+#: src/editor_ui_async.cpp:129 src/editor_ui_drafts.cpp:173
+#: src/editor_ui_drafts.cpp:192 src/editor_ui_drafts.cpp:208
+#: src/editor_ui_drafts.cpp:223 src/editor_ui_drafts.cpp:230
 msgid "Unable to save the recovery draft."
 msgstr "Der Wiederherstellungsentwurf konnte nicht gespeichert werden."
 
-#: src/editor_ui_actions.cpp:237 src/main.cpp:135
+#: src/editor_ui_actions.cpp:275 src/main.cpp:133
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:239 src/editor_ui.cpp:112
+#: src/editor_ui_actions.cpp:278 src/editor_ui.cpp:99
 msgid "Untitled"
 msgstr "Unbenannt"
 
-#: src/editor_ui_actions.cpp:244 src/editor_ui_chooser.cpp:76
-#: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:95
+#: src/editor_ui_actions.cpp:287 src/editor_ui_dirty.cpp:99
+msgid "Overwrite"
+msgstr "Überschreiben"
+
+#: src/editor_ui_actions.cpp:288 src/editor_ui_chooser.cpp:76
+#: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:98
 #: src/editor_ui_menu.cpp:34
 msgid "Save"
 msgstr "Speichern"
 
-#: src/editor_ui_actions.cpp:245 src/editor_ui_dirty.cpp:96
-msgid "Overwrite"
-msgstr "Überschreiben"
-
-#: src/editor_ui_actions.cpp:254
+#: src/editor_ui_actions.cpp:308
 msgid "File changed on disk"
 msgstr "Datei auf dem Datenträger geändert"
 
-#: src/editor_ui_actions.cpp:258
+#: src/editor_ui_actions.cpp:312
 msgid "File change monitoring unavailable"
 msgstr "Dateiänderungen können nicht überwacht werden"
 
-#: src/editor_ui_actions.cpp:267
+#: src/editor_ui_actions.cpp:321
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "Zeile %zu, Spalte %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:268
+#: src/editor_ui_actions.cpp:322
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "Zeile %zu, Spalte %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:272
+#: src/editor_ui_actions.cpp:326
 msgid "Modified"
 msgstr "Geändert"
 
-#: src/editor_ui_documents.cpp:37 src/editor_ui_documents.cpp:50
-msgid "Unable to create editor documents."
-msgstr "Die Editor-Dokumente konnten nicht erstellt werden."
-
-#: src/editor_ui_documents.cpp:127
+#: src/editor_ui_documents.cpp:106
 msgid "Unable to create a new document."
 msgstr "Ein neues Dokument konnte nicht erstellt werden."
 
-#: src/editor_ui_documents.cpp:134 src/editor_ui_folder.cpp:65
-#: src/editor_ui_menu.cpp:126
+#: src/editor_ui_documents.cpp:113 src/editor_ui_folder.cpp:71
+#: src/editor_ui_menu.cpp:180
 msgid "Please wait for the current file operation to finish."
 msgstr "Bitte warten Sie, bis der aktuelle Dateivorgang abgeschlossen ist."
 
-#: src/editor_ui_documents.cpp:183
+#: src/editor_ui_documents.cpp:161
 msgid "Document closed."
 msgstr "Dokument geschlossen."
 
-#: src/editor_ui_documents.cpp:214 src/editor_ui_drafts.cpp:46
+#: src/editor_ui_documents.cpp:192 src/editor_ui_drafts.cpp:47
 #, c-format
 msgid "Untitled file %zu"
 msgstr "Unbenannte Datei %zu"
 
-#: src/editor_ui_documents.cpp:227
+#: src/editor_ui_documents.cpp:204 src/editor_ui_folder.cpp:355
+#: src/editor_ui_folder.cpp:475 src/editor_ui_drafts.cpp:53
 #, c-format
 msgid "Close %s"
 msgstr "%s schließen"
 
-#: src/editor_ui_documents.cpp:267 src/editor_ui_documents.cpp:283
-#: src/editor_ui_documents.cpp:288
+#: src/editor_ui_documents.cpp:246 src/editor_ui_documents.cpp:262
+#: src/editor_ui_documents.cpp:267
 msgid "Unable to update open documents."
 msgstr "Die Liste geöffneter Dokumente konnte nicht aktualisiert werden."
 
-#: src/editor_ui_async.cpp:19 src/editor_ui_async.cpp:38
+#: src/editor_ui_async.cpp:20 src/editor_ui_async.cpp:39
 msgid "Unable to initialize file loading."
 msgstr "Das Laden von Dateien konnte nicht initialisiert werden."
 
-#: src/editor_ui_async.cpp:45
+#: src/editor_ui_async.cpp:47
 msgid "Unable to prepare the draft cache."
 msgstr "Der Entwurf-Cache konnte nicht vorbereitet werden."
 
@@ -137,114 +144,130 @@ msgstr "Der Entwurf-Cache konnte nicht vorbereitet werden."
 msgid "Unable to read recoverable drafts."
 msgstr "Wiederherstellbare Entwürfe konnten nicht gelesen werden."
 
-#: src/editor_ui_async.cpp:106
+#: src/editor_ui_async.cpp:128
 msgid "Unable to remove the saved recovery draft."
 msgstr ""
 "Der gespeicherte Wiederherstellungsentwurf konnte nicht entfernt werden."
 
-#: src/editor_ui_async.cpp:145 src/editor_ui_drafts.cpp:208
+#: src/editor_ui_async.cpp:169 src/editor_ui_drafts.cpp:257
 msgid "Unable to recover this draft."
 msgstr "Dieser Entwurf konnte nicht wiederhergestellt werden."
 
-#: src/editor_ui_async.cpp:166 src/editor_ui_chooser.cpp:195
+#: src/editor_ui_async.cpp:190 src/editor_ui_chooser.cpp:195
 msgid "Unable to open another document."
 msgstr "Ein weiteres Dokument konnte nicht geöffnet werden."
 
-#: src/editor_ui_async.cpp:179
+#: src/editor_ui_async.cpp:207
 msgid "Draft recovered."
 msgstr "Entwurf wiederhergestellt."
 
-#: src/editor_ui_async.cpp:179
+#: src/editor_ui_async.cpp:207
 msgid "File opened."
 msgstr "Datei geöffnet."
 
-#: src/editor_ui.cpp:36
+#: src/editor_ui.cpp:39
 msgid "Unable to load the default Material theme."
 msgstr "Das standardmäßige Material-Design konnte nicht geladen werden."
 
-#: src/editor_ui.cpp:71
+#: src/editor_ui.cpp:74
 msgid "Unable to resolve system fonts for the active language."
 msgstr "Systemschriften für die aktive Sprache konnten nicht gefunden werden."
 
-#: src/editor_ui.cpp:77 src/editor_ui.cpp:248
+#: src/editor_ui.cpp:80 src/editor_ui.cpp:184 src/editor_ui.cpp:268
 msgid "Unable to create the editor interface."
 msgstr "Die Editoroberfläche konnte nicht erstellt werden."
 
-#: src/editor_ui.cpp:89 src/editor_ui.cpp:130
+#: src/editor_ui.cpp:92 src/editor_ui.cpp:128 src/editor_ui.cpp:190
+#: src/editor_ui.cpp:224
 msgid "Unable to assemble the editor interface."
 msgstr "Die Editoroberfläche konnte nicht zusammengesetzt werden."
 
-#: src/editor_ui.cpp:98 src/editor_ui.cpp:103 src/editor_ui_menu.cpp:56
-msgid "Unable to create an editor control."
-msgstr "Ein Editor-Steuerelement konnte nicht erstellt werden."
-
-#: src/editor_ui.cpp:113
+#: src/editor_ui.cpp:100
 msgid "File menu"
 msgstr "Dateimenü"
 
-#: src/editor_ui.cpp:151 src/editor_ui.cpp:201
-msgid "Untitled files"
-msgstr "Unbenannte Dateien"
+#: src/editor_ui.cpp:101
+msgid "Edit menu"
+msgstr "Edit-Menü"
 
-#: src/editor_ui.cpp:163
-msgid "Files"
-msgstr "Dateien"
-
-#: src/editor_ui.cpp:166
-msgid "No files in this folder."
-msgstr "Keine Dateien in diesem Ordner."
-
-#: src/editor_ui.cpp:199
-msgid "Editor sidebar"
-msgstr "Editor-Seitenleiste"
-
-#: src/editor_ui.cpp:203 src/editor_ui.cpp:204
-msgid "Files in selected folder"
-msgstr "Dateien im ausgewählten Ordner"
-
-#: src/editor_ui.cpp:206
+#: src/editor_ui.cpp:150 src/editor_ui.cpp:232
 msgid "Open files"
 msgstr "Geöffnete Dateien"
 
-#: src/editor_ui.cpp:208
-msgid "Undo"
-msgstr "Rückgängig"
+#: src/editor_ui.cpp:154 src/editor_ui.cpp:234
+msgid "Unsaved drafts"
+msgstr "Ungespeicherte Entwürfe"
 
-#: src/editor_ui.cpp:209
-msgid "Redo"
-msgstr "Wiederholen"
+#: src/editor_ui.cpp:158
+msgid "Open directory"
+msgstr "Geöffneter Ordner"
 
-#: src/editor_ui.cpp:210 src/editor_ui_search.cpp:37
-msgid "Find and Replace"
-msgstr "Suchen und Ersetzen"
+#: src/editor_ui.cpp:160
+msgid "Close folder"
+msgstr "Ordner schließen"
 
-#: src/editor_ui.cpp:211 src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:59
-msgid "Go to Line"
-msgstr "Zu Zeile springen"
+#: src/editor_ui.cpp:165
+msgid "Files"
+msgstr "Dateien"
 
-#: src/editor_ui.cpp:212
-msgid "Revert"
-msgstr "Zurücksetzen"
+#: src/editor_ui.cpp:167
+msgid "Files in selected folder"
+msgstr "Dateien im ausgewählten Ordner"
+
+#: src/editor_ui.cpp:171
+msgid "No files in this folder."
+msgstr "Keine Dateien in diesem Ordner."
+
+#: src/editor_ui.cpp:195
+#, fuzzy
+msgid "Unable to add the folder close action."
+msgstr "Die Dateiliste für den Ordner konnte nicht erstellt werden."
 
 #: src/editor_ui.cpp:230
+msgid "Editor sidebar"
+msgstr "Editor-Seitenleiste"
+
+#: src/editor_ui.cpp:249
 msgid "Document text"
 msgstr "Dokumenttext"
 
-#: src/editor_ui.cpp:232
+#: src/editor_ui.cpp:251
 msgid "Unable to create the document editing area."
 msgstr "Der Dokumentbereich konnte nicht erstellt werden."
 
-#: src/editor_ui.cpp:236
+#: src/editor_ui.cpp:256
 msgid "Ready."
 msgstr "Bereit."
+
+#: src/editor_ui_welcome.cpp:25 src/editor_ui_welcome.cpp:89
+msgid "Welcome"
+msgstr "Willkommen"
+
+#: src/editor_ui_welcome.cpp:28 src/editor_ui_welcome.cpp:29
+msgid "Create or open a document to begin."
+msgstr "Erstellen oder öffnen Sie ein Dokument, um zu beginnen."
+
+#: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
+#: src/editor_ui_chooser.cpp:71
+msgid "Open file"
+msgstr "Datei öffnen"
+
+#: src/editor_ui_welcome.cpp:36 src/editor_ui_welcome.cpp:66
+msgid "New document"
+msgstr "Neues Dokument"
+
+#: src/editor_ui_welcome.cpp:39 src/editor_ui_welcome.cpp:66
+#, fuzzy
+msgid "Open folder"
+msgstr "Ordner öffnen"
+
+#: src/editor_ui_welcome.cpp:61 src/editor_ui_welcome.cpp:77
+msgid "Unable to create the welcome view."
+msgstr "Die Willkommensansicht konnte nicht erstellt werden."
 
 #: src/editor_ui_chooser.cpp:67
 msgid "The file chooser is not available."
 msgstr "Die Dateiauswahl ist nicht verfügbar."
-
-#: src/editor_ui_chooser.cpp:71
-msgid "Open file"
-msgstr "Datei öffnen"
 
 #: src/editor_ui_chooser.cpp:73 src/editor_ui_menu.cpp:27
 msgid "Open Folder"
@@ -286,41 +309,41 @@ msgstr "Dieser Speicherort ist keine lokale Datei."
 msgid "The file chooser returned an invalid location."
 msgstr "Die Dateiauswahl hat einen ungültigen Speicherort zurückgegeben."
 
-#: src/editor_ui_folder.cpp:69
+#: src/editor_ui_folder.cpp:75
 msgid "Select a folder to continue."
 msgstr "Wählen Sie einen Ordner aus, um fortzufahren."
 
-#: src/editor_ui_folder.cpp:75
-msgid "Loading folder…"
-msgstr "Ordner wird geladen …"
-
-#: src/editor_ui_folder.cpp:90 src/editor_ui_folder.cpp:105
-#: src/editor_ui_folder.cpp:115
+#: src/editor_ui_folder.cpp:89 src/editor_ui_folder.cpp:124
+#: src/editor_ui_folder.cpp:133 src/editor_ui_folder.cpp:237
+#: src/editor_ui_folder.cpp:251 src/editor_ui_folder.cpp:276
+#: src/editor_ui_folder.cpp:289 src/editor_ui_folder.cpp:405
+#: src/editor_ui_folder.cpp:411 src/editor_ui_folder.cpp:556
 msgid "Unable to list this folder."
 msgstr "Der Ordnerinhalt konnte nicht aufgelistet werden."
 
-#: src/editor_ui_folder.cpp:145 src/editor_ui_folder.cpp:161
-msgid "Unable to build the folder file list."
-msgstr "Die Dateiliste für den Ordner konnte nicht erstellt werden."
+#: src/editor_ui_folder.cpp:142 src/editor_ui_folder.cpp:245
+msgid "Loading folder…"
+msgstr "Ordner wird geladen …"
 
-#: src/editor_ui_folder.cpp:168
-msgid "Folder opened."
-msgstr "Ordner geöffnet."
-
-#: src/editor_ui.cpp
-msgid "Close folder"
-msgstr "Ordner schließen"
-
-#: src/editor_ui_folder.cpp
+#: src/editor_ui_folder.cpp:156
 msgid "Folder closed."
 msgstr "Ordner geschlossen."
 
+#: src/editor_ui_folder.cpp:400
+msgid "Folder opened."
+msgstr "Ordner geöffnet."
+
+#: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:63
+#: src/editor_ui_menu.cpp:87
+msgid "Go to Line"
+msgstr "Zu Zeile springen"
+
 #: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
-#: src/editor_ui_files.cpp:64
+#: src/editor_ui_files.cpp:68
 msgid "Line number"
 msgstr "Zeilennummer"
 
-#: src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:60
+#: src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:64
 msgid "Go"
 msgstr "Los"
 
@@ -332,88 +355,88 @@ msgstr "Abbrechen"
 msgid "Unable to create the file prompt."
 msgstr "Die Dateipfadabfrage konnte nicht erstellt werden."
 
-#: src/editor_ui_files.cpp:78
+#: src/editor_ui_files.cpp:82
 msgid "Unable to open the requested prompt."
 msgstr "Die angeforderte Eingabe konnte nicht geöffnet werden."
 
-#: src/editor_ui_files.cpp:87
+#: src/editor_ui_files.cpp:95
 msgid "Unable to read the prompt value."
 msgstr "Der Eingabewert konnte nicht gelesen werden."
 
-#: src/editor_ui_files.cpp:97
+#: src/editor_ui_files.cpp:105
 msgid "Enter a positive line number."
 msgstr "Geben Sie eine positive Zeilennummer ein."
 
-#: src/editor_ui_files.cpp:102
+#: src/editor_ui_files.cpp:110
 msgid "That line is outside the document."
 msgstr "Diese Zeile liegt außerhalb des Dokuments."
 
-#: src/editor_ui_files.cpp:110
+#: src/editor_ui_files.cpp:118
 msgid "Moved to the requested line."
 msgstr "Zur angegebenen Zeile gewechselt."
 
-#: src/editor_ui_files.cpp:133 src/editor_ui_files.cpp:182
-#: src/editor_ui_files.cpp:226
+#: src/editor_ui_files.cpp:145 src/editor_ui_files.cpp:206
+#: src/editor_ui_files.cpp:258
 msgid "Enter a file path."
 msgstr "Geben Sie einen Dateipfad ein."
 
-#: src/editor_ui_files.cpp:204
+#: src/editor_ui_files.cpp:229
 msgid "Loading file…"
 msgstr "Datei wird geladen …"
 
-#: src/editor_ui_files.cpp:231
+#: src/editor_ui_files.cpp:263
 msgid "That file is already open."
 msgstr "Diese Datei ist bereits geöffnet."
 
-#: src/editor_ui_files.cpp:241
+#: src/editor_ui_files.cpp:273
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr ""
 "Die Datei auf dem Datenträger wurde geändert. Wählen Sie „Überschreiben“, um "
 "sie zu ersetzen."
 
-#: src/editor_ui_files.cpp:249
+#: src/editor_ui_files.cpp:281
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr ""
 "Die Datei wurde gespeichert, aber die dauerhafte Speicherung konnte nicht "
 "bestätigt werden."
 
-#: src/editor_ui_files.cpp:263
+#: src/editor_ui_files.cpp:297
 msgid "File saved."
 msgstr "Datei gespeichert."
 
-#: src/editor_ui_files.cpp:272
+#: src/editor_ui_files.cpp:306
 msgid "File not found."
 msgstr "Datei nicht gefunden."
 
-#: src/editor_ui_files.cpp:275
+#: src/editor_ui_files.cpp:309
 msgid "Permission denied while accessing the file."
 msgstr "Keine Berechtigung für den Zugriff auf die Datei."
 
-#: src/editor_ui_files.cpp:278
+#: src/editor_ui_files.cpp:312
 msgid "This file is not valid UTF-8 text."
 msgstr "Diese Datei enthält keinen gültigen UTF-8-Text."
 
-#: src/editor_ui_files.cpp:281
+#: src/editor_ui_files.cpp:315
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "Dateien mit mehr als 64 MiB werden noch nicht unterstützt."
 
-#: src/editor_ui_files.cpp:284
+#: src/editor_ui_files.cpp:318
 msgid "This file contains unsupported binary data."
 msgstr "Diese Datei enthält nicht unterstützte Binärdaten."
 
-#: src/editor_ui_files.cpp:287
+#: src/editor_ui_files.cpp:321
 msgid "A directory cannot be opened as a text document."
 msgstr "Ein Verzeichnis kann nicht als Textdokument geöffnet werden."
 
-#: src/editor_ui_files.cpp:290
+#: src/editor_ui_files.cpp:324
 msgid "Saving through a symbolic link is not supported."
 msgstr "Das Speichern über einen symbolischen Link wird nicht unterstützt."
 
-#: src/editor_ui_files.cpp:293
+#: src/editor_ui_files.cpp:327
 msgid "Unable to open this file."
 msgstr "Diese Datei konnte nicht geöffnet werden."
 
-#: src/editor_ui_files.cpp:294
+#: src/editor_ui_files.cpp:328
 msgid "Unable to save this file."
 msgstr "Diese Datei konnte nicht gespeichert werden."
 
@@ -435,13 +458,13 @@ msgid "Unable to create the save decision dialog."
 msgstr ""
 "Der Dialog zur Entscheidung über das Speichern konnte nicht erstellt werden."
 
-#: src/editor_ui_dirty.cpp:111
+#: src/editor_ui_dirty.cpp:114
 msgid "Unable to open the save decision dialog."
 msgstr ""
 "Der Dialog zur Entscheidung über das Speichern konnte nicht geöffnet werden."
 
-#: src/editor_ui_drafts.cpp:65 src/editor_ui_drafts.cpp:78
-#: src/editor_ui_drafts.cpp:83
+#: src/editor_ui_drafts.cpp:76 src/editor_ui_drafts.cpp:90
+#: src/editor_ui_drafts.cpp:106 src/editor_ui_drafts.cpp:111
 msgid "Unable to build the recovery draft list."
 msgstr "Die Liste der Wiederherstellungsentwürfe konnte nicht erstellt werden."
 
@@ -465,19 +488,43 @@ msgstr "Schließen"
 msgid "Exit"
 msgstr "Beenden"
 
-#: src/editor_ui_menu.cpp:90 src/editor_ui_menu.cpp:100
+#: src/editor_ui_menu.cpp:56 src/editor_ui_menu.cpp:99
+msgid "Unable to create an editor control."
+msgstr "Ein Editor-Steuerelement konnte nicht erstellt werden."
+
+#: src/editor_ui_menu.cpp:76
+msgid "Undo"
+msgstr "Rückgängig"
+
+#: src/editor_ui_menu.cpp:79
+msgid "Redo"
+msgstr "Wiederholen"
+
+#: src/editor_ui_menu.cpp:84 src/editor_ui_search.cpp:37
+msgid "Find and Replace"
+msgstr "Suchen und Ersetzen"
+
+#: src/editor_ui_menu.cpp:92
+msgid "Revert"
+msgstr "Zurücksetzen"
+
+#: src/editor_ui_menu.cpp:117
 msgid "Unable to open the File menu."
 msgstr "Das Dateimenü konnte nicht geöffnet werden."
 
-#: src/editor_ui_menu.cpp:144
+#: src/editor_ui_menu.cpp:125
+msgid "Unable to open the Edit menu."
+msgstr "Das Edit-Menü konnte nicht geöffnet werden."
+
+#: src/editor_ui_menu.cpp:204
 msgid "New document."
 msgstr "Neues Dokument."
 
-#: src/editor_ui_menu.cpp:154
+#: src/editor_ui_menu.cpp:218
 msgid "This document has no associated file."
 msgstr "Dieses Dokument hat keine zugehörige Datei."
 
-#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:44
+#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:43
 msgid "Find text"
 msgstr "Text suchen"
 
@@ -501,112 +548,101 @@ msgstr "Alle ersetzen"
 msgid "Unable to create the search controls."
 msgstr "Die Suchfelder konnten nicht erstellt werden."
 
-#: src/editor_ui_search.cpp:96
+#: src/editor_ui_search.cpp:100
 msgid "Unable to open find and replace."
 msgstr "Suchen und Ersetzen konnte nicht geöffnet werden."
 
-#: src/editor_ui_search.cpp:102
+#: src/editor_ui_search.cpp:110
 msgid "Unable to read the search text."
 msgstr "Der Suchtext konnte nicht gelesen werden."
 
-#: src/editor_ui_search.cpp:106 src/editor_ui_search.cpp:133
-#: src/editor_ui_search.cpp:170
+#: src/editor_ui_search.cpp:114 src/editor_ui_search.cpp:145
+#: src/editor_ui_search.cpp:186
 msgid "Enter text to find."
 msgstr "Geben Sie einen Suchtext ein."
 
-#: src/editor_ui_search.cpp:114 src/editor_ui_search.cpp:146
-#: src/editor_ui_search.cpp:180
+#: src/editor_ui_search.cpp:122 src/editor_ui_search.cpp:158
+#: src/editor_ui_search.cpp:196
 msgid "No match found."
 msgstr "Keine Übereinstimmung gefunden."
 
-#: src/editor_ui_search.cpp:121
+#: src/editor_ui_search.cpp:129
 msgid "Match selected."
 msgstr "Übereinstimmung markiert."
 
-#: src/editor_ui_search.cpp:129 src/editor_ui_search.cpp:166
+#: src/editor_ui_search.cpp:141 src/editor_ui_search.cpp:182
 msgid "Unable to read the search fields."
 msgstr "Die Suchfelder konnten nicht gelesen werden."
 
-#: src/editor_ui_search.cpp:154
+#: src/editor_ui_search.cpp:166
 msgid "The replacement could not be applied."
 msgstr "Der Text konnte nicht ersetzt werden."
 
-#: src/editor_ui_search.cpp:158
+#: src/editor_ui_search.cpp:170
 msgid "Text replaced."
 msgstr "Text ersetzt."
 
-#: src/editor_ui_search.cpp:176
+#: src/editor_ui_search.cpp:192
 msgid "The replacements could not be applied."
 msgstr "Die Ersetzungen konnten nicht angewendet werden."
 
-#: src/editor_ui_search.cpp:185
+#: src/editor_ui_search.cpp:201
 #, c-format
 msgid "Replaced %zu matches."
 msgstr "%zu Übereinstimmungen ersetzt."
 
-#: src/main.cpp:25
+#: src/main.cpp:24
 msgid "Usage: plainroot-editor [--font FONT_PATH] [FILE]"
 msgstr "Aufruf: plainroot-editor [--font SCHRIFTDATEI] [DATEI]"
 
-#: src/main.cpp:37
+#: src/main.cpp:36
 msgid "Create a new document"
 msgstr "Ein neues Dokument erstellen"
 
-#: src/main.cpp:38
+#: src/main.cpp:37
 msgid "Open a document"
 msgstr "Ein Dokument öffnen"
 
-#: src/main.cpp:39
+#: src/main.cpp:38
 msgid "Save the document"
 msgstr "Das Dokument speichern"
 
-#: src/main.cpp:40
+#: src/main.cpp:39
 msgid "Save the document to another path"
 msgstr "Das Dokument unter einem anderen Pfad speichern"
 
-#: src/main.cpp:42
+#: src/main.cpp:41
 msgid "Undo the last edit"
 msgstr "Die letzte Änderung rückgängig machen"
 
-#: src/main.cpp:43
+#: src/main.cpp:42
 msgid "Redo the last edit"
 msgstr "Die letzte Änderung wiederherstellen"
 
-#: src/main.cpp:45
+#: src/main.cpp:44
 msgid "Find and replace text"
 msgstr "Text suchen und ersetzen"
 
-#: src/main.cpp:47
+#: src/main.cpp:46
 msgid "Go to a line"
 msgstr "Zu einer Zeile springen"
 
-#: src/main.cpp:145
+#: src/main.cpp:143
 msgid "Unable to read the active theme."
 msgstr "Das aktive Design konnte nicht gelesen werden."
 
-#: src/main.cpp:163
+#: src/main.cpp:161
 msgid "Unable to register editor shortcuts."
 msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 
-#: src/editor_ui_actions.cpp
-msgid "No file is open."
-msgstr "Keine Datei geöffnet."
+#~ msgid "Welcome to Plainroot Editor"
+#~ msgstr "Willkommen bei Plainroot Editor"
 
-#: src/editor_ui.cpp:99
-msgid "Edit menu"
-msgstr "Edit-Menü"
+#~ msgid "Unable to create editor documents."
+#~ msgstr "Die Editor-Dokumente konnten nicht erstellt werden."
 
-#: src/editor_ui.cpp:152
-msgid "Unsaved drafts"
-msgstr "Ungespeicherte Entwürfe"
-
-#: src/editor_ui.cpp:160
-msgid "Open directory"
-msgstr "Geöffneter Ordner"
-
-#: src/editor_ui_menu.cpp
-msgid "Unable to open the Edit menu."
-msgstr "Das Edit-Menü konnte nicht geöffnet werden."
+#~ msgid "Untitled files"
+#~ msgstr "Unbenannte Dateien"
 
 #~ msgid "Save or revert this document before opening another."
 #~ msgstr ""

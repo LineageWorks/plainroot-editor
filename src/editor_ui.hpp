@@ -24,7 +24,7 @@ namespace plainroot::editor {
 
 class EditorUi final {
  public:
-  explicit EditorUi(Document* document) : document_(document) {}
+  EditorUi() = default;
   ~EditorUi();
   EditorUi(const EditorUi&) = delete;
   EditorUi& operator=(const EditorUi&) = delete;
@@ -107,6 +107,7 @@ class EditorUi final {
                                        plainroot_ui_widget* item);
 
   bool build(std::string* error);
+  bool build_welcome_view(std::string* error);
   bool build_file_menu(std::string* error);
   bool build_edit_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
@@ -131,6 +132,7 @@ class EditorUi final {
   void set_status(const char* message);
   void update_title();
   void update_status_position();
+  void focus_welcome_action();
   void sync_text_area();
 
   void show_go_to_line_prompt();
@@ -169,7 +171,6 @@ class EditorUi final {
   bool checkpoint_active_draft(bool wait_for_write);
   void discard_active_draft();
   void open_recovery_draft_now(std::string id);
-  bool initialize_open_documents(std::string* error);
   OpenDocument* find_open_document(std::uint64_t id) const;
   OpenDocument* find_open_document_by_path(const std::string& path) const;
   OpenDocument* find_open_document_by_draft(const std::string& id) const;
@@ -251,6 +252,10 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
+  plainroot_ui_widget* welcome_view_ = nullptr;
+  plainroot_ui_widget* welcome_open_file_button_ = nullptr;
+  plainroot_ui_widget* welcome_new_document_button_ = nullptr;
+  plainroot_ui_widget* welcome_open_folder_button_ = nullptr;
   plainroot_ui_widget* open_documents_disclosure_ = nullptr;
   plainroot_ui_widget* open_documents_list_ = nullptr;
   std::vector<plainroot_ui_widget*> open_document_items_;

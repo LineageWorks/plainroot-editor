@@ -80,7 +80,7 @@ bool EditorUi::initialize(const std::string& font_path,
     set_error(error, _("Unable to create the editor interface."));
     return false;
   }
-  if (!initialize_open_documents(error)) return false;
+  document_ = nullptr;
   return build(error);
 }
 
@@ -232,9 +232,15 @@ bool EditorUi::build(std::string* error) {
       open_documents_list_, _("Open files"), length(_("Open files")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
       recovery_draft_list_, _("Unsaved drafts"), length(_("Unsaved drafts")));
-  const auto& text = document_->text();
+  if (!build_welcome_view(error)) return false;
+  const char* initial_text = document_ == nullptr ? ""
+                                                  : document_->text().data();
+  const std::uint32_t initial_text_length =
+      document_ == nullptr
+          ? 0U
+          : static_cast<std::uint32_t>(document_->text().size());
   text_area_ = plainroot_ui_text_area_create_v1(
-      context_, text.data(), static_cast<std::uint32_t>(text.size()), nullptr,
+      context_, initial_text, initial_text_length, nullptr,
       0, static_cast<std::uint32_t>(Document::kMaximumFileBytes), 32, 1.0F,
       text_changed, this);
   if (text_area_ == nullptr ||
@@ -245,6 +251,7 @@ bool EditorUi::build(std::string* error) {
     set_error(error, _("Unable to create the document editing area."));
     return false;
   }
+  (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
 
   const char* ready = _("Ready.");
   status_label_ = plainroot_ui_label_create_v1(

@@ -32,26 +32,6 @@ bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
 
 }  // namespace
 
-bool EditorUi::initialize_open_documents(std::string* error) {
-  if (document_ == nullptr) {
-    if (error != nullptr) *error = _("Unable to create editor documents.");
-    return false;
-  }
-  try {
-    auto initial = std::make_unique<OpenDocument>();
-    initial->id = next_open_document_id_++;
-    initial->document = std::move(*document_);
-    auto* state = initial.get();
-    open_documents_.push_back(std::move(initial));
-    active_open_document_ = state;
-    document_ = &state->document;
-    return true;
-  } catch (...) {
-    if (error != nullptr) *error = _("Unable to create editor documents.");
-    return false;
-  }
-}
-
 EditorUi::OpenDocument* EditorUi::find_open_document(std::uint64_t id) const {
   const auto found = std::find_if(
       open_documents_.begin(), open_documents_.end(),

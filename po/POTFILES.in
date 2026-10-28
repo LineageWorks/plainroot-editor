@@ -2,6 +2,7 @@ src/editor_ui_actions.cpp
 src/editor_ui_documents.cpp
 src/editor_ui_async.cpp
 src/editor_ui.cpp
+src/editor_ui_welcome.cpp
 src/editor_ui_chooser.cpp
 src/editor_ui_folder.cpp
 src/editor_ui_files.cpp

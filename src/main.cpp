@@ -1,4 +1,3 @@
-#include "document.hpp"
 #include "editor_ui.hpp"
 
 #include <plainroot/core/log.hpp>
@@ -113,8 +112,7 @@ int main(int argc, char** argv) {
     initial_path.assign(argument);
   }
 
-  plainroot::editor::Document document;
-  plainroot::editor::EditorUi ui(&document);
+  plainroot::editor::EditorUi ui;
   std::string error;
   if (!ui.initialize(font_path, plainroot_i18n_language_tag_v1(), &error)) {
     std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());

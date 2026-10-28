@@ -201,6 +201,9 @@ void EditorUi::complete_open(
   document_ = &destination->document;
   start_file_watch(document_->path());
   sync_text_area();
+  if (text_area_ != nullptr)
+    (void)plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
   set_status(is_draft ? _("Draft recovered.") : _("File opened."));
   open_request_ = {};
   open_next_queued_path();
