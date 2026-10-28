@@ -68,6 +68,7 @@ void EditorUi::shutdown_file_operations() {
   }
   draft_store_.shutdown();
   pending_file_chooser_mode_ = 0;
+  queued_open_paths_.clear();
   folder_listing_pending_ = false;
   pending_folder_path_.clear();
   application_ = nullptr;
@@ -118,6 +119,8 @@ void EditorUi::complete_open(
   pending_open_is_draft_ = false;
   std::string draft_id = std::move(pending_open_draft_id_);
   pending_open_draft_id_.clear();
+  const bool replace_active = pending_open_replaces_active_;
+  pending_open_replaces_active_ = false;
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
 
@@ -126,33 +129,56 @@ void EditorUi::complete_open(
     return;
   }
 
+  Document loaded_document;
   if (result == PLAINROOT_CORE_FS_OK) {
     plainroot::core::filesystem::Buffer contents;
     result = request.take_buffer(contents);
     if (result == PLAINROOT_CORE_FS_OK) {
       result = is_draft
-                   ? document_->open_recovered_draft(contents.text())
-                   : document_->open_loaded_utf8(path, contents.text());
+                   ? loaded_document.open_recovered_draft(contents.text())
+                   : loaded_document.open_loaded_utf8(path, contents.text());
     }
   }
 
   if (result != PLAINROOT_CORE_FS_OK) {
-    start_file_watch(document_->path());
     if (is_draft)
       set_status(_("Unable to recover this draft."));
     else
       report_file_error(result, "open");
     open_request_ = {};
+    open_next_queued_path();
     return;
   }
 
-  pending_overwrite_path_.clear();
-  external_change_detected_ = false;
-  active_draft_id_ = is_draft ? std::move(draft_id) : std::string{};
+  OpenDocument* destination = nullptr;
+  try {
+    if (replace_active) {
+      destination = active_open_document_;
+      destination->document = std::move(loaded_document);
+    } else {
+      auto opened = std::make_unique<OpenDocument>();
+      opened->id = next_open_document_id_++;
+      opened->document = std::move(loaded_document);
+      destination = opened.get();
+      open_documents_.push_back(std::move(opened));
+    }
+  } catch (...) {
+    set_status(_("Unable to open another document."));
+    open_request_ = {};
+    open_next_queued_path();
+    return;
+  }
+
+  destination->pending_overwrite_path.clear();
+  destination->external_change_detected = false;
+  destination->draft_id = is_draft ? std::move(draft_id) : std::string{};
+  active_open_document_ = destination;
+  document_ = &destination->document;
   start_file_watch(document_->path());
   sync_text_area();
   set_status(is_draft ? _("Draft recovered.") : _("File opened."));
   open_request_ = {};
+  open_next_queued_path();
 }
 
 }  // namespace plainroot::editor

@@ -126,11 +126,12 @@ void EditorUi::activate_file_action(FileAction action) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }
-  const bool keeping_recovery_draft =
-      action == FileAction::new_document && !document_->has_path() &&
-      !active_draft_id_.empty();
-  if (document_->dirty() && action != FileAction::save &&
-      action != FileAction::save_as && !keeping_recovery_draft) {
+  if (action == FileAction::close) {
+    if (active_open_document_ != nullptr)
+      request_close_open_document(active_open_document_->id);
+    return;
+  }
+  if (action == FileAction::reload_from_disk && document_->dirty()) {
     begin_deferred_action(action);
     return;
   }
@@ -140,20 +141,7 @@ void EditorUi::activate_file_action(FileAction action) {
 void EditorUi::perform_file_action(FileAction action) {
   switch (action) {
     case FileAction::new_document:
-      if (!document_->has_path() && !active_draft_id_.empty()) {
-        if (!checkpoint_active_draft(false)) return;
-        active_draft_id_.clear();
-      }
-      stop_file_watch();
-      document_->new_document();
-      pending_overwrite_path_.clear();
-      external_change_detected_ = false;
-      sync_text_area();
-      update_active_draft(true);
-      if (text_area_ != nullptr)
-        (void)plainroot_ui_widget_accessibility_perform_action_v1(
-            text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
-      set_status(_("New document."));
+      if (create_open_document(true)) set_status(_("New document."));
       return;
     case FileAction::open:
       show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES);
@@ -166,7 +154,7 @@ void EditorUi::perform_file_action(FileAction action) {
         set_status(_("This document has no associated file."));
         return;
       }
-      submit_open_path(document_->path());
+      open_path_now(document_->path(), false, {}, true);
       return;
     case FileAction::save:
       save(false);
@@ -175,19 +163,14 @@ void EditorUi::perform_file_action(FileAction action) {
       save(true);
       return;
     case FileAction::close:
-      stop_file_watch();
-      document_->new_document();
-      pending_overwrite_path_.clear();
-      external_change_detected_ = false;
-      sync_text_area();
-      set_status(_("Document closed."));
+      if (active_open_document_ != nullptr)
+        request_close_open_document(active_open_document_->id);
       return;
     case FileAction::exit:
       if (window_ != nullptr)
         (void)plainroot_toolkit_window_request_close(window_);
       return;
-    case FileAction::open_selected_path:
-    case FileAction::open_recovery_draft:
+    case FileAction::close_open_document:
       return;
     case FileAction::none:
       return;

@@ -115,8 +115,8 @@ void EditorUi::save(bool save_as) {
     show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
     return;
   }
-  if (!pending_overwrite_path_.empty()) {
-    const std::string path = pending_overwrite_path_;
+  if (!active_open_document_->pending_overwrite_path.empty()) {
+    const std::string path = active_open_document_->pending_overwrite_path;
     save_to(path, true);
     return;
   }
@@ -127,30 +127,77 @@ void EditorUi::save(bool save_as) {
   save_to(document_->path(), false);
 }
 
-void EditorUi::submit_open_path(std::string path) {
+void EditorUi::submit_open_path(std::string path, bool replace_active) {
   if (open_pending_ || folder_listing_pending_) return;
-  if (document_->dirty()) {
-    begin_deferred_action(FileAction::open_selected_path, std::move(path));
-    return;
-  }
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
   }
-  open_path_now(std::move(path));
+  if (auto* existing = find_open_document_by_path(path); existing != nullptr) {
+    (void)activate_open_document(existing->id);
+    return;
+  }
+  if (!replace_active && document_ != nullptr && !document_->has_path() &&
+      active_open_document_ != nullptr &&
+      !active_open_document_->draft_id.empty() &&
+      !checkpoint_active_draft(true))
+    return;
+  open_path_now(std::move(path), false, {}, replace_active);
+}
+
+void EditorUi::submit_open_paths(std::vector<std::string> paths) {
+  if (open_pending_ || folder_listing_pending_) return;
+  queued_open_paths_.clear();
+  for (auto& path : paths)
+    if (!path.empty()) queued_open_paths_.push_back(std::move(path));
+  open_next_queued_path();
+}
+
+void EditorUi::open_next_queued_path() {
+  while (!open_pending_ && !queued_open_paths_.empty()) {
+    std::string path = std::move(queued_open_paths_.front());
+    queued_open_paths_.pop_front();
+    if (auto* existing = find_open_document_by_path(path); existing != nullptr) {
+      if (!activate_open_document(existing->id)) {
+        queued_open_paths_.clear();
+        return;
+      }
+      continue;
+    }
+    if (document_ != nullptr && !document_->has_path() &&
+        active_open_document_ != nullptr &&
+        !active_open_document_->draft_id.empty() &&
+        !checkpoint_active_draft(true)) {
+      queued_open_paths_.clear();
+      return;
+    }
+    open_path_now(std::move(path));
+  }
 }
 
 void EditorUi::open_path_now(std::string path, bool recovery_draft,
-                             std::string draft_id) {
+                             std::string draft_id, bool replace_active) {
   if (open_pending_ || folder_listing_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
   }
-  stop_file_watch();
+  if (recovery_draft) {
+    if (auto* existing = find_open_document_by_draft(draft_id);
+        existing != nullptr) {
+      (void)activate_open_document(existing->id);
+      return;
+    }
+  } else if (auto* existing = find_open_document_by_path(path);
+             existing != nullptr &&
+             !(replace_active && existing == active_open_document_)) {
+    (void)activate_open_document(existing->id);
+    return;
+  }
   pending_open_path_ = std::move(path);
   pending_open_is_draft_ = recovery_draft;
   pending_open_draft_id_ = recovery_draft ? std::move(draft_id) : std::string{};
+  pending_open_replaces_active_ = replace_active;
   open_pending_ = true;
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
@@ -167,9 +214,9 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
     pending_open_path_.clear();
     pending_open_is_draft_ = false;
     pending_open_draft_id_.clear();
+    pending_open_replaces_active_ = false;
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
-    start_file_watch(document_->path());
     report_file_error(result, "open");
   }
 }
@@ -179,20 +226,25 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
     set_status(_("Enter a file path."));
     return false;
   }
+  if (auto* existing = find_open_document_by_path(path);
+      existing != nullptr && existing != active_open_document_) {
+    set_status(_("That file is already open."));
+    return false;
+  }
   stop_file_watch();
   const auto result = document_->save(path, overwrite_external);
   if (result == PLAINROOT_CORE_FS_BUSY && !overwrite_external) {
-    external_change_detected_ = true;
+    active_open_document_->external_change_detected = true;
     start_file_watch(document_->path());
-    pending_overwrite_path_ = std::move(path);
+    active_open_document_->pending_overwrite_path = std::move(path);
     update_title();
     set_status(_("File changed on disk. Press Overwrite to replace it."));
     return false;
   }
   if (result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
-    external_change_detected_ = false;
+    active_open_document_->external_change_detected = false;
     start_file_watch(document_->path());
-    pending_overwrite_path_.clear();
+    active_open_document_->pending_overwrite_path.clear();
     update_title();
     set_status(_("File was saved, but disk durability could not be confirmed."));
     return false;
@@ -202,11 +254,12 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
     report_file_error(result, "save");
     return false;
   }
-  pending_overwrite_path_.clear();
-  external_change_detected_ = false;
+  active_open_document_->pending_overwrite_path.clear();
+  active_open_document_->external_change_detected = false;
   discard_active_draft();
   start_file_watch(document_->path());
   update_title();
+  refresh_open_documents();
   set_status(_("File saved."));
   return true;
 }

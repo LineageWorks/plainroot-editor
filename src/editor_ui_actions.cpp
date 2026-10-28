@@ -2,6 +2,7 @@
 
 #include <plainroot/i18n/i18n.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
@@ -39,6 +40,7 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
     return;
   }
   const std::string_view next_text(utf8, utf8_length);
+  const bool was_dirty = self->document_->dirty();
   const bool content_changed = self->document_->text() != next_text;
   if (!self->document_->accept_widget_edit(next_text, {anchor, cursor})) {
     self->set_status(_("The document change could not be recorded."));
@@ -46,6 +48,8 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   }
   self->update_title();
   self->update_status_position();
+  if (was_dirty != self->document_->dirty())
+    self->refresh_open_documents();
   if (content_changed) self->update_active_draft();
 }
 
@@ -66,16 +70,23 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (open_pending_ || folder_listing_pending_) return;
+  if (const auto found = open_document_close_ids_.find(widget);
+      found != open_document_close_ids_.end()) {
+    request_close_open_document(found->second);
+    return;
+  }
+  if (const auto found = open_document_select_ids_.find(widget);
+      found != open_document_select_ids_.end()) {
+    (void)activate_open_document(found->second);
+    return;
+  }
   if (const auto found = recovery_draft_ids_.find(widget);
       found != recovery_draft_ids_.end()) {
-    if (found->second != active_draft_id_) {
-      if (!document_->has_path() && !active_draft_id_.empty()) {
-        if (checkpoint_active_draft(true))
-          open_recovery_draft_now(found->second);
-      } else {
-        begin_deferred_action(FileAction::open_recovery_draft,
-                              found->second);
-      }
+    if (const auto* open = find_open_document_by_draft(found->second);
+        open != nullptr) {
+      (void)activate_open_document(open->id);
+    } else {
+      open_recovery_draft_now(found->second);
     }
     return;
   }
@@ -168,11 +179,49 @@ void EditorUi::handle_shortcut(const char* action_id) {
 int EditorUi::close_requested(void* user_data,
                               plainroot_toolkit_window*) {
   auto* self = static_cast<EditorUi*>(user_data);
-  if (self == nullptr || self->document_ == nullptr ||
-      !self->document_->dirty())
-    return 1;
-  self->begin_deferred_action(FileAction::exit);
-  return 0;
+  if (self == nullptr) return 1;
+  const auto untracked_draft = std::find_if(
+      self->open_documents_.begin(), self->open_documents_.end(),
+      [](const auto& document) {
+        return !document->document.has_path() && document->document.dirty() &&
+               document->draft_id.empty();
+      });
+  if (untracked_draft != self->open_documents_.end()) {
+    const auto id = (*untracked_draft)->id;
+    if (!self->activate_open_document(id)) return 0;
+    self->begin_deferred_action(FileAction::exit);
+    return 0;
+  }
+  const auto dirty_file = std::find_if(
+      self->open_documents_.begin(), self->open_documents_.end(),
+      [](const auto& document) {
+        return document->document.has_path() && document->document.dirty();
+      });
+  if (dirty_file != self->open_documents_.end()) {
+    const auto id = (*dirty_file)->id;
+    if (!self->activate_open_document(id)) return 0;
+    self->begin_deferred_action(FileAction::exit);
+    return 0;
+  }
+
+  bool has_drafts = false;
+  for (const auto& document : self->open_documents_) {
+    if (document->document.has_path() || document->draft_id.empty()) continue;
+    has_drafts = true;
+    if (!self->draft_store_.schedule(document->draft_id,
+                                     document->document.text(), true)) {
+      self->set_status(_("Unable to save the recovery draft."));
+      return 0;
+    }
+  }
+  if (has_drafts) {
+    self->draft_store_.flush();
+    if (self->draft_store_.take_error().has_value()) {
+      self->set_status(_("Unable to save the recovery draft."));
+      return 0;
+    }
+  }
+  return 1;
 }
 
 void EditorUi::set_status(const char* message) {
@@ -191,7 +240,7 @@ void EditorUi::update_title() {
   if (document_->dirty()) title += " *";
   (void)plainroot_toolkit_app_bar_set_title_v1(
       app_bar_, title.c_str(), static_cast<std::uint32_t>(title.size()));
-  const char* save_label = pending_overwrite_path_.empty()
+  const char* save_label = active_open_document_->pending_overwrite_path.empty()
                                ? _("Save")
                                : _("Overwrite");
   (void)plainroot_ui_widget_set_text_v1(
@@ -201,11 +250,11 @@ void EditorUi::update_title() {
 
 void EditorUi::update_status_position() {
   if (document_ == nullptr || status_label_ == nullptr) return;
-  if (external_change_detected_) {
+  if (active_open_document_->external_change_detected) {
     set_status(_("File changed on disk"));
     return;
   }
-  if (document_->has_path() && !file_watch_available_) {
+  if (document_->has_path() && !active_open_document_->file_watch_available) {
     set_status(_("File change monitoring unavailable"));
     return;
   }
@@ -238,11 +287,12 @@ void EditorUi::sync_text_area() {
   update_status_position();
   update_sidebar_selection();
   update_active_draft();
+  refresh_open_documents();
 }
 
 void EditorUi::open_initial_path(const std::string& path) {
   if (!path.empty()) {
-    submit_open_path(path);
+    submit_open_path(path, true);
     return;
   }
   update_active_draft(true);

@@ -69,11 +69,6 @@ void EditorUi::start_folder_listing(std::string path) {
     set_status(_("Select a folder to continue."));
     return;
   }
-  if (document_ != nullptr && document_->dirty()) {
-    set_status(_("Save or revert this document before opening another."));
-    return;
-  }
-
   pending_folder_path_ = std::move(path);
   folder_listing_pending_ = true;
   update_sidebar_visibility();
@@ -190,7 +185,7 @@ void EditorUi::clear_folder_file_items() {
 void EditorUi::update_sidebar_selection() {
   if (document_ == nullptr) return;
   for (const auto& [button, id] : recovery_draft_ids_) {
-    const auto style = id == active_draft_id_
+    const auto style = id == active_open_document_->draft_id
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);

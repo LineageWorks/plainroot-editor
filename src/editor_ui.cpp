@@ -77,6 +77,7 @@ bool EditorUi::initialize(const std::string& font_path,
     set_error(error, _("Unable to create the editor interface."));
     return false;
   }
+  if (!initialize_open_documents(error)) return false;
   return build(error);
 }
 
@@ -136,6 +137,10 @@ bool EditorUi::build(std::string* error) {
       context_, 12.0F, 8.0F, 12.0F, 8.0F, 1.0F);
   auto* content = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+  open_documents_scroll_ = plainroot_ui_horizontal_scroll_area_create_v1(
+      context_, 0.0F, 0.0F);
+  open_documents_strip_ = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 4.0F, 0.0F);
   auto* actions = plainroot_ui_wrap_create_v1(context_, 6.0F, 6.0F, 0.0F);
   editor_pane_ = plainroot_ui_split_pane_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.25F, 0.0F, 320.0F, 1.0F,
@@ -163,6 +168,7 @@ bool EditorUi::build(std::string* error) {
       context_, empty_folder_message, length(empty_folder_message),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
   if (root == nullptr || padding == nullptr || content == nullptr ||
+      open_documents_scroll_ == nullptr || open_documents_strip_ == nullptr ||
       actions == nullptr || editor_pane_ == nullptr ||
       folder_sidebar_ == nullptr || sidebar_heading == nullptr ||
       sidebar_scroll == nullptr || sidebar_scroll_content_ == nullptr ||
@@ -171,6 +177,8 @@ bool EditorUi::build(std::string* error) {
       folder_empty_label_ == nullptr ||
       !append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
       !append(root, padding, error) || !append(padding, content, error) ||
+      !append(content, open_documents_scroll_, error) ||
+      !append(open_documents_scroll_, open_documents_strip_, error) ||
       !append(content, actions, error) ||
       !append(content, editor_pane_, error) ||
       !append(editor_pane_, folder_sidebar_, error) ||
@@ -194,6 +202,8 @@ bool EditorUi::build(std::string* error) {
   (void)plainroot_ui_widget_set_accessible_name_v1(
       folder_file_list_, _("Files in selected folder"),
       length(_("Files in selected folder")));
+  (void)plainroot_ui_widget_set_accessible_name_v1(
+      open_documents_scroll_, _("Open files"), length(_("Open files")));
 
   undo_button_ = make_button(_("Undo"), error);
   redo_button_ = make_button(_("Redo"), error);
@@ -240,6 +250,7 @@ bool EditorUi::build(std::string* error) {
   }
   update_title();
   update_status_position();
+  refresh_open_documents();
   return true;
 }
 

@@ -122,7 +122,7 @@ void EditorUi::update_active_draft(bool create_if_empty) {
     discard_active_draft();
     return;
   }
-  if (document_->text().empty() && active_draft_id_.empty() &&
+  if (document_->text().empty() && active_open_document_->draft_id.empty() &&
       !create_if_empty) {
     return;
   }
@@ -131,13 +131,13 @@ void EditorUi::update_active_draft(bool create_if_empty) {
     return;
   }
 
-  const bool is_new = active_draft_id_.empty();
+  const bool is_new = active_open_document_->draft_id.empty();
   if (is_new) {
     try {
-      active_draft_id_ = draft_store_.create_id();
+      active_open_document_->draft_id = draft_store_.create_id();
       DraftStore::Entry entry;
-      entry.id = active_draft_id_;
-      entry.path = draft_store_.path_for(active_draft_id_);
+      entry.id = active_open_document_->draft_id;
+      entry.path = draft_store_.path_for(active_open_document_->draft_id);
       entry.modified_seconds = std::chrono::duration_cast<
                                    std::chrono::seconds>(
                                    std::chrono::system_clock::now()
@@ -145,21 +145,22 @@ void EditorUi::update_active_draft(bool create_if_empty) {
                                    .count();
       recovery_drafts_.insert(recovery_drafts_.begin(), std::move(entry));
     } catch (...) {
-      active_draft_id_.clear();
+      active_open_document_->draft_id.clear();
       set_status(_("Unable to save the recovery draft."));
       return;
     }
   }
 
-  if (!draft_store_.schedule(active_draft_id_, document_->text(), is_new)) {
+  if (!draft_store_.schedule(active_open_document_->draft_id,
+                             document_->text(), is_new)) {
     if (is_new) {
       recovery_drafts_.erase(
           std::remove_if(recovery_drafts_.begin(), recovery_drafts_.end(),
                          [this](const DraftStore::Entry& entry) {
-                           return entry.id == active_draft_id_;
+                           return entry.id == active_open_document_->draft_id;
                          }),
           recovery_drafts_.end());
-      active_draft_id_.clear();
+      active_open_document_->draft_id.clear();
     }
     set_status(_("Unable to save the recovery draft."));
   }
@@ -167,9 +168,12 @@ void EditorUi::update_active_draft(bool create_if_empty) {
 }
 
 bool EditorUi::checkpoint_active_draft(bool wait_for_write) {
-  if (active_draft_id_.empty()) return true;
+  if (active_open_document_ == nullptr ||
+      active_open_document_->draft_id.empty())
+    return true;
   if (document_ == nullptr || document_->has_path() ||
-      !draft_store_.schedule(active_draft_id_, document_->text(), true)) {
+      !draft_store_.schedule(active_open_document_->draft_id,
+                             document_->text(), true)) {
     set_status(_("Unable to save the recovery draft."));
     return false;
   }
@@ -184,9 +188,9 @@ bool EditorUi::checkpoint_active_draft(bool wait_for_write) {
 }
 
 void EditorUi::discard_active_draft() {
-  if (active_draft_id_.empty()) return;
-  const std::string id = std::move(active_draft_id_);
-  active_draft_id_.clear();
+  if (active_open_document_->draft_id.empty()) return;
+  const std::string id = std::move(active_open_document_->draft_id);
+  active_open_document_->draft_id.clear();
   draft_store_.remove(id);
   recovery_drafts_.erase(
       std::remove_if(recovery_drafts_.begin(), recovery_drafts_.end(),
@@ -198,12 +202,16 @@ void EditorUi::discard_active_draft() {
 }
 
 void EditorUi::open_recovery_draft_now(std::string id) {
-  if (id.empty() || id == active_draft_id_) return;
+  if (id.empty() || id == active_open_document_->draft_id) return;
   const std::string path = draft_store_.path_for(id);
   if (path.empty()) {
     set_status(_("Unable to recover this draft."));
     return;
   }
+  if (document_ != nullptr && !document_->has_path() &&
+      !active_open_document_->draft_id.empty() &&
+      !checkpoint_active_draft(true))
+    return;
   open_path_now(path, true, std::move(id));
 }
 

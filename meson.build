@@ -27,6 +27,7 @@ executable(
     'src/document_io.cpp',
     'src/draft_store.cpp',
     'src/editor_ui.cpp',
+    'src/editor_ui_documents.cpp',
     'src/editor_ui_actions.cpp',
     'src/editor_ui_menu.cpp',
     'src/editor_ui_chooser.cpp',

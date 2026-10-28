@@ -73,14 +73,15 @@ void EditorUi::unsaved_dialog_dismissed(void* user_data, std::uint32_t reason) {
     self->finish_unsaved_dialog(reason);
 }
 
-void EditorUi::begin_deferred_action(FileAction action, std::string path) {
+void EditorUi::begin_deferred_action(FileAction action) {
   if (action == FileAction::none)
     return;
   if (!document_->dirty()) {
-    if (action == FileAction::open_selected_path)
-      open_path_now(std::move(path));
-    else if (action == FileAction::open_recovery_draft)
-      open_recovery_draft_now(std::move(path));
+    if (action == FileAction::close_open_document) {
+      const auto id = deferred_open_document_id_;
+      deferred_open_document_id_ = 0;
+      close_open_document(id);
+    }
     else
       perform_file_action(action);
     return;
@@ -89,10 +90,10 @@ void EditorUi::begin_deferred_action(FileAction action, std::string path) {
     return;
 
   deferred_action_ = action;
-  deferred_action_path_ = std::move(path);
   unsaved_choice_ = UnsavedChoice::none;
-  const char* save_label =
-      pending_overwrite_path_.empty() ? _("Save") : _("Overwrite");
+  const char* save_label = active_open_document_->pending_overwrite_path.empty()
+                               ? _("Save")
+                               : _("Overwrite");
   (void)plainroot_ui_widget_set_text_v1(unsaved_save_button_, save_label,
                                         length(save_label));
   (void)plainroot_ui_widget_set_accessible_name_v1(
@@ -141,9 +142,11 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     return;
   }
 
-  const bool overwrite_external = !pending_overwrite_path_.empty();
+  const bool overwrite_external =
+      !active_open_document_->pending_overwrite_path.empty();
   const std::string path =
-      overwrite_external ? pending_overwrite_path_ : document_->path();
+      overwrite_external ? active_open_document_->pending_overwrite_path
+                         : document_->path();
   if (save_to(path, overwrite_external))
     perform_deferred_action();
   else
@@ -152,19 +155,17 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
 
 void EditorUi::perform_deferred_action() {
   const auto action = deferred_action_;
-  std::string path = std::move(deferred_action_path_);
+  const auto document_id = deferred_open_document_id_;
   clear_deferred_action();
-  if (action == FileAction::open_selected_path)
-    open_path_now(std::move(path));
-  else if (action == FileAction::open_recovery_draft)
-    open_recovery_draft_now(std::move(path));
+  if (action == FileAction::close_open_document)
+    close_open_document(document_id);
   else
     perform_file_action(action);
 }
 
 void EditorUi::clear_deferred_action() {
   deferred_action_ = FileAction::none;
-  deferred_action_path_.clear();
+  deferred_open_document_id_ = 0;
   unsaved_choice_ = UnsavedChoice::none;
   resume_deferred_action_after_save_ = false;
 }

@@ -4,6 +4,8 @@
 
 #include <filesystem>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace plainroot::editor {
 namespace {
@@ -124,6 +126,8 @@ void EditorUi::show_file_chooser(std::uint32_t mode) {
                         : filters;
   options.filter_count =
       mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_SELECT_FOLDER ? 0U : 2U;
+  options.allow_multiple =
+      mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES ? 1U : 0U;
 
   const auto result = plainroot_toolkit_window_show_file_chooser_v1(
       window_, &options, file_chooser_completed, this);
@@ -160,11 +164,39 @@ void EditorUi::handle_file_chooser_result(
     return;
   }
   if (result != PLAINROOT_TOOLKIT_FILE_CHOOSER_ACCEPTED ||
-      selections == nullptr || selection_count != 1U) {
+      selections == nullptr || selection_count == 0U ||
+      (mode != PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES &&
+       selection_count != 1U)) {
     set_status(_("The file chooser could not complete the request."));
     if (resume_after_save) clear_deferred_action();
     return;
   }
+
+  if (mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES) {
+    try {
+      std::vector<std::string> paths;
+      paths.reserve(selection_count);
+      for (std::uint32_t index = 0; index < selection_count; ++index) {
+        const auto& selection = selections[index];
+        if (selection.local_path_bytes == nullptr ||
+            selection.local_path_length == 0U) {
+          set_status(_("This location is not available as a local file."));
+          return;
+        }
+        paths.emplace_back(selection.local_path_bytes,
+                           selection.local_path_length);
+        if (paths.back().empty()) {
+          set_status(_("The file chooser returned an invalid location."));
+          return;
+        }
+      }
+      submit_open_paths(std::move(paths));
+    } catch (...) {
+      set_status(_("Unable to open another document."));
+    }
+    return;
+  }
+
   const auto& selection = selections[0];
   if (selection.local_path_bytes == nullptr ||
       selection.local_path_length == 0U) {

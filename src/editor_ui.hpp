@@ -10,6 +10,8 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
+#include <memory>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -51,8 +53,16 @@ class EditorUi final {
     save_as,
     close,
     exit,
-    open_selected_path,
-    open_recovery_draft
+    close_open_document
+  };
+
+  struct OpenDocument final {
+    std::uint64_t id = 0;
+    Document document;
+    std::string draft_id;
+    std::string pending_overwrite_path;
+    bool external_change_detected = false;
+    bool file_watch_available = true;
   };
 
   enum class UnsavedChoice { none, save, discard, cancel };
@@ -79,12 +89,13 @@ class EditorUi final {
   void perform_file_action(FileAction action);
   void activate_file_menu_item(plainroot_ui_widget* item);
   void toggle_file_menu(plainroot_ui_widget* action);
-  void begin_deferred_action(FileAction action, std::string path = {});
+  void begin_deferred_action(FileAction action);
   void finish_unsaved_dialog(std::uint32_t reason);
   void perform_deferred_action();
   void clear_deferred_action();
   void open_path_now(std::string path, bool recovery_draft = false,
-                     std::string draft_id = {});
+                     std::string draft_id = {},
+                     bool replace_active = false);
   void handle_shortcut(const char* action_id);
   void set_status(const char* message);
   void update_title();
@@ -103,7 +114,9 @@ class EditorUi final {
       plainroot_toolkit_file_chooser_result_v1 result,
       const plainroot_toolkit_file_selection_v1* selections,
       uint32_t selection_count, const char* error_message_utf8);
-  void submit_open_path(std::string path);
+  void submit_open_path(std::string path, bool replace_active = false);
+  void submit_open_paths(std::vector<std::string> paths);
+  void open_next_queued_path();
   void start_folder_listing(std::string path);
   void complete_folder_listing(
       plainroot::core::filesystem::AsyncRequest& request,
@@ -116,6 +129,16 @@ class EditorUi final {
   bool checkpoint_active_draft(bool wait_for_write);
   void discard_active_draft();
   void open_recovery_draft_now(std::string id);
+  bool initialize_open_documents(std::string* error);
+  OpenDocument* find_open_document(std::uint64_t id) const;
+  OpenDocument* find_open_document_by_path(const std::string& path) const;
+  OpenDocument* find_open_document_by_draft(const std::string& id) const;
+  bool activate_open_document(std::uint64_t id);
+  bool create_open_document(bool initial_draft);
+  void request_close_open_document(std::uint64_t id);
+  void close_open_document(std::uint64_t id);
+  void clear_open_document_items();
+  void refresh_open_documents();
   void update_sidebar_selection();
   void complete_open(
       plainroot::core::filesystem::AsyncRequest& request,
@@ -140,6 +163,9 @@ class EditorUi final {
   void go_to_line();
 
   Document* document_ = nullptr;
+  std::vector<std::unique_ptr<OpenDocument>> open_documents_;
+  OpenDocument* active_open_document_ = nullptr;
+  std::uint64_t next_open_document_id_ = 1;
   plainroot_toolkit_application* application_ = nullptr;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   DraftStore draft_store_;
@@ -153,11 +179,13 @@ class EditorUi final {
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
   std::string pending_open_draft_id_;
+  std::deque<std::string> queued_open_paths_;
   std::string folder_path_;
   std::string pending_folder_path_;
   std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
   bool pending_open_is_draft_ = false;
+  bool pending_open_replaces_active_ = false;
   bool folder_listing_pending_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
@@ -172,6 +200,13 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_close_item_ = nullptr;
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
+  plainroot_ui_widget* open_documents_scroll_ = nullptr;
+  plainroot_ui_widget* open_documents_strip_ = nullptr;
+  std::vector<plainroot_ui_widget*> open_document_items_;
+  std::unordered_map<plainroot_ui_widget*, std::uint64_t>
+      open_document_select_ids_;
+  std::unordered_map<plainroot_ui_widget*, std::uint64_t>
+      open_document_close_ids_;
   plainroot_ui_widget* editor_pane_ = nullptr;
   plainroot_ui_widget* folder_sidebar_ = nullptr;
   plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
@@ -185,7 +220,6 @@ class EditorUi final {
   std::vector<plainroot_ui_widget*> recovery_draft_items_;
   std::unordered_map<plainroot_ui_widget*, std::string> recovery_draft_ids_;
   std::vector<DraftStore::Entry> recovery_drafts_;
-  std::string active_draft_id_;
   plainroot_ui_widget* status_label_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;
   plainroot_ui_widget* redo_button_ = nullptr;
@@ -213,13 +247,10 @@ class EditorUi final {
   plainroot_ui_widget* find_close_button_ = nullptr;
 
   std::uint32_t text_direction_ = PLAINROOT_UI_TEXT_LTR;
-  std::string pending_overwrite_path_;
-  std::string deferred_action_path_;
+  std::uint64_t deferred_open_document_id_ = 0;
   FileAction deferred_action_ = FileAction::none;
   UnsavedChoice unsaved_choice_ = UnsavedChoice::none;
   bool resume_deferred_action_after_save_ = false;
-  bool external_change_detected_ = false;
-  bool file_watch_available_ = true;
   bool syncing_text_ = false;
 };
 

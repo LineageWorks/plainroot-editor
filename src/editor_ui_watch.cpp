@@ -33,11 +33,13 @@ bool is_file_change(plainroot::core::filesystem::WatchEventKind kind) {
 void EditorUi::start_file_watch(const std::string& path) {
   stop_file_watch();
   if (path.empty() || shutting_down_filesystem_.load()) {
-    file_watch_available_ = true;
+    if (active_open_document_ != nullptr)
+      active_open_document_->file_watch_available = true;
     return;
   }
 
-  file_watch_available_ = true;
+  if (active_open_document_ != nullptr)
+    active_open_document_->file_watch_available = true;
   file_watch_stop_fd_ = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
   if (file_watch_stop_fd_ < 0) {
     post_file_watch_event(kFileWatchUnavailable);
@@ -126,7 +128,8 @@ void EditorUi::stop_file_watch() {
   }
   pending_file_watch_events_.store(0);
   file_watch_dispatch_posted_.store(false);
-  file_watch_available_ = true;
+  if (active_open_document_ != nullptr)
+    active_open_document_->file_watch_available = true;
 }
 
 void EditorUi::post_file_watch_event(std::uint32_t events) {
@@ -151,11 +154,15 @@ void EditorUi::dispatch_file_watch_events(void* user_data) {
 void EditorUi::dispatch_file_watch_events() {
   file_watch_dispatch_posted_.store(false);
   const std::uint32_t events = pending_file_watch_events_.exchange(0);
-  if (shutting_down_filesystem_.load()) return;
+  if (shutting_down_filesystem_.load() || active_open_document_ == nullptr)
+    return;
 
-  if ((events & kFileWatchReady) != 0) file_watch_available_ = true;
-  if ((events & kFileWatchUnavailable) != 0) file_watch_available_ = false;
-  if ((events & kFileWatchChanged) != 0) external_change_detected_ = true;
+  if ((events & kFileWatchReady) != 0)
+    active_open_document_->file_watch_available = true;
+  if ((events & kFileWatchUnavailable) != 0)
+    active_open_document_->file_watch_available = false;
+  if ((events & kFileWatchChanged) != 0)
+    active_open_document_->external_change_detected = true;
   if (events != 0) update_status_position();
 
   if (pending_file_watch_events_.load() != 0)
