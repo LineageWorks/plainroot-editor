@@ -12,6 +12,8 @@ namespace {
 
 #define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
 
+constexpr float kSidebarMinimumWidth = 240.0F;
+
 std::uint32_t length(const char* text) {
   return static_cast<std::uint32_t>(std::string_view(text).size());
 }
@@ -177,6 +179,12 @@ bool EditorUi::build(std::string* error) {
       folder_heading_ == nullptr || folder_file_list_ == nullptr ||
       folder_empty_label_ == nullptr) {
     set_error(error, _("Unable to create the editor interface."));
+    return false;
+  }
+  if (plainroot_ui_widget_set_minimum_size_v1(
+          folder_sidebar_, kSidebarMinimumWidth, 0.0F) !=
+      PLAINROOT_UI_RESULT_OK) {
+    set_error(error, _("Unable to assemble the editor interface."));
     return false;
   }
   if (plainroot_ui_disclosure_set_header_action_v1(
