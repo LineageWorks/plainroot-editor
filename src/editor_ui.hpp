@@ -205,8 +205,8 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
-  plainroot_ui_widget* open_documents_scroll_ = nullptr;
-  plainroot_ui_widget* open_documents_strip_ = nullptr;
+  plainroot_ui_widget* open_documents_disclosure_ = nullptr;
+  plainroot_ui_widget* open_documents_list_ = nullptr;
   std::vector<plainroot_ui_widget*> open_document_items_;
   std::unordered_map<plainroot_ui_widget*, std::uint64_t>
       open_document_select_ids_;

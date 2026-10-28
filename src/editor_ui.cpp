@@ -136,11 +136,7 @@ bool EditorUi::build(std::string* error) {
   auto* content = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
   editor_area_ = plainroot_ui_box_create_v1(
-      context_, PLAINROOT_UI_AXIS_VERTICAL, 4.0F, 1.0F);
-  open_documents_scroll_ = plainroot_ui_horizontal_scroll_area_create_v1(
-      context_, 0.0F, 0.0F);
-  open_documents_strip_ = plainroot_ui_box_create_v1(
-      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 4.0F, 0.0F);
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
   editor_pane_ = plainroot_ui_split_pane_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.25F, 0.0F, 320.0F, 1.0F,
       1.0F);
@@ -150,6 +146,10 @@ bool EditorUi::build(std::string* error) {
       context_, 220.0F, 0.0F, 1.0F);
   sidebar_scroll_content_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
+  open_documents_disclosure_ = plainroot_ui_disclosure_create_v1(
+      context_, _("Open files"), length(_("Open files")), 1, 0.0F,
+      nullptr, nullptr);
+  open_documents_list_ = plainroot_ui_list_create_v1(context_, 0.0F);
   recovery_disclosure_ = plainroot_ui_disclosure_create_v1(
       context_, _("Unsaved drafts"), length(_("Unsaved drafts")), 1, 0.0F,
       nullptr, nullptr);
@@ -171,9 +171,9 @@ bool EditorUi::build(std::string* error) {
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
   if (root == nullptr || padding == nullptr || content == nullptr ||
       editor_area_ == nullptr ||
-      open_documents_scroll_ == nullptr || open_documents_strip_ == nullptr ||
       editor_pane_ == nullptr || folder_sidebar_ == nullptr ||
       sidebar_scroll == nullptr || sidebar_scroll_content_ == nullptr ||
+      open_documents_disclosure_ == nullptr || open_documents_list_ == nullptr ||
       recovery_disclosure_ == nullptr || folder_disclosure_ == nullptr ||
       recovery_draft_list_ == nullptr || folder_close_button_ == nullptr ||
       folder_heading_ == nullptr || folder_file_list_ == nullptr ||
@@ -198,19 +198,21 @@ bool EditorUi::build(std::string* error) {
       !append(editor_pane_, folder_sidebar_, error) ||
       !append(folder_sidebar_, sidebar_scroll, error) ||
       !append(sidebar_scroll, sidebar_scroll_content_, error) ||
+      !append(sidebar_scroll_content_, open_documents_disclosure_, error) ||
+      !append(open_documents_disclosure_, open_documents_list_, error) ||
       !append(sidebar_scroll_content_, recovery_disclosure_, error) ||
       !append(recovery_disclosure_, recovery_draft_list_, error) ||
       !append(sidebar_scroll_content_, folder_disclosure_, error) ||
       !append(folder_disclosure_, folder_heading_, error) ||
       !append(folder_disclosure_, folder_file_list_, error) ||
       !append(folder_disclosure_, folder_empty_label_, error) ||
-      !append(editor_pane_, editor_area_, error) ||
-      !append(editor_area_, open_documents_scroll_, error) ||
-      !append(open_documents_scroll_, open_documents_strip_, error))
+      !append(editor_pane_, editor_area_, error))
     return false;
   if (plainroot_ui_widget_set_text_direction_v1(
-          folder_disclosure_, text_direction_) !=
+          open_documents_disclosure_, text_direction_) !=
           PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_text_direction_v1(
+          folder_disclosure_, text_direction_) != PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_tooltip_v1(
           folder_close_button_, close_folder_label,
           length(close_folder_label)) != PLAINROOT_UI_RESULT_OK) {
@@ -222,13 +224,12 @@ bool EditorUi::build(std::string* error) {
   (void)plainroot_ui_widget_set_accessible_name_v1(
       folder_sidebar_, _("Editor sidebar"), length(_("Editor sidebar")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
+      open_documents_list_, _("Open files"), length(_("Open files")));
+  (void)plainroot_ui_widget_set_accessible_name_v1(
       recovery_draft_list_, _("Unsaved drafts"), length(_("Unsaved drafts")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
       folder_file_list_, _("Files in selected folder"),
       length(_("Files in selected folder")));
-  (void)plainroot_ui_widget_set_accessible_name_v1(
-      open_documents_scroll_, _("Open files"), length(_("Open files")));
-
   const auto& text = document_->text();
   text_area_ = plainroot_ui_text_area_create_v1(
       context_, text.data(), static_cast<std::uint32_t>(text.size()), nullptr,

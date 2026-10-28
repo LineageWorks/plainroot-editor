@@ -119,9 +119,14 @@ void EditorUi::refresh_recovery_drafts() {
 
 void EditorUi::update_sidebar_visibility() {
   const bool has_folder = !folder_path_.empty() || folder_listing_pending_;
-  const bool visible = has_folder || !recovery_drafts_.empty();
+  const bool has_open_documents = !open_documents_.empty();
+  const bool visible =
+      has_open_documents || has_folder || !recovery_drafts_.empty();
   if (folder_sidebar_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, visible ? 1 : 0);
+  if (open_documents_disclosure_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(
+        open_documents_disclosure_, has_open_documents ? 1 : 0);
   if (recovery_disclosure_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(recovery_disclosure_,
                                              recovery_drafts_.empty() ? 0 : 1);

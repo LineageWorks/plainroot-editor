@@ -186,15 +186,15 @@ void EditorUi::clear_open_document_items() {
   open_document_close_ids_.clear();
   for (auto* item : open_document_items_) {
     if (item == nullptr) continue;
-    if (open_documents_strip_ != nullptr)
-      (void)plainroot_ui_widget_remove_child_v1(open_documents_strip_, item);
+    if (open_documents_list_ != nullptr)
+      (void)plainroot_ui_widget_remove_child_v1(open_documents_list_, item);
     (void)plainroot_ui_widget_destroy_subtree_v1(item);
   }
   open_document_items_.clear();
 }
 
 void EditorUi::refresh_open_documents() {
-  if (open_documents_strip_ == nullptr) return;
+  if (open_documents_list_ == nullptr) return;
   clear_open_document_items();
   std::size_t untitled_index = 0;
   try {
@@ -216,8 +216,7 @@ void EditorUi::refresh_open_documents() {
       }
       if (state->document.dirty()) label += " *";
 
-      auto* row = plainroot_ui_box_create_v1(
-          context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.0F, 0.0F);
+      auto* row = plainroot_ui_list_item_create_v1(context_, 0.0F);
       auto* select = plainroot_ui_button_create_v1(
           context_, label.data(), length(label), 1.0F,
           button_activated, this);
@@ -229,12 +228,14 @@ void EditorUi::refresh_open_documents() {
           0.0F, button_activated, this);
       const bool configured =
           row != nullptr && select != nullptr && close != nullptr &&
+          plainroot_ui_widget_set_text_direction_v1(row, text_direction_) ==
+              PLAINROOT_UI_RESULT_OK &&
           plainroot_ui_widget_set_text_direction_v1(select, text_direction_) ==
               PLAINROOT_UI_RESULT_OK &&
           plainroot_ui_button_set_style_v1(
               select, state.get() == active_open_document_
                           ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
-                          : PLAINROOT_UI_BUTTON_STYLE_FLAT) ==
+                          : PLAINROOT_UI_BUTTON_STYLE_OUTLINED) ==
               PLAINROOT_UI_RESULT_OK &&
           plainroot_ui_widget_set_accessible_name_v1(
               select, accessible_name.data(), length(accessible_name)) ==
@@ -248,7 +249,7 @@ void EditorUi::refresh_open_documents() {
       const bool close_attached =
           select_attached && append_child(row, close);
       const bool row_attached =
-          close_attached && append_child(open_documents_strip_, row);
+          close_attached && append_child(open_documents_list_, row);
       if (!row_attached) {
         if (row != nullptr) {
           if (!select_attached && select != nullptr)
@@ -276,7 +277,7 @@ void EditorUi::refresh_open_documents() {
             open_document_items_.end());
         open_document_select_ids_.erase(select);
         open_document_close_ids_.erase(close);
-        (void)plainroot_ui_widget_remove_child_v1(open_documents_strip_, row);
+        (void)plainroot_ui_widget_remove_child_v1(open_documents_list_, row);
         (void)plainroot_ui_widget_destroy_subtree_v1(row);
         set_status(_("Unable to update open documents."));
         break;
@@ -285,6 +286,7 @@ void EditorUi::refresh_open_documents() {
   } catch (...) {
     set_status(_("Unable to update open documents."));
   }
+  update_sidebar_visibility();
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
 }
