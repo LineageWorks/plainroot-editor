@@ -33,11 +33,25 @@ bool EditorUi::initialize_file_operations(
   application_ = application;
   const auto result = plainroot::core::filesystem::AsyncExecutor::create(
       &options, filesystem_executor_, filesystem_wakeup, this);
-  if (result == PLAINROOT_CORE_FS_OK) return true;
+  if (result != PLAINROOT_CORE_FS_OK) {
+    application_ = nullptr;
+    set_error(error, _("Unable to initialize file loading."));
+    return false;
+  }
 
-  application_ = nullptr;
-  set_error(error, _("Unable to initialize file loading."));
-  return false;
+  std::string cache_error;
+  if (!draft_store_.initialize([this] { post_filesystem_dispatch(); },
+                               &cache_error)) {
+    set_status(_("Unable to prepare the draft cache."));
+    return true;
+  }
+  if (!draft_store_.list(&recovery_drafts_, &cache_error)) {
+    set_status(_("Unable to read recoverable drafts."));
+    recovery_drafts_.clear();
+    return true;
+  }
+  refresh_recovery_drafts();
+  return true;
 }
 
 void EditorUi::shutdown_file_operations() {
@@ -52,6 +66,7 @@ void EditorUi::shutdown_file_operations() {
     open_request_ = {};
     folder_list_request_ = {};
   }
+  draft_store_.shutdown();
   pending_file_chooser_mode_ = 0;
   folder_listing_pending_ = false;
   pending_folder_path_.clear();
@@ -83,6 +98,13 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
   self->filesystem_dispatch_posted_.store(false);
   if (self->shutting_down_filesystem_.load()) return;
   (void)self->filesystem_executor_.dispatch();
+  if (const auto error = self->draft_store_.take_error(); error.has_value()) {
+    const std::string_view message(*error);
+    self->set_status(
+        message == "Unable to remove a saved editor draft."
+            ? _("Unable to remove the saved recovery draft.")
+            : _("Unable to save the recovery draft."));
+  }
 }
 
 void EditorUi::complete_open(
@@ -92,6 +114,10 @@ void EditorUi::complete_open(
   open_pending_ = false;
   const std::string path = std::move(pending_open_path_);
   pending_open_path_.clear();
+  const bool is_draft = pending_open_is_draft_;
+  pending_open_is_draft_ = false;
+  std::string draft_id = std::move(pending_open_draft_id_);
+  pending_open_draft_id_.clear();
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
 
@@ -103,22 +129,29 @@ void EditorUi::complete_open(
   if (result == PLAINROOT_CORE_FS_OK) {
     plainroot::core::filesystem::Buffer contents;
     result = request.take_buffer(contents);
-    if (result == PLAINROOT_CORE_FS_OK)
-      result = document_->open_loaded_utf8(path, contents.text());
+    if (result == PLAINROOT_CORE_FS_OK) {
+      result = is_draft
+                   ? document_->open_recovered_draft(contents.text())
+                   : document_->open_loaded_utf8(path, contents.text());
+    }
   }
 
   if (result != PLAINROOT_CORE_FS_OK) {
     start_file_watch(document_->path());
-    report_file_error(result, "open");
+    if (is_draft)
+      set_status(_("Unable to recover this draft."));
+    else
+      report_file_error(result, "open");
     open_request_ = {};
     return;
   }
 
   pending_overwrite_path_.clear();
   external_change_detected_ = false;
+  active_draft_id_ = is_draft ? std::move(draft_id) : std::string{};
   start_file_watch(document_->path());
   sync_text_area();
-  set_status(_("File opened."));
+  set_status(is_draft ? _("Draft recovered.") : _("File opened."));
   open_request_ = {};
 }
 

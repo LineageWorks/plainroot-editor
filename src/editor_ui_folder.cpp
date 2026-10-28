@@ -76,10 +76,7 @@ void EditorUi::start_folder_listing(std::string path) {
 
   pending_folder_path_ = std::move(path);
   folder_listing_pending_ = true;
-  if (folder_sidebar_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, 1);
-  if (folder_path_.empty() && folder_empty_label_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_, 0);
+  update_sidebar_visibility();
   set_status(_("Loading folder…"));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
@@ -113,6 +110,7 @@ void EditorUi::complete_folder_listing(
     set_status(_("Unable to list this folder."));
     folder_list_request_ = {};
     pending_folder_path_.clear();
+    update_sidebar_visibility();
     return;
   }
 
@@ -122,6 +120,7 @@ void EditorUi::complete_folder_listing(
     set_status(_("Unable to list this folder."));
     folder_list_request_ = {};
     pending_folder_path_.clear();
+    update_sidebar_visibility();
     return;
   }
 
@@ -169,11 +168,8 @@ void EditorUi::complete_folder_listing(
     }
   }
 
-  const bool has_files = !folder_file_items_.empty();
-  if (folder_empty_label_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_empty_label_,
-                                             has_files ? 0 : 1);
   update_sidebar_selection();
+  update_sidebar_visibility();
   set_status(_("Folder opened."));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
@@ -193,6 +189,12 @@ void EditorUi::clear_folder_file_items() {
 
 void EditorUi::update_sidebar_selection() {
   if (document_ == nullptr) return;
+  for (const auto& [button, id] : recovery_draft_ids_) {
+    const auto style = id == active_draft_id_
+                           ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
+                           : PLAINROOT_UI_BUTTON_STYLE_FLAT;
+    (void)plainroot_ui_button_set_style_v1(button, style);
+  }
   for (const auto& [button, path] : folder_file_paths_) {
     const auto style = path == document_->path()
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL

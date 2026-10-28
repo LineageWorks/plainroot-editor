@@ -79,6 +79,8 @@ void EditorUi::begin_deferred_action(FileAction action, std::string path) {
   if (!document_->dirty()) {
     if (action == FileAction::open_selected_path)
       open_path_now(std::move(path));
+    else if (action == FileAction::open_recovery_draft)
+      open_recovery_draft_now(std::move(path));
     else
       perform_file_action(action);
     return;
@@ -117,6 +119,7 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     return;
 
   if (choice == UnsavedChoice::discard) {
+    discard_active_draft();
     document_->revert();
     sync_text_area();
     perform_deferred_action();
@@ -153,6 +156,8 @@ void EditorUi::perform_deferred_action() {
   clear_deferred_action();
   if (action == FileAction::open_selected_path)
     open_path_now(std::move(path));
+  else if (action == FileAction::open_recovery_draft)
+    open_recovery_draft_now(std::move(path));
   else
     perform_file_action(action);
 }

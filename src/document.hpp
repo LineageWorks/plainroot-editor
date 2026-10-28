@@ -38,6 +38,8 @@ class Document final {
                                    std::int32_t* native_error = nullptr);
   plainroot_core_fs_result_v1 open_loaded_utf8(std::string path,
                                                 std::string_view contents);
+  plainroot_core_fs_result_v1 open_recovered_draft(
+      std::string_view contents);
   void new_document();
   void revert();
 

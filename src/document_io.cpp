@@ -89,6 +89,34 @@ plainroot_core_fs_result_v1 Document::open_loaded_utf8(
   }
 }
 
+plainroot_core_fs_result_v1 Document::open_recovered_draft(
+    std::string_view contents) {
+  if (contents.size() > kMaximumFileBytes) return PLAINROOT_CORE_FS_TOO_LARGE;
+
+  std::string next_text;
+  std::string next_newline;
+  bool next_bom = false;
+  if (!decode(contents, &next_text, &next_bom, &next_newline))
+    return PLAINROOT_CORE_FS_INVALID_ARGUMENT;
+
+  try {
+    text_.swap(next_text);
+    path_.clear();
+    saved_text_.clear();
+    saved_bytes_.clear();
+    newline_ = "\n";
+    has_bom_ = false;
+    saved_file_exists_ = false;
+    selection_ = {0, 0};
+    clear_history();
+    return PLAINROOT_CORE_FS_OK;
+  } catch (const std::bad_alloc&) {
+    return PLAINROOT_CORE_FS_OUT_OF_MEMORY;
+  } catch (...) {
+    return PLAINROOT_CORE_FS_IO_ERROR;
+  }
+}
+
 std::string Document::serialize() const {
   std::string output;
   output.reserve(text_.size() + (has_bom_ ? 3 : 0));

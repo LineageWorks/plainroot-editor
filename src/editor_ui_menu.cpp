@@ -176,6 +176,7 @@ void EditorUi::perform_file_action(FileAction action) {
         (void)plainroot_toolkit_window_request_close(window_);
       return;
     case FileAction::open_selected_path:
+    case FileAction::open_recovery_draft:
       return;
     case FileAction::none:
       return;

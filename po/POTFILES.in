@@ -5,6 +5,7 @@ src/editor_ui_chooser.cpp
 src/editor_ui_folder.cpp
 src/editor_ui_files.cpp
 src/editor_ui_dirty.cpp
+src/editor_ui_drafts.cpp
 src/editor_ui_menu.cpp
 src/editor_ui_search.cpp
 src/main.cpp

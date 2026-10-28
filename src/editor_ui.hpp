@@ -1,6 +1,7 @@
 #pragma once
 
 #include "document.hpp"
+#include "draft_store.hpp"
 
 #include <plainroot/core/filesystem_async.hpp>
 #include <plainroot/toolkit/toolkit.h>
@@ -50,7 +51,8 @@ class EditorUi final {
     save_as,
     close,
     exit,
-    open_selected_path
+    open_selected_path,
+    open_recovery_draft
   };
 
   enum class UnsavedChoice { none, save, discard, cancel };
@@ -81,7 +83,8 @@ class EditorUi final {
   void finish_unsaved_dialog(std::uint32_t reason);
   void perform_deferred_action();
   void clear_deferred_action();
-  void open_path_now(std::string path);
+  void open_path_now(std::string path, bool recovery_draft = false,
+                     std::string draft_id = {});
   void handle_shortcut(const char* action_id);
   void set_status(const char* message);
   void update_title();
@@ -106,6 +109,12 @@ class EditorUi final {
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
   void clear_folder_file_items();
+  void clear_recovery_draft_items();
+  void refresh_recovery_drafts();
+  void update_sidebar_visibility();
+  void update_active_draft();
+  void discard_active_draft();
+  void open_recovery_draft_now(std::string id);
   void update_sidebar_selection();
   void complete_open(
       plainroot::core::filesystem::AsyncRequest& request,
@@ -132,6 +141,7 @@ class EditorUi final {
   Document* document_ = nullptr;
   plainroot_toolkit_application* application_ = nullptr;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
+  DraftStore draft_store_;
   plainroot::core::filesystem::AsyncRequest open_request_;
   plainroot::core::filesystem::AsyncRequest folder_list_request_;
   std::jthread file_watch_thread_;
@@ -141,10 +151,12 @@ class EditorUi final {
   std::atomic_uint32_t pending_file_watch_events_ = 0;
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
+  std::string pending_open_draft_id_;
   std::string folder_path_;
   std::string pending_folder_path_;
   std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
+  bool pending_open_is_draft_ = false;
   bool folder_listing_pending_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
@@ -161,10 +173,18 @@ class EditorUi final {
   plainroot_ui_widget* text_area_ = nullptr;
   plainroot_ui_widget* editor_pane_ = nullptr;
   plainroot_ui_widget* folder_sidebar_ = nullptr;
+  plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
+  plainroot_ui_widget* recovery_draft_list_ = nullptr;
+  plainroot_ui_widget* recovery_draft_empty_label_ = nullptr;
+  plainroot_ui_widget* folder_heading_ = nullptr;
   plainroot_ui_widget* folder_file_list_ = nullptr;
   plainroot_ui_widget* folder_empty_label_ = nullptr;
   std::vector<plainroot_ui_widget*> folder_file_items_;
   std::unordered_map<plainroot_ui_widget*, std::string> folder_file_paths_;
+  std::vector<plainroot_ui_widget*> recovery_draft_items_;
+  std::unordered_map<plainroot_ui_widget*, std::string> recovery_draft_ids_;
+  std::vector<DraftStore::Entry> recovery_drafts_;
+  std::string active_draft_id_;
   plainroot_ui_widget* status_label_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;
   plainroot_ui_widget* redo_button_ = nullptr;

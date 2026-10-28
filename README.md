@@ -14,6 +14,13 @@ editing and preview are planned for a later phase.
 - Literal, case-sensitive find, replace, and replace-all actions.
 - Create, open files, browse a selected folder in a file sidebar, reload from
   disk, save, save-as, revert, and go to line.
+- Recover untitled documents from the private
+  `$XDG_CACHE_HOME/plainroot/editor/drafts` cache (or
+  `~/.cache/plainroot/editor/drafts` when `XDG_CACHE_HOME` is unset). The first
+  edit is written asynchronously; later edits are saved after a short quiet
+  period. Drafts remain available after closing the editor and appear in the
+  sidebar on the next launch. Saving or explicitly discarding a draft removes
+  its recovery copy.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.

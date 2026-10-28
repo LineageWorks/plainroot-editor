@@ -40,8 +40,11 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
     self->set_status(_("The document change could not be recorded."));
     return;
   }
+  const bool content_changed =
+      self->document_->text() != std::string_view(utf8, utf8_length);
   self->update_title();
   self->update_status_position();
+  if (content_changed) self->update_active_draft();
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
@@ -61,6 +64,12 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (open_pending_ || folder_listing_pending_) return;
+  if (const auto found = recovery_draft_ids_.find(widget);
+      found != recovery_draft_ids_.end()) {
+    if (found->second != active_draft_id_)
+      begin_deferred_action(FileAction::open_recovery_draft, found->second);
+    return;
+  }
   if (const auto found = folder_file_paths_.find(widget);
       found != folder_file_paths_.end()) {
     submit_open_path(found->second);
@@ -101,6 +110,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
       set_status(_("The document has no unsaved changes."));
       return;
     }
+    discard_active_draft();
     document_->revert();
     sync_text_area();
     set_status(_("Changes reverted."));
@@ -218,6 +228,7 @@ void EditorUi::sync_text_area() {
   update_title();
   update_status_position();
   update_sidebar_selection();
+  update_active_draft();
 }
 
 void EditorUi::open_initial_path(const std::string& path) {

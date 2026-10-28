@@ -1,0 +1,193 @@
+#include "editor_ui.hpp"
+
+#include <plainroot/i18n/i18n.h>
+#include <plainroot/ui/theme.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string_view>
+#include <utility>
+
+namespace plainroot::editor {
+namespace {
+
+#define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
+
+std::uint32_t length(std::string_view text) {
+  return static_cast<std::uint32_t>(text.size());
+}
+
+bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
+  return parent != nullptr && child != nullptr &&
+         plainroot_ui_widget_add_child_v1(parent, child) ==
+             PLAINROOT_UI_RESULT_OK;
+}
+
+}  // namespace
+
+void EditorUi::clear_recovery_draft_items() {
+  recovery_draft_ids_.clear();
+  for (auto* item : recovery_draft_items_) {
+    if (item == nullptr) continue;
+    if (recovery_draft_list_ != nullptr)
+      (void)plainroot_ui_widget_remove_child_v1(recovery_draft_list_, item);
+    (void)plainroot_ui_widget_destroy_subtree_v1(item);
+  }
+  recovery_draft_items_.clear();
+}
+
+void EditorUi::refresh_recovery_drafts() {
+  if (recovery_draft_list_ == nullptr) return;
+  clear_recovery_draft_items();
+  try {
+    recovery_draft_items_.reserve(recovery_drafts_.size());
+    for (std::size_t index = 0; index < recovery_drafts_.size(); ++index) {
+      char label[64]{};
+      const char* format = _("Draft %zu");
+      std::snprintf(label, sizeof(label), format, index + 1);
+      auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
+      auto* button = plainroot_ui_button_create_v1(
+          context_, label, length(label), 0.0F, button_activated, this);
+      if (item == nullptr || button == nullptr ||
+          plainroot_ui_button_set_style_v1(
+              button, PLAINROOT_UI_BUTTON_STYLE_FLAT) !=
+              PLAINROOT_UI_RESULT_OK ||
+          plainroot_ui_widget_set_flex_v1(button, 1.0F) !=
+              PLAINROOT_UI_RESULT_OK ||
+          plainroot_ui_widget_set_text_direction_v1(button, text_direction_) !=
+              PLAINROOT_UI_RESULT_OK ||
+          !append_child(item, button) ||
+          !append_child(recovery_draft_list_, item)) {
+        if (item != nullptr)
+          (void)plainroot_ui_widget_destroy_subtree_v1(item);
+        else if (button != nullptr)
+          (void)plainroot_ui_widget_destroy_subtree_v1(button);
+        set_status(_("Unable to build the recovery draft list."));
+        break;
+      }
+      try {
+        recovery_draft_items_.push_back(item);
+        recovery_draft_ids_.emplace(button, recovery_drafts_[index].id);
+      } catch (...) {
+        recovery_draft_items_.erase(
+            std::remove(recovery_draft_items_.begin(),
+                        recovery_draft_items_.end(), item),
+            recovery_draft_items_.end());
+        recovery_draft_ids_.erase(button);
+        (void)plainroot_ui_widget_destroy_subtree_v1(item);
+        set_status(_("Unable to build the recovery draft list."));
+        break;
+      }
+    }
+  } catch (...) {
+    set_status(_("Unable to build the recovery draft list."));
+  }
+
+  if (recovery_draft_empty_label_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(
+        recovery_draft_empty_label_, recovery_drafts_.empty() ? 1 : 0);
+  update_sidebar_visibility();
+  update_sidebar_selection();
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
+}
+
+void EditorUi::update_sidebar_visibility() {
+  const bool has_folder = !folder_path_.empty() || folder_listing_pending_;
+  const bool visible = has_folder || !recovery_drafts_.empty();
+  if (folder_sidebar_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, visible ? 1 : 0);
+  if (folder_heading_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_heading_,
+                                             has_folder ? 1 : 0);
+  if (folder_file_list_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_file_list_,
+                                             has_folder ? 1 : 0);
+  if (folder_empty_label_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(
+        folder_empty_label_,
+        !folder_path_.empty() && folder_file_items_.empty() &&
+                !folder_listing_pending_
+            ? 1
+            : 0);
+  if (recovery_draft_empty_label_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(
+        recovery_draft_empty_label_,
+        visible && recovery_drafts_.empty() ? 1 : 0);
+}
+
+void EditorUi::update_active_draft() {
+  if (document_ == nullptr) return;
+  if (document_->has_path()) {
+    discard_active_draft();
+    return;
+  }
+  if (document_->text().empty()) {
+    discard_active_draft();
+    return;
+  }
+  if (!draft_store_.available()) {
+    set_status(_("Unable to save the recovery draft."));
+    return;
+  }
+
+  const bool is_new = active_draft_id_.empty();
+  if (is_new) {
+    try {
+      active_draft_id_ = draft_store_.create_id();
+      DraftStore::Entry entry;
+      entry.id = active_draft_id_;
+      entry.path = draft_store_.path_for(active_draft_id_);
+      entry.modified_seconds = std::chrono::duration_cast<
+                                   std::chrono::seconds>(
+                                   std::chrono::system_clock::now()
+                                       .time_since_epoch())
+                                   .count();
+      recovery_drafts_.insert(recovery_drafts_.begin(), std::move(entry));
+    } catch (...) {
+      active_draft_id_.clear();
+      set_status(_("Unable to save the recovery draft."));
+      return;
+    }
+  }
+
+  if (!draft_store_.schedule(active_draft_id_, document_->text(), is_new)) {
+    if (is_new) {
+      recovery_drafts_.erase(
+          std::remove_if(recovery_drafts_.begin(), recovery_drafts_.end(),
+                         [this](const DraftStore::Entry& entry) {
+                           return entry.id == active_draft_id_;
+                         }),
+          recovery_drafts_.end());
+      active_draft_id_.clear();
+    }
+    set_status(_("Unable to save the recovery draft."));
+  }
+  if (is_new) refresh_recovery_drafts();
+}
+
+void EditorUi::discard_active_draft() {
+  if (active_draft_id_.empty()) return;
+  const std::string id = std::move(active_draft_id_);
+  active_draft_id_.clear();
+  draft_store_.remove(id);
+  recovery_drafts_.erase(
+      std::remove_if(recovery_drafts_.begin(), recovery_drafts_.end(),
+                     [&id](const DraftStore::Entry& entry) {
+                       return entry.id == id;
+                     }),
+      recovery_drafts_.end());
+  refresh_recovery_drafts();
+}
+
+void EditorUi::open_recovery_draft_now(std::string id) {
+  if (id.empty() || id == active_draft_id_) return;
+  const std::string path = draft_store_.path_for(id);
+  if (path.empty()) {
+    set_status(_("Unable to recover this draft."));
+    return;
+  }
+  open_path_now(path, true, std::move(id));
+}
+
+}  // namespace plainroot::editor

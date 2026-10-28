@@ -140,7 +140,8 @@ void EditorUi::submit_open_path(std::string path) {
   open_path_now(std::move(path));
 }
 
-void EditorUi::open_path_now(std::string path) {
+void EditorUi::open_path_now(std::string path, bool recovery_draft,
+                             std::string draft_id) {
   if (open_pending_ || folder_listing_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
@@ -148,6 +149,8 @@ void EditorUi::open_path_now(std::string path) {
   }
   stop_file_watch();
   pending_open_path_ = std::move(path);
+  pending_open_is_draft_ = recovery_draft;
+  pending_open_draft_id_ = recovery_draft ? std::move(draft_id) : std::string{};
   open_pending_ = true;
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
@@ -162,6 +165,8 @@ void EditorUi::open_path_now(std::string path) {
   if (result != PLAINROOT_CORE_FS_OK) {
     open_pending_ = false;
     pending_open_path_.clear();
+    pending_open_is_draft_ = false;
+    pending_open_draft_id_.clear();
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
     start_file_watch(document_->path());
@@ -199,6 +204,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   }
   pending_overwrite_path_.clear();
   external_change_detected_ = false;
+  discard_active_draft();
   start_file_watch(document_->path());
   update_title();
   set_status(_("File saved."));
