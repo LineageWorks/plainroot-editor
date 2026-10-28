@@ -176,6 +176,7 @@ void EditorUi::close_open_document(std::uint64_t id) {
   } else {
     refresh_open_documents();
   }
+  persist_session_state();
   update_sidebar_selection();
   set_status(_("Document closed."));
 }

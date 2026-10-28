@@ -2,6 +2,7 @@
 
 #include "document.hpp"
 #include "draft_store.hpp"
+#include "session_store.hpp"
 
 #include <plainroot/core/filesystem_async.hpp>
 #include <plainroot/toolkit/toolkit.h>
@@ -13,6 +14,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -84,6 +86,12 @@ class EditorUi final {
     std::uint64_t folder_generation = 0;
   };
 
+  struct PendingOpen final {
+    std::string path;
+    std::string draft_id;
+    bool recovery_draft = false;
+  };
+
   enum class UnsavedChoice { none, save, discard, cancel };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
@@ -140,6 +148,9 @@ class EditorUi final {
   void submit_open_path(std::string path, bool replace_active = false);
   void submit_open_paths(std::vector<std::string> paths);
   void open_next_queued_path();
+  void restore_session();
+  void finish_session_restore();
+  void persist_session_state();
   void start_folder_listing(std::string path);
   void close_folder();
   void handle_tree_event(const plainroot_ui_tree_event_v1* event);
@@ -198,6 +209,9 @@ class EditorUi final {
   plainroot_toolkit_application* application_ = nullptr;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   DraftStore draft_store_;
+  SessionStore session_store_;
+  SessionState restored_session_;
+  std::optional<SessionDocument> restore_active_document_;
   plainroot::core::filesystem::AsyncRequest open_request_;
   std::unordered_map<std::uint64_t, PendingFolderLoad> folder_loads_;
   std::jthread file_watch_thread_;
@@ -208,7 +222,7 @@ class EditorUi final {
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
   std::string pending_open_draft_id_;
-  std::deque<std::string> queued_open_paths_;
+  std::deque<PendingOpen> queued_open_paths_;
   std::string folder_path_;
   std::unordered_map<std::uint64_t, FolderNode> folder_nodes_;
   std::unordered_map<std::string, std::uint64_t> folder_node_ids_by_path_;
@@ -219,6 +233,9 @@ class EditorUi final {
   bool open_pending_ = false;
   bool pending_open_is_draft_ = false;
   bool pending_open_replaces_active_ = false;
+  bool has_restored_session_ = false;
+  bool restoring_session_ = false;
+  bool restore_has_opened_document_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;

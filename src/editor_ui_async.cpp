@@ -1,6 +1,7 @@
 #include "editor_ui.hpp"
 
 #include <plainroot/i18n/i18n.h>
+#include <plainroot/core/log.hpp>
 
 namespace plainroot::editor {
 namespace {
@@ -40,22 +41,42 @@ bool EditorUi::initialize_file_operations(
   }
 
   std::string cache_error;
-  if (!draft_store_.initialize([this] { post_filesystem_dispatch(); },
-                               &cache_error)) {
+  const bool draft_store_ready = draft_store_.initialize(
+      [this] { post_filesystem_dispatch(); }, &cache_error);
+  if (!draft_store_ready) {
     set_status(_("Unable to prepare the draft cache."));
-    return true;
-  }
-  if (!draft_store_.list(&recovery_drafts_, &cache_error)) {
+  } else if (!draft_store_.list(&recovery_drafts_, &cache_error)) {
     set_status(_("Unable to read recoverable drafts."));
     recovery_drafts_.clear();
+  } else {
+    refresh_recovery_drafts();
+  }
+
+  std::string session_error;
+  if (!session_store_.initialize(&session_error)) {
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "session", session_error);
     return true;
   }
-  refresh_recovery_drafts();
+  bool session_found = false;
+  if (!session_store_.load(&restored_session_, &session_found,
+                           &session_error)) {
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "session", session_error);
+    return true;
+  }
+  has_restored_session_ = session_found;
   return true;
 }
 
 void EditorUi::shutdown_file_operations() {
   if (shutting_down_filesystem_.exchange(true)) return;
+  for (const auto& opened : open_documents_) {
+    if (opened->document.has_path() || opened->draft_id.empty()) continue;
+    (void)draft_store_.schedule(opened->draft_id, opened->document.text(), true);
+  }
+  draft_store_.flush();
+  persist_session_state();
   if (application_ != nullptr && window_ != nullptr)
     (void)plainroot_toolkit_window_cancel_file_chooser_v1(window_);
   stop_file_watch();
@@ -176,6 +197,7 @@ void EditorUi::complete_open(
   destination->external_change_detected = false;
   destination->draft_id = is_draft ? std::move(draft_id) : std::string{};
   active_open_document_ = destination;
+  if (restoring_session_) restore_has_opened_document_ = true;
   document_ = &destination->document;
   start_file_watch(document_->path());
   sync_text_area();

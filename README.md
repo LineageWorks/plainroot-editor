@@ -24,6 +24,12 @@ editing and preview are planned for a later phase.
   the next launch. **New** keeps the current draft and opens another blank
   draft; switching between cached drafts keeps each draft independently
   recoverable. Saving or explicitly discarding one removes its recovery copy.
+- Restore the last open folder and document list, including recoverable drafts
+  and the active document. Session state is stored at
+  `$XDG_STATE_HOME/plainroot/editor/session-v1` (or
+  `~/.local/state/plainroot/editor/session-v1` when `XDG_STATE_HOME` is unset).
+  A file passed on the command line opens directly and replaces the restored
+  document list.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.

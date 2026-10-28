@@ -160,18 +160,26 @@ void EditorUi::submit_open_path(std::string path, bool replace_active) {
 void EditorUi::submit_open_paths(std::vector<std::string> paths) {
   if (open_pending_) return;
   queued_open_paths_.clear();
-  for (auto& path : paths)
-    if (!path.empty()) queued_open_paths_.push_back(std::move(path));
+  for (auto& path : paths) {
+    if (path.empty()) continue;
+    PendingOpen pending;
+    pending.path = std::move(path);
+    queued_open_paths_.push_back(std::move(pending));
+  }
   open_next_queued_path();
 }
 
 void EditorUi::open_next_queued_path() {
   while (!open_pending_ && !queued_open_paths_.empty()) {
-    std::string path = std::move(queued_open_paths_.front());
+    PendingOpen pending = std::move(queued_open_paths_.front());
     queued_open_paths_.pop_front();
-    if (auto* existing = find_open_document_by_path(path); existing != nullptr) {
+    auto* existing = pending.recovery_draft
+                         ? find_open_document_by_draft(pending.draft_id)
+                         : find_open_document_by_path(pending.path);
+    if (existing != nullptr) {
       if (!activate_open_document(existing->id)) {
         queued_open_paths_.clear();
+        finish_session_restore();
         return;
       }
       continue;
@@ -181,10 +189,14 @@ void EditorUi::open_next_queued_path() {
         !active_open_document_->draft_id.empty() &&
         !checkpoint_active_draft(true)) {
       queued_open_paths_.clear();
+      finish_session_restore();
       return;
     }
-    open_path_now(std::move(path));
+    open_path_now(std::move(pending.path), pending.recovery_draft,
+                  std::move(pending.draft_id),
+                  restoring_session_ && !restore_has_opened_document_);
   }
+  finish_session_restore();
 }
 
 void EditorUi::open_path_now(std::string path, bool recovery_draft,
@@ -233,6 +245,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
       (void)plainroot_ui_widget_set_enabled_v1(
           text_area_, document_ != nullptr ? 1 : 0);
     report_file_error(result, "open");
+    open_next_queued_path();
   }
 }
 
@@ -280,6 +293,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   update_title();
   update_sidebar_selection();
   refresh_open_documents();
+  persist_session_state();
   set_status(_("File saved."));
   return true;
 }

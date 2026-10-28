@@ -138,6 +138,7 @@ void EditorUi::start_folder_listing(std::string path) {
     (void)plainroot_ui_disclosure_set_expanded_v1(folder_disclosure_, 1);
   update_sidebar_visibility();
   update_sidebar_selection();
+  persist_session_state();
   set_status(_("Loading folder…"));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
@@ -151,6 +152,7 @@ void EditorUi::close_folder() {
   folder_path_.clear();
   update_sidebar_visibility();
   update_sidebar_selection();
+  persist_session_state();
   set_status(_("Folder closed."));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);

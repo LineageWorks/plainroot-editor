@@ -207,7 +207,10 @@ void EditorUi::update_active_draft(bool create_if_empty) {
     }
     set_status(_("Unable to save the recovery draft."));
   }
-  if (is_new) refresh_recovery_drafts();
+  if (is_new) {
+    refresh_recovery_drafts();
+    persist_session_state();
+  }
 }
 
 bool EditorUi::checkpoint_active_draft(bool wait_for_write) {

@@ -246,6 +246,7 @@ int EditorUi::close_requested(void* user_data,
       return 0;
     }
   }
+  self->persist_session_state();
   return 1;
 }
 
@@ -326,6 +327,7 @@ void EditorUi::sync_text_area() {
     update_status_position();
     update_sidebar_selection();
     refresh_open_documents();
+    persist_session_state();
     return;
   }
   const auto& text = document_->text();
@@ -341,11 +343,25 @@ void EditorUi::sync_text_area() {
   update_sidebar_selection();
   update_active_draft();
   refresh_open_documents();
+  persist_session_state();
 }
 
 void EditorUi::open_initial_path(const std::string& path) {
   if (!path.empty()) {
+    if (has_restored_session_ && !restored_session_.folder_path.empty()) {
+      restoring_session_ = true;
+      start_folder_listing(restored_session_.folder_path);
+      restoring_session_ = false;
+    }
+    has_restored_session_ = false;
     submit_open_path(path, true);
+    return;
+  }
+  if (has_restored_session_) {
+    restore_session();
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_accessibility_perform_action_v1(
+          text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
     return;
   }
   if (text_area_ != nullptr)
