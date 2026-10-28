@@ -70,10 +70,59 @@ bool EditorUi::build_file_menu(std::string* error) {
          append(file_menu_, file_menu_exit_item_, error);
 }
 
+bool EditorUi::build_edit_menu(std::string* error) {
+  edit_menu_ = plainroot_ui_menu_create_v1(context_, nullptr, 0.0F);
+  undo_button_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Undo"), length(_("Undo")), 0.0F,
+      file_menu_item_activated, this);
+  redo_button_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Redo"), length(_("Redo")), 0.0F,
+      file_menu_item_activated, this);
+  auto* history_separator =
+      plainroot_ui_menu_separator_create_v1(context_, 0.0F);
+  find_button_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Find and Replace"), length(_("Find and Replace")), 0.0F,
+      file_menu_item_activated, this);
+  go_to_line_button_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Go to Line"), length(_("Go to Line")), 0.0F,
+      file_menu_item_activated, this);
+  auto* navigation_separator =
+      plainroot_ui_menu_separator_create_v1(context_, 0.0F);
+  revert_button_ = plainroot_ui_menu_item_create_v1(
+      context_, _("Revert"), length(_("Revert")), 0.0F,
+      file_menu_item_activated, this);
+
+  if (edit_menu_ == nullptr || undo_button_ == nullptr ||
+      redo_button_ == nullptr || history_separator == nullptr ||
+      find_button_ == nullptr || go_to_line_button_ == nullptr ||
+      navigation_separator == nullptr || revert_button_ == nullptr) {
+    if (error != nullptr) *error = _("Unable to create an editor control.");
+    return false;
+  }
+
+  return append(edit_menu_, undo_button_, error) &&
+         append(edit_menu_, redo_button_, error) &&
+         append(edit_menu_, history_separator, error) &&
+         append(edit_menu_, find_button_, error) &&
+         append(edit_menu_, go_to_line_button_, error) &&
+         append(edit_menu_, navigation_separator, error) &&
+         append(edit_menu_, revert_button_, error);
+}
+
 void EditorUi::file_menu_action_activated(void* user_data,
                                           plainroot_ui_widget* action) {
   auto* self = static_cast<EditorUi*>(user_data);
-  if (self != nullptr) self->toggle_file_menu(action);
+  if (self != nullptr)
+    self->toggle_menu(self->file_menu_, action,
+                      _("Unable to open the File menu."));
+}
+
+void EditorUi::edit_menu_action_activated(void* user_data,
+                                          plainroot_ui_widget* action) {
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self != nullptr)
+    self->toggle_menu(self->edit_menu_, action,
+                      _("Unable to open the Edit menu."));
 }
 
 void EditorUi::file_menu_item_activated(void* user_data,
@@ -82,22 +131,24 @@ void EditorUi::file_menu_item_activated(void* user_data,
   if (self != nullptr) self->activate_file_menu_item(item);
 }
 
-void EditorUi::toggle_file_menu(plainroot_ui_widget* action) {
-  if (file_menu_ == nullptr || action == nullptr) return;
+void EditorUi::toggle_menu(plainroot_ui_widget* menu,
+                           plainroot_ui_widget* action,
+                           const char* error_message) {
+  if (menu == nullptr || action == nullptr) return;
   std::uint32_t open = 0;
-  if (plainroot_ui_menu_get_open_v1(file_menu_, &open) !=
+  if (plainroot_ui_menu_get_open_v1(menu, &open) !=
       PLAINROOT_UI_RESULT_OK) {
-    set_status(_("Unable to open the File menu."));
+    set_status(error_message);
     return;
   }
   if (open != 0) {
-    (void)plainroot_ui_menu_set_open_v1(file_menu_, 0);
+    (void)plainroot_ui_menu_set_open_v1(menu, 0);
     return;
   }
-  if (plainroot_ui_menu_set_anchor_v1(file_menu_, action) !=
+  if (plainroot_ui_menu_set_anchor_v1(menu, action) !=
           PLAINROOT_UI_RESULT_OK ||
-      plainroot_ui_menu_set_open_v1(file_menu_, 1) != PLAINROOT_UI_RESULT_OK)
-    set_status(_("Unable to open the File menu."));
+      plainroot_ui_menu_set_open_v1(menu, 1) != PLAINROOT_UI_RESULT_OK)
+    set_status(error_message);
 }
 
 void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
@@ -117,6 +168,10 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
     activate_file_action(FileAction::close);
   } else if (item == file_menu_exit_item_) {
     activate_file_action(FileAction::exit);
+  } else if (item == undo_button_ || item == redo_button_ ||
+             item == find_button_ || item == go_to_line_button_ ||
+             item == revert_button_) {
+    activate_button(item);
   }
 }
 
@@ -129,6 +184,12 @@ void EditorUi::activate_file_action(FileAction action) {
   if (action == FileAction::close) {
     if (active_open_document_ != nullptr)
       request_close_open_document(active_open_document_->id);
+    return;
+  }
+  if (document_ == nullptr && action != FileAction::new_document &&
+      action != FileAction::open && action != FileAction::open_folder &&
+      action != FileAction::exit) {
+    set_status(_("No file is open."));
     return;
   }
   if (action == FileAction::reload_from_disk && document_->dirty()) {
@@ -150,6 +211,10 @@ void EditorUi::perform_file_action(FileAction action) {
       show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SELECT_FOLDER);
       return;
     case FileAction::reload_from_disk:
+      if (document_ == nullptr) {
+        set_status(_("No file is open."));
+        return;
+      }
       if (!document_->has_path()) {
         set_status(_("This document has no associated file."));
         return;

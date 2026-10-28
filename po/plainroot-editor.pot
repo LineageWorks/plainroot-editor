@@ -579,3 +579,23 @@ msgstr ""
 #: src/main.cpp:163
 msgid "Unable to register editor shortcuts."
 msgstr ""
+
+#: src/editor_ui_actions.cpp
+msgid "No file is open."
+msgstr ""
+
+#: src/editor_ui.cpp:99
+msgid "Edit menu"
+msgstr ""
+
+#: src/editor_ui.cpp:152
+msgid "Unsaved drafts"
+msgstr ""
+
+#: src/editor_ui.cpp:160
+msgid "Open directory"
+msgstr ""
+
+#: src/editor_ui_menu.cpp
+msgid "Unable to open the Edit menu."
+msgstr ""

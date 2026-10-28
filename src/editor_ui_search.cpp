@@ -85,6 +85,10 @@ bool EditorUi::build_find_dialog(std::string* error) {
 }
 
 void EditorUi::show_find_dialog() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   plainroot_ui_modal_options_v1 options{};
   options.struct_size = sizeof(options);
   options.dismiss_on_escape = 1;
@@ -97,6 +101,10 @@ void EditorUi::show_find_dialog() {
 }
 
 void EditorUi::find_next() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   std::string needle;
   if (!read_field(find_field_, &needle)) {
     set_status(_("Unable to read the search text."));
@@ -122,6 +130,10 @@ void EditorUi::find_next() {
 }
 
 void EditorUi::replace_current() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   std::string needle;
   std::string replacement;
   if (!read_field(find_field_, &needle) ||
@@ -159,6 +171,10 @@ void EditorUi::replace_current() {
 }
 
 void EditorUi::replace_all() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   std::string needle;
   std::string replacement;
   if (!read_field(find_field_, &needle) ||

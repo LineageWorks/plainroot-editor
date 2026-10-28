@@ -72,23 +72,25 @@ class EditorUi final {
   static void unsaved_dialog_dismissed(void* user_data, std::uint32_t reason);
   static void file_menu_action_activated(void* user_data,
                                          plainroot_ui_widget* action);
+  static void edit_menu_action_activated(void* user_data,
+                                         plainroot_ui_widget* action);
   static void file_menu_item_activated(void* user_data,
                                        plainroot_ui_widget* item);
 
   bool build(std::string* error);
   bool build_file_menu(std::string* error);
+  bool build_edit_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
   bool build_find_dialog(std::string* error);
   bool build_unsaved_dialog(std::string* error);
   bool append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
               std::string* error);
-  plainroot_ui_widget* make_button(const char* label,
-                                   std::string* error);
   void activate_button(plainroot_ui_widget* widget);
   void activate_file_action(FileAction action);
   void perform_file_action(FileAction action);
   void activate_file_menu_item(plainroot_ui_widget* item);
-  void toggle_file_menu(plainroot_ui_widget* action);
+  void toggle_menu(plainroot_ui_widget* menu, plainroot_ui_widget* action,
+                   const char* error_message);
   void begin_deferred_action(FileAction action);
   void finish_unsaved_dialog(std::uint32_t reason);
   void perform_deferred_action();
@@ -191,6 +193,7 @@ class EditorUi final {
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
   plainroot_ui_widget* file_menu_ = nullptr;
+  plainroot_ui_widget* edit_menu_ = nullptr;
   plainroot_ui_widget* file_menu_new_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_folder_item_ = nullptr;
@@ -199,6 +202,7 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
   plainroot_ui_widget* file_menu_close_item_ = nullptr;
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
+  plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
   plainroot_ui_widget* open_documents_scroll_ = nullptr;
   plainroot_ui_widget* open_documents_strip_ = nullptr;
@@ -210,8 +214,10 @@ class EditorUi final {
   plainroot_ui_widget* editor_pane_ = nullptr;
   plainroot_ui_widget* folder_sidebar_ = nullptr;
   plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
+  plainroot_ui_widget* recovery_disclosure_ = nullptr;
   plainroot_ui_widget* recovery_draft_list_ = nullptr;
   plainroot_ui_widget* recovery_draft_empty_label_ = nullptr;
+  plainroot_ui_widget* folder_disclosure_ = nullptr;
   plainroot_ui_widget* folder_heading_ = nullptr;
   plainroot_ui_widget* folder_file_list_ = nullptr;
   plainroot_ui_widget* folder_empty_label_ = nullptr;

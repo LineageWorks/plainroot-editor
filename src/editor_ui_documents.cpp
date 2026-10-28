@@ -137,6 +137,7 @@ void EditorUi::request_close_open_document(std::uint64_t id) {
   auto* state = find_open_document(id);
   if (state == nullptr) return;
   if (state != active_open_document_ && !activate_open_document(id)) return;
+  if (document_ == nullptr || active_open_document_ == nullptr) return;
 
   if (!document_->has_path() && document_->text().empty()) {
     discard_active_draft();
@@ -157,14 +158,6 @@ void EditorUi::close_open_document(std::uint64_t id) {
       [id](const auto& document) { return document->id == id; });
   if (found == open_documents_.end()) return;
   bool was_active = found->get() == active_open_document_;
-  if (was_active && open_documents_.size() == 1U) {
-    if (!create_open_document(false)) return;
-    found = std::find_if(
-        open_documents_.begin(), open_documents_.end(),
-        [id](const auto& document) { return document->id == id; });
-    if (found == open_documents_.end()) return;
-    was_active = false;
-  }
   const std::size_t index = static_cast<std::size_t>(
       found - open_documents_.begin());
   if (was_active) {
@@ -175,8 +168,12 @@ void EditorUi::close_open_document(std::uint64_t id) {
   open_documents_.erase(found);
 
   if (was_active) {
-    const auto next_index = std::min(index, open_documents_.size() - 1);
-    (void)activate_open_document(open_documents_[next_index]->id);
+    if (open_documents_.empty()) {
+      sync_text_area();
+    } else {
+      const auto next_index = std::min(index, open_documents_.size() - 1);
+      (void)activate_open_document(open_documents_[next_index]->id);
+    }
   } else {
     refresh_open_documents();
   }

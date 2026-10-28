@@ -584,6 +584,26 @@ msgstr "Das aktive Design konnte nicht gelesen werden."
 msgid "Unable to register editor shortcuts."
 msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 
+#: src/editor_ui_actions.cpp
+msgid "No file is open."
+msgstr "Keine Datei geöffnet."
+
+#: src/editor_ui.cpp:99
+msgid "Edit menu"
+msgstr "Edit-Menü"
+
+#: src/editor_ui.cpp:152
+msgid "Unsaved drafts"
+msgstr "Ungespeicherte Entwürfe"
+
+#: src/editor_ui.cpp:160
+msgid "Open directory"
+msgstr "Geöffneter Ordner"
+
+#: src/editor_ui_menu.cpp
+msgid "Unable to open the Edit menu."
+msgstr "Das Edit-Menü konnte nicht geöffnet werden."
+
 #~ msgid "Save or revert this document before opening another."
 #~ msgstr ""
 #~ "Speichern Sie das Dokument oder setzen Sie es zurück, bevor Sie ein "

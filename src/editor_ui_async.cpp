@@ -122,7 +122,8 @@ void EditorUi::complete_open(
   const bool replace_active = pending_open_replaces_active_;
   pending_open_replaces_active_ = false;
   if (text_area_ != nullptr)
-    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
+    (void)plainroot_ui_widget_set_enabled_v1(
+        text_area_, document_ != nullptr ? 1 : 0);
 
   if (shutting_down_filesystem_.load()) {
     open_request_ = {};
@@ -152,7 +153,7 @@ void EditorUi::complete_open(
 
   OpenDocument* destination = nullptr;
   try {
-    if (replace_active) {
+    if (replace_active && active_open_document_ != nullptr) {
       destination = active_open_document_;
       destination->document = std::move(loaded_document);
     } else {

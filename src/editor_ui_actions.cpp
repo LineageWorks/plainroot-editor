@@ -95,6 +95,13 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     submit_open_path(found->second);
     return;
   }
+  if (document_ == nullptr &&
+      (widget == undo_button_ || widget == redo_button_ ||
+       widget == find_button_ || widget == go_to_line_button_ ||
+       widget == revert_button_)) {
+    set_status(_("No file is open."));
+    return;
+  }
   if (widget == undo_button_) {
     Selection selection;
     if (document_->undo(&selection)) {
@@ -172,7 +179,12 @@ void EditorUi::handle_shortcut(const char* action_id) {
   else if (action == "undo") activate_button(undo_button_);
   else if (action == "redo") activate_button(redo_button_);
   else if (action == "find") activate_button(find_button_);
-  else if (action == "replace") show_find_dialog();
+  else if (action == "replace") {
+    if (document_ == nullptr)
+      set_status(_("No file is open."));
+    else
+      show_find_dialog();
+  }
   else if (action == "go-to-line") activate_button(go_to_line_button_);
 }
 
@@ -233,23 +245,39 @@ void EditorUi::set_status(const char* message) {
 }
 
 void EditorUi::update_title() {
-  if (app_bar_ == nullptr || document_ == nullptr) return;
+  if (app_bar_ == nullptr) return;
   std::string title = _("Plainroot Editor");
-  title += " — ";
-  title += document_->has_path() ? document_->path() : _("Untitled");
-  if (document_->dirty()) title += " *";
+  if (document_ != nullptr) {
+    title += " — ";
+    title += document_->has_path() ? document_->path() : _("Untitled");
+    if (document_->dirty()) title += " *";
+  }
   (void)plainroot_toolkit_app_bar_set_title_v1(
       app_bar_, title.c_str(), static_cast<std::uint32_t>(title.size()));
-  const char* save_label = active_open_document_->pending_overwrite_path.empty()
-                               ? _("Save")
-                               : _("Overwrite");
+  const bool has_document = document_ != nullptr &&
+                            active_open_document_ != nullptr;
+  const char* save_label =
+      has_document && !active_open_document_->pending_overwrite_path.empty()
+          ? _("Overwrite")
+          : _("Save");
   (void)plainroot_ui_widget_set_text_v1(
       file_menu_save_item_, save_label,
       static_cast<std::uint32_t>(std::strlen(save_label)));
+  for (auto* item : {file_menu_reload_item_, file_menu_save_item_,
+                     file_menu_save_as_item_, file_menu_close_item_,
+                     undo_button_, redo_button_, find_button_,
+                     go_to_line_button_, revert_button_}) {
+    if (item != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(item, has_document ? 1 : 0);
+  }
 }
 
 void EditorUi::update_status_position() {
-  if (document_ == nullptr || status_label_ == nullptr) return;
+  if (status_label_ == nullptr) return;
+  if (document_ == nullptr || active_open_document_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   if (active_open_document_->external_change_detected) {
     set_status(_("File changed on disk"));
     return;
@@ -274,9 +302,21 @@ void EditorUi::update_status_position() {
 }
 
 void EditorUi::sync_text_area() {
-  if (text_area_ == nullptr || document_ == nullptr) return;
+  if (text_area_ == nullptr) return;
   syncing_text_ = true;
+  if (document_ == nullptr) {
+    (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
+    (void)plainroot_ui_text_area_set_selection_v1(text_area_, 0, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    syncing_text_ = false;
+    update_title();
+    update_status_position();
+    update_sidebar_selection();
+    refresh_open_documents();
+    return;
+  }
   const auto& text = document_->text();
+  (void)plainroot_ui_widget_set_enabled_v1(text_area_, open_pending_ ? 0 : 1);
   (void)plainroot_ui_widget_set_text_v1(
       text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
   const auto selection = document_->selection();

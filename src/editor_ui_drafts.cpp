@@ -97,6 +97,12 @@ void EditorUi::update_sidebar_visibility() {
   const bool visible = has_folder || !recovery_drafts_.empty();
   if (folder_sidebar_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, visible ? 1 : 0);
+  if (recovery_disclosure_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(recovery_disclosure_,
+                                             visible ? 1 : 0);
+  if (folder_disclosure_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_disclosure_,
+                                             has_folder ? 1 : 0);
   if (folder_heading_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_heading_,
                                              has_folder ? 1 : 0);
@@ -188,6 +194,7 @@ bool EditorUi::checkpoint_active_draft(bool wait_for_write) {
 }
 
 void EditorUi::discard_active_draft() {
+  if (active_open_document_ == nullptr) return;
   if (active_open_document_->draft_id.empty()) return;
   const std::string id = std::move(active_open_document_->draft_id);
   active_open_document_->draft_id.clear();
@@ -202,13 +209,16 @@ void EditorUi::discard_active_draft() {
 }
 
 void EditorUi::open_recovery_draft_now(std::string id) {
-  if (id.empty() || id == active_open_document_->draft_id) return;
+  if (id.empty() || (active_open_document_ != nullptr &&
+                     id == active_open_document_->draft_id))
+    return;
   const std::string path = draft_store_.path_for(id);
   if (path.empty()) {
     set_status(_("Unable to recover this draft."));
     return;
   }
-  if (document_ != nullptr && !document_->has_path() &&
+  if (document_ != nullptr && active_open_document_ != nullptr &&
+      !document_->has_path() &&
       !active_open_document_->draft_id.empty() &&
       !checkpoint_active_draft(true))
     return;

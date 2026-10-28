@@ -576,6 +576,26 @@ msgstr "לא ניתן לקרוא את ערכת הנושא הפעילה."
 msgid "Unable to register editor shortcuts."
 msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך."
 
+#: src/editor_ui_actions.cpp
+msgid "No file is open."
+msgstr "אין קובץ פתוח."
+
+#: src/editor_ui.cpp:99
+msgid "Edit menu"
+msgstr "תפריט עריכה"
+
+#: src/editor_ui.cpp:152
+msgid "Unsaved drafts"
+msgstr "טיוטות שלא נשמרו"
+
+#: src/editor_ui.cpp:160
+msgid "Open directory"
+msgstr "תיקייה פתוחה"
+
+#: src/editor_ui_menu.cpp
+msgid "Unable to open the Edit menu."
+msgstr "לא ניתן לפתוח את תפריט העריכה."
+
 #~ msgid "Save or revert this document before opening another."
 #~ msgstr "יש לשמור את המסמך או לבטל את השינויים לפני פתיחת מסמך אחר."
 

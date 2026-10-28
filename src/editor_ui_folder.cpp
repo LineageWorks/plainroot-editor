@@ -1,6 +1,7 @@
 #include "editor_ui.hpp"
 
 #include <plainroot/i18n/i18n.h>
+#include <plainroot/ui/content.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -71,6 +72,8 @@ void EditorUi::start_folder_listing(std::string path) {
   }
   pending_folder_path_ = std::move(path);
   folder_listing_pending_ = true;
+  if (folder_disclosure_ != nullptr)
+    (void)plainroot_ui_disclosure_set_expanded_v1(folder_disclosure_, 1);
   update_sidebar_visibility();
   set_status(_("Loading folder…"));
   if (window_ != nullptr)
@@ -121,6 +124,8 @@ void EditorUi::complete_folder_listing(
 
   clear_folder_file_items();
   folder_path_ = std::move(pending_folder_path_);
+  if (folder_disclosure_ != nullptr)
+    (void)plainroot_ui_disclosure_set_expanded_v1(folder_disclosure_, 1);
   for (std::size_t index = 0; index < listing.size(); ++index) {
     plainroot::core::filesystem::Entry entry;
     if (listing.get(index, entry) != PLAINROOT_CORE_FS_OK ||
@@ -183,15 +188,16 @@ void EditorUi::clear_folder_file_items() {
 }
 
 void EditorUi::update_sidebar_selection() {
-  if (document_ == nullptr) return;
   for (const auto& [button, id] : recovery_draft_ids_) {
-    const auto style = id == active_open_document_->draft_id
+    const auto style = active_open_document_ != nullptr &&
+                               id == active_open_document_->draft_id
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);
   }
   for (const auto& [button, path] : folder_file_paths_) {
-    const auto style = path == document_->path()
+    const auto style = document_ != nullptr && document_->has_path() &&
+                               path == document_->path()
                            ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);

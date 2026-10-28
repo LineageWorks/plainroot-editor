@@ -56,6 +56,10 @@ bool EditorUi::build_prompt_dialog(std::string* error) {
 }
 
 void EditorUi::show_go_to_line_prompt() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   const char* title = _("Go to Line");
   const char* action = _("Go");
   (void)plainroot_ui_widget_set_text_v1(
@@ -80,6 +84,10 @@ void EditorUi::show_go_to_line_prompt() {
 }
 
 void EditorUi::accept_prompt() {
+  if (document_ == nullptr || text_area_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   const char* utf8 = nullptr;
   std::uint32_t utf8_length = 0;
   if (plainroot_ui_text_field_get_text_v1(
@@ -111,6 +119,10 @@ void EditorUi::accept_prompt() {
 }
 
 void EditorUi::save(bool save_as) {
+  if (document_ == nullptr || active_open_document_ == nullptr) {
+    set_status(_("No file is open."));
+    return;
+  }
   if (save_as) {
     show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
     return;
@@ -216,12 +228,17 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
     pending_open_draft_id_.clear();
     pending_open_replaces_active_ = false;
     if (text_area_ != nullptr)
-      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
+      (void)plainroot_ui_widget_set_enabled_v1(
+          text_area_, document_ != nullptr ? 1 : 0);
     report_file_error(result, "open");
   }
 }
 
 bool EditorUi::save_to(std::string path, bool overwrite_external) {
+  if (document_ == nullptr || active_open_document_ == nullptr) {
+    set_status(_("No file is open."));
+    return false;
+  }
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return false;
