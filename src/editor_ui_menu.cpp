@@ -201,7 +201,7 @@ void EditorUi::activate_file_action(FileAction action) {
 void EditorUi::perform_file_action(FileAction action) {
   switch (action) {
     case FileAction::new_document:
-      if (create_open_document(true)) set_status(_("New document."));
+      if (create_open_document()) set_status(_("New document."));
       return;
     case FileAction::open:
       show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_OPEN_FILES);

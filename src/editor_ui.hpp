@@ -163,7 +163,7 @@ class EditorUi final {
   OpenDocument* find_open_document_by_path(const std::string& path) const;
   OpenDocument* find_open_document_by_draft(const std::string& id) const;
   bool activate_open_document(std::uint64_t id);
-  bool create_open_document(bool initial_draft);
+  bool create_open_document();
   void request_close_open_document(std::uint64_t id);
   void close_open_document(std::uint64_t id);
   void clear_open_document_items();

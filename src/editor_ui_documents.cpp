@@ -101,7 +101,7 @@ bool EditorUi::activate_open_document(std::uint64_t id) {
   return true;
 }
 
-bool EditorUi::create_open_document(bool initial_draft) {
+bool EditorUi::create_open_document() {
   if (document_ != nullptr && !document_->has_path() &&
       active_open_document_ != nullptr &&
       !active_open_document_->draft_id.empty() &&
@@ -117,7 +117,6 @@ bool EditorUi::create_open_document(bool initial_draft) {
     document_ = &state->document;
     start_file_watch({});
     sync_text_area();
-    if (initial_draft) update_active_draft(true);
     refresh_open_documents();
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_accessibility_perform_action_v1(

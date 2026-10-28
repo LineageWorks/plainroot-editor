@@ -92,7 +92,7 @@ bool DraftStore::initialize(std::function<void()> wakeup, std::string* error) {
   return true;
 }
 
-bool DraftStore::list(std::vector<Entry>* entries, std::string* error) const {
+bool DraftStore::list(std::vector<Entry>* entries, std::string* error) {
   if (entries == nullptr || !initialized_) {
     if (error != nullptr) *error = "The editor draft cache is unavailable.";
     return false;
@@ -125,6 +125,12 @@ bool DraftStore::list(std::vector<Entry>* entries, std::string* error) const {
           metadata.kind != PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE ||
           metadata.size_bytes > PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES)
         continue;
+      if (metadata.size_bytes == 0) {
+        // Empty drafts have no recoverable content; prune stale ones instead
+        // of showing them as untitled documents.
+        remove(entry.id);
+        continue;
+      }
       entry.modified_seconds = metadata.modified_unix_seconds;
       entry.modified_nanoseconds = metadata.modified_nanoseconds;
       found.push_back(std::move(entry));

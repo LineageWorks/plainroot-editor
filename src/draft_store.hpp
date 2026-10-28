@@ -32,7 +32,7 @@ class DraftStore final {
 
   bool initialize(std::function<void()> wakeup, std::string* error);
   bool available() const { return initialized_; }
-  bool list(std::vector<Entry>* entries, std::string* error) const;
+  bool list(std::vector<Entry>* entries, std::string* error);
   std::string create_id() const;
   std::string path_for(std::string_view id) const;
   bool schedule(std::string_view id, std::string_view contents,
