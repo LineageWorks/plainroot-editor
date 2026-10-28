@@ -27,6 +27,7 @@ bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
 
 void EditorUi::clear_recovery_draft_items() {
   recovery_draft_ids_.clear();
+  recovery_draft_close_ids_.clear();
   for (auto* item : recovery_draft_items_) {
     if (item == nullptr) continue;
     if (recovery_draft_list_ != nullptr)
@@ -48,7 +49,14 @@ void EditorUi::refresh_recovery_drafts() {
       auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
       auto* button = plainroot_ui_button_create_v1(
           context_, label, length(label), 0.0F, button_activated, this);
-      if (item == nullptr || button == nullptr ||
+      char close_label[1024]{};
+      std::snprintf(close_label, sizeof(close_label), _("Close %s"), label);
+      auto* close_button = plainroot_ui_icon_button_create_v1(
+          context_, PLAINROOT_UI_ICON_CLOSE, close_label,
+          length(close_label), 0.0F, button_activated, this);
+      if (item == nullptr || button == nullptr || close_button == nullptr ||
+          plainroot_ui_widget_set_text_direction_v1(item, text_direction_) !=
+              PLAINROOT_UI_RESULT_OK ||
           plainroot_ui_button_set_style_v1(
               button, PLAINROOT_UI_BUTTON_STYLE_FLAT) !=
               PLAINROOT_UI_RESULT_OK ||
@@ -56,24 +64,44 @@ void EditorUi::refresh_recovery_drafts() {
               PLAINROOT_UI_RESULT_OK ||
           plainroot_ui_widget_set_text_direction_v1(button, text_direction_) !=
               PLAINROOT_UI_RESULT_OK ||
-          !append_child(item, button) ||
-          !append_child(recovery_draft_list_, item)) {
+          plainroot_ui_widget_set_tooltip_v1(
+              close_button, close_label, length(close_label)) !=
+              PLAINROOT_UI_RESULT_OK) {
+        if (button != nullptr)
+          (void)plainroot_ui_widget_destroy_subtree_v1(button);
+        if (close_button != nullptr)
+          (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
         if (item != nullptr)
           (void)plainroot_ui_widget_destroy_subtree_v1(item);
-        else if (button != nullptr)
+        set_status(_("Unable to build the recovery draft list."));
+        break;
+      }
+      const bool button_attached = append_child(item, button);
+      const bool close_attached =
+          button_attached && append_child(item, close_button);
+      const bool item_attached =
+          close_attached && append_child(recovery_draft_list_, item);
+      if (!item_attached) {
+        if (!button_attached)
           (void)plainroot_ui_widget_destroy_subtree_v1(button);
+        if (!close_attached)
+          (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
+        (void)plainroot_ui_widget_destroy_subtree_v1(item);
         set_status(_("Unable to build the recovery draft list."));
         break;
       }
       try {
         recovery_draft_items_.push_back(item);
         recovery_draft_ids_.emplace(button, recovery_drafts_[index].id);
+        recovery_draft_close_ids_.emplace(close_button,
+                                          recovery_drafts_[index].id);
       } catch (...) {
         recovery_draft_items_.erase(
             std::remove(recovery_draft_items_.begin(),
                         recovery_draft_items_.end(), item),
             recovery_draft_items_.end());
         recovery_draft_ids_.erase(button);
+        recovery_draft_close_ids_.erase(close_button);
         (void)plainroot_ui_widget_destroy_subtree_v1(item);
         set_status(_("Unable to build the recovery draft list."));
         break;

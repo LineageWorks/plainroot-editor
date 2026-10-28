@@ -224,8 +224,12 @@ class EditorUi final {
   plainroot_ui_widget* folder_empty_label_ = nullptr;
   std::vector<plainroot_ui_widget*> folder_file_items_;
   std::unordered_map<plainroot_ui_widget*, std::string> folder_file_paths_;
+  std::unordered_map<plainroot_ui_widget*, std::string>
+      folder_file_close_paths_;
   std::vector<plainroot_ui_widget*> recovery_draft_items_;
   std::unordered_map<plainroot_ui_widget*, std::string> recovery_draft_ids_;
+  std::unordered_map<plainroot_ui_widget*, std::string>
+      recovery_draft_close_ids_;
   std::vector<DraftStore::Entry> recovery_drafts_;
   plainroot_ui_widget* status_label_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;

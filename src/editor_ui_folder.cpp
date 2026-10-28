@@ -4,6 +4,7 @@
 #include <plainroot/ui/content.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <filesystem>
 #include <string_view>
 #include <utility>
@@ -149,35 +150,63 @@ void EditorUi::complete_folder_listing(
         !valid_utf8(entry.name))
       continue;
 
+    const std::string name(entry.name);
     auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
     auto* button = plainroot_ui_button_create_v1(
-        context_, entry.name.data(), length(entry.name), 0.0F,
-        button_activated, this);
-    if (item == nullptr || button == nullptr ||
+        context_, name.data(), length(name), 0.0F, button_activated, this);
+    char close_label[1024]{};
+    std::snprintf(close_label, sizeof(close_label), _("Close %s"),
+                  name.c_str());
+    auto* close_button = plainroot_ui_icon_button_create_v1(
+        context_, PLAINROOT_UI_ICON_CLOSE, close_label, length(close_label),
+        0.0F, button_activated, this);
+    if (item == nullptr || button == nullptr || close_button == nullptr ||
+        plainroot_ui_widget_set_text_direction_v1(item, text_direction_) !=
+            PLAINROOT_UI_RESULT_OK ||
         plainroot_ui_button_set_style_v1(
             button, PLAINROOT_UI_BUTTON_STYLE_FLAT) != PLAINROOT_UI_RESULT_OK ||
         plainroot_ui_widget_set_flex_v1(button, 1.0F) !=
             PLAINROOT_UI_RESULT_OK ||
-        !append_child(item, button) || !append_child(folder_file_list_, item)) {
+        plainroot_ui_widget_set_tooltip_v1(
+            close_button, close_label, length(close_label)) !=
+            PLAINROOT_UI_RESULT_OK) {
+      if (button != nullptr)
+        (void)plainroot_ui_widget_destroy_subtree_v1(button);
+      if (close_button != nullptr)
+        (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
       if (item != nullptr)
         (void)plainroot_ui_widget_destroy_subtree_v1(item);
-      else if (button != nullptr)
-        (void)plainroot_ui_widget_destroy_subtree_v1(button);
       set_status(_("Unable to build the folder file list."));
       break;
     }
 
-    const std::string name(entry.name);
+    const bool button_attached = append_child(item, button);
+    const bool close_attached =
+        button_attached && append_child(item, close_button);
+    const bool item_attached =
+        close_attached && append_child(folder_file_list_, item);
+    if (!item_attached) {
+      if (!button_attached)
+        (void)plainroot_ui_widget_destroy_subtree_v1(button);
+      if (!close_attached)
+        (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
+      (void)plainroot_ui_widget_destroy_subtree_v1(item);
+      set_status(_("Unable to build the folder file list."));
+      break;
+    }
+
     const std::string path =
         (std::filesystem::path(folder_path_) / name).native();
     try {
       folder_file_items_.push_back(item);
       folder_file_paths_.emplace(button, path);
+      folder_file_close_paths_.emplace(close_button, path);
     } catch (...) {
       folder_file_items_.erase(
           std::remove(folder_file_items_.begin(), folder_file_items_.end(), item),
           folder_file_items_.end());
       folder_file_paths_.erase(button);
+      folder_file_close_paths_.erase(close_button);
       (void)plainroot_ui_widget_destroy_subtree_v1(item);
       set_status(_("Unable to build the folder file list."));
       break;
@@ -194,6 +223,7 @@ void EditorUi::complete_folder_listing(
 
 void EditorUi::clear_folder_file_items() {
   folder_file_paths_.clear();
+  folder_file_close_paths_.clear();
   for (auto* item : folder_file_items_) {
     if (item == nullptr) continue;
     if (folder_file_list_ != nullptr)
@@ -214,6 +244,12 @@ void EditorUi::update_sidebar_selection() {
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);
   }
+  for (const auto& [button, id] : recovery_draft_close_ids_) {
+    const bool is_open = find_open_document_by_draft(id) != nullptr;
+    (void)plainroot_ui_widget_set_visible_v1(button, is_open ? 1 : 0);
+    (void)plainroot_ui_widget_set_enabled_v1(
+        button, is_open && !open_pending_ && !folder_listing_pending_ ? 1 : 0);
+  }
   for (const auto& [button, path] : folder_file_paths_) {
     const auto* open_document = find_open_document_by_path(path);
     const auto style = active_open_document_ != nullptr &&
@@ -223,6 +259,12 @@ void EditorUi::update_sidebar_selection() {
                            ? PLAINROOT_UI_BUTTON_STYLE_OUTLINED
                            : PLAINROOT_UI_BUTTON_STYLE_FLAT;
     (void)plainroot_ui_button_set_style_v1(button, style);
+  }
+  for (const auto& [button, path] : folder_file_close_paths_) {
+    const bool is_open = find_open_document_by_path(path) != nullptr;
+    (void)plainroot_ui_widget_set_visible_v1(button, is_open ? 1 : 0);
+    (void)plainroot_ui_widget_set_enabled_v1(
+        button, is_open && !open_pending_ && !folder_listing_pending_ ? 1 : 0);
   }
 }
 

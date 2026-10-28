@@ -79,6 +79,20 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     request_close_open_document(found->second);
     return;
   }
+  if (const auto found = folder_file_close_paths_.find(widget);
+      found != folder_file_close_paths_.end()) {
+    if (auto* opened = find_open_document_by_path(found->second);
+        opened != nullptr)
+      request_close_open_document(opened->id);
+    return;
+  }
+  if (const auto found = recovery_draft_close_ids_.find(widget);
+      found != recovery_draft_close_ids_.end()) {
+    if (auto* opened = find_open_document_by_draft(found->second);
+        opened != nullptr)
+      request_close_open_document(opened->id);
+    return;
+  }
   if (const auto found = open_document_select_ids_.find(widget);
       found != open_document_select_ids_.end()) {
     (void)activate_open_document(found->second);
