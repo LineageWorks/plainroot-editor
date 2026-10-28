@@ -118,7 +118,7 @@ void EditorUi::refresh_recovery_drafts() {
 }
 
 void EditorUi::update_sidebar_visibility() {
-  const bool has_folder = !folder_path_.empty() || folder_listing_pending_;
+  const bool has_folder = !folder_path_.empty();
   const bool has_open_documents = !open_documents_.empty();
   const bool visible =
       has_open_documents || has_folder || !recovery_drafts_.empty();
@@ -137,22 +137,26 @@ void EditorUi::update_sidebar_visibility() {
     const bool folder_open = !folder_path_.empty();
     (void)plainroot_ui_widget_set_visible_v1(folder_close_button_,
                                              folder_open ? 1 : 0);
-    (void)plainroot_ui_widget_set_enabled_v1(
-        folder_close_button_, folder_open && !folder_listing_pending_ ? 1 : 0);
+    (void)plainroot_ui_widget_set_enabled_v1(folder_close_button_,
+                                             folder_open ? 1 : 0);
   }
   if (folder_heading_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_heading_,
                                              has_folder ? 1 : 0);
-  if (folder_file_list_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(folder_file_list_,
-                                             has_folder ? 1 : 0);
-  if (folder_empty_label_ != nullptr)
+  if (folder_tree_ != nullptr)
+    (void)plainroot_ui_widget_set_visible_v1(folder_tree_, has_folder ? 1 : 0);
+  if (folder_empty_label_ != nullptr) {
+    plainroot_ui_tree_node_info_v1 root_info{};
+    root_info.struct_size = sizeof(root_info);
+    const bool empty = folder_root_node_id_ != 0 && folder_tree_ != nullptr &&
+        plainroot_ui_tree_get_node_info_v1(
+            folder_tree_, folder_root_node_id_, &root_info) ==
+            PLAINROOT_UI_RESULT_OK &&
+        root_info.children_state == PLAINROOT_UI_TREE_CHILDREN_LOADED &&
+        root_info.child_count == 0;
     (void)plainroot_ui_widget_set_visible_v1(
-        folder_empty_label_,
-        !folder_path_.empty() && folder_file_items_.empty() &&
-                !folder_listing_pending_
-            ? 1
-            : 0);
+        folder_empty_label_, empty ? 1 : 0);
+  }
 }
 
 void EditorUi::update_active_draft(bool create_if_empty) {

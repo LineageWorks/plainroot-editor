@@ -164,7 +164,10 @@ bool EditorUi::build(std::string* error) {
   folder_heading_ = plainroot_ui_label_create_v1(
       context_, _("Files"), length(_("Files")),
       PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
-  folder_file_list_ = plainroot_ui_list_create_v1(context_, 1.0F);
+  const char* folder_tree_name = _("Files in selected folder");
+  folder_tree_ = plainroot_ui_tree_create_v1(
+      context_, folder_tree_name, length(folder_tree_name), 1.0F,
+      tree_event, this);
   const char* empty_folder_message = _("No files in this folder.");
   folder_empty_label_ = plainroot_ui_label_create_v1(
       context_, empty_folder_message, length(empty_folder_message),
@@ -176,7 +179,7 @@ bool EditorUi::build(std::string* error) {
       open_documents_disclosure_ == nullptr || open_documents_list_ == nullptr ||
       recovery_disclosure_ == nullptr || folder_disclosure_ == nullptr ||
       recovery_draft_list_ == nullptr || folder_close_button_ == nullptr ||
-      folder_heading_ == nullptr || folder_file_list_ == nullptr ||
+      folder_heading_ == nullptr || folder_tree_ == nullptr ||
       folder_empty_label_ == nullptr) {
     set_error(error, _("Unable to create the editor interface."));
     return false;
@@ -204,7 +207,7 @@ bool EditorUi::build(std::string* error) {
       !append(recovery_disclosure_, recovery_draft_list_, error) ||
       !append(sidebar_scroll_content_, folder_disclosure_, error) ||
       !append(folder_disclosure_, folder_heading_, error) ||
-      !append(folder_disclosure_, folder_file_list_, error) ||
+      !append(folder_disclosure_, folder_tree_, error) ||
       !append(folder_disclosure_, folder_empty_label_, error) ||
       !append(editor_pane_, editor_area_, error))
     return false;
@@ -213,6 +216,8 @@ bool EditorUi::build(std::string* error) {
           PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_text_direction_v1(
           folder_disclosure_, text_direction_) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_text_direction_v1(
+          folder_tree_, text_direction_) != PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_tooltip_v1(
           folder_close_button_, close_folder_label,
           length(close_folder_label)) != PLAINROOT_UI_RESULT_OK) {
@@ -227,9 +232,6 @@ bool EditorUi::build(std::string* error) {
       open_documents_list_, _("Open files"), length(_("Open files")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
       recovery_draft_list_, _("Unsaved drafts"), length(_("Unsaved drafts")));
-  (void)plainroot_ui_widget_set_accessible_name_v1(
-      folder_file_list_, _("Files in selected folder"),
-      length(_("Files in selected folder")));
   const auto& text = document_->text();
   text_area_ = plainroot_ui_text_area_create_v1(
       context_, text.data(), static_cast<std::uint32_t>(text.size()), nullptr,

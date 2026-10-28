@@ -176,8 +176,7 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
 }
 
 void EditorUi::activate_file_action(FileAction action) {
-  if ((open_pending_ || folder_listing_pending_) &&
-      action != FileAction::exit) {
+  if (open_pending_ && action != FileAction::exit) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }

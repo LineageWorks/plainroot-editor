@@ -130,7 +130,7 @@ bool EditorUi::create_open_document(bool initial_draft) {
 }
 
 void EditorUi::request_close_open_document(std::uint64_t id) {
-  if (open_pending_ || folder_listing_pending_) {
+  if (open_pending_) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }

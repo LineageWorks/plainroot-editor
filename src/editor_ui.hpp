@@ -6,6 +6,7 @@
 #include <plainroot/core/filesystem_async.hpp>
 #include <plainroot/toolkit/toolkit.h>
 #include <plainroot/ui/style.h>
+#include <plainroot/ui/tree.h>
 
 #include <atomic>
 #include <cstddef>
@@ -65,9 +66,29 @@ class EditorUi final {
     bool file_watch_available = true;
   };
 
+  struct FolderNode final {
+    std::uint64_t id = 0;
+    std::uint64_t parent_id = 0;
+    std::uint64_t sibling_order = 0;
+    std::string path;
+    std::string name;
+    bool directory = false;
+    std::uint64_t open_document_id = 0;
+    bool close_action_enabled = false;
+  };
+
+  struct PendingFolderLoad final {
+    plainroot::core::filesystem::AsyncRequest request;
+    std::uint64_t node_id = 0;
+    std::uint64_t request_token = 0;
+    std::uint64_t folder_generation = 0;
+  };
+
   enum class UnsavedChoice { none, save, discard, cancel };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
+  static void tree_event(void* user_data, plainroot_ui_widget* tree,
+                         const plainroot_ui_tree_event_v1* event);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
   static void unsaved_dialog_dismissed(void* user_data, std::uint32_t reason);
   static void file_menu_action_activated(void* user_data,
@@ -121,10 +142,15 @@ class EditorUi final {
   void open_next_queued_path();
   void start_folder_listing(std::string path);
   void close_folder();
-  void complete_folder_listing(
+  void handle_tree_event(const plainroot_ui_tree_event_v1* event);
+  void start_folder_children_load(std::uint64_t node_id,
+                                  std::uint64_t request_token);
+  void complete_folder_children_load(
+      std::uint64_t request_token,
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
-  void clear_folder_file_items();
+  void clear_folder_tree();
+  void update_folder_tree_rows();
   void clear_recovery_draft_items();
   void refresh_recovery_drafts();
   void update_sidebar_visibility();
@@ -173,7 +199,7 @@ class EditorUi final {
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   DraftStore draft_store_;
   plainroot::core::filesystem::AsyncRequest open_request_;
-  plainroot::core::filesystem::AsyncRequest folder_list_request_;
+  std::unordered_map<std::uint64_t, PendingFolderLoad> folder_loads_;
   std::jthread file_watch_thread_;
   int file_watch_stop_fd_ = -1;
   std::atomic_bool filesystem_dispatch_posted_ = false;
@@ -184,12 +210,15 @@ class EditorUi final {
   std::string pending_open_draft_id_;
   std::deque<std::string> queued_open_paths_;
   std::string folder_path_;
-  std::string pending_folder_path_;
+  std::unordered_map<std::uint64_t, FolderNode> folder_nodes_;
+  std::unordered_map<std::string, std::uint64_t> folder_node_ids_by_path_;
+  std::uint64_t folder_root_node_id_ = 0;
+  std::uint64_t next_folder_node_id_ = 1;
+  std::uint64_t folder_generation_ = 0;
   std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
   bool pending_open_is_draft_ = false;
   bool pending_open_replaces_active_ = false;
-  bool folder_listing_pending_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
@@ -220,12 +249,8 @@ class EditorUi final {
   plainroot_ui_widget* folder_disclosure_ = nullptr;
   plainroot_ui_widget* folder_close_button_ = nullptr;
   plainroot_ui_widget* folder_heading_ = nullptr;
-  plainroot_ui_widget* folder_file_list_ = nullptr;
+  plainroot_ui_widget* folder_tree_ = nullptr;
   plainroot_ui_widget* folder_empty_label_ = nullptr;
-  std::vector<plainroot_ui_widget*> folder_file_items_;
-  std::unordered_map<plainroot_ui_widget*, std::string> folder_file_paths_;
-  std::unordered_map<plainroot_ui_widget*, std::string>
-      folder_file_close_paths_;
   std::vector<plainroot_ui_widget*> recovery_draft_items_;
   std::unordered_map<plainroot_ui_widget*, std::string> recovery_draft_ids_;
   std::unordered_map<plainroot_ui_widget*, std::string>

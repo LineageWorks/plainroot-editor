@@ -23,6 +23,13 @@ void EditorUi::button_activated(void* user_data, plainroot_ui_widget* widget) {
   if (self != nullptr) self->activate_button(widget);
 }
 
+void EditorUi::tree_event(void* user_data, plainroot_ui_widget* tree,
+                          const plainroot_ui_tree_event_v1* event) {
+  (void)tree;
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self != nullptr) self->handle_tree_event(event);
+}
+
 void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self == nullptr || self->syncing_text_ || widget != self->text_area_ ||
@@ -73,17 +80,10 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     close_folder();
     return;
   }
-  if (open_pending_ || folder_listing_pending_) return;
+  if (open_pending_) return;
   if (const auto found = open_document_close_ids_.find(widget);
       found != open_document_close_ids_.end()) {
     request_close_open_document(found->second);
-    return;
-  }
-  if (const auto found = folder_file_close_paths_.find(widget);
-      found != folder_file_close_paths_.end()) {
-    if (auto* opened = find_open_document_by_path(found->second);
-        opened != nullptr)
-      request_close_open_document(opened->id);
     return;
   }
   if (const auto found = recovery_draft_close_ids_.find(widget);
@@ -106,11 +106,6 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     } else {
       open_recovery_draft_now(found->second);
     }
-    return;
-  }
-  if (const auto found = folder_file_paths_.find(widget);
-      found != folder_file_paths_.end()) {
-    submit_open_path(found->second);
     return;
   }
   if (document_ == nullptr &&

@@ -22,9 +22,9 @@ bool EditorUi::initialize_file_operations(
 
   plainroot_core_fs_async_executor_options_v1 options{};
   options.struct_size = sizeof(options);
-  options.worker_count = 1;
-  options.maximum_queued_requests = 1;
-  options.maximum_pending_requests = 1;
+  options.worker_count = 2;
+  options.maximum_queued_requests = 64;
+  options.maximum_pending_requests = 64;
   // The filesystem executor reserves the read limit plus the copied path.
   options.maximum_pending_bytes =
       Document::kMaximumFileBytes + PLAINROOT_CORE_FS_ASYNC_MAX_PATH_BYTES;
@@ -61,16 +61,17 @@ void EditorUi::shutdown_file_operations() {
   stop_file_watch();
   if (filesystem_executor_.notification_fd() >= 0) {
     if (open_pending_) (void)open_request_.cancel();
-    if (folder_listing_pending_) (void)folder_list_request_.cancel();
+    for (auto& [token, load] : folder_loads_) {
+      (void)token;
+      (void)load.request.cancel();
+    }
     (void)filesystem_executor_.close();
     open_request_ = {};
-    folder_list_request_ = {};
+    folder_loads_.clear();
   }
   draft_store_.shutdown();
   pending_file_chooser_mode_ = 0;
   queued_open_paths_.clear();
-  folder_listing_pending_ = false;
-  pending_folder_path_.clear();
   application_ = nullptr;
 }
 
@@ -113,6 +114,7 @@ void EditorUi::complete_open(
     plainroot_core_fs_result_v1 result, std::int32_t native_error) {
   (void)native_error;
   open_pending_ = false;
+  if (!shutting_down_filesystem_.load()) update_sidebar_selection();
   const std::string path = std::move(pending_open_path_);
   pending_open_path_.clear();
   const bool is_draft = pending_open_is_draft_;

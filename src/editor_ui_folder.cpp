@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -54,55 +55,99 @@ bool valid_utf8(std::string_view text) {
   return true;
 }
 
-bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
-  return parent != nullptr && child != nullptr &&
-         plainroot_ui_widget_add_child_v1(parent, child) ==
-             PLAINROOT_UI_RESULT_OK;
+void complete_load_error(plainroot_ui_widget* tree, std::uint64_t node_id,
+                         std::uint64_t token, const char* message) {
+  if (tree == nullptr || message == nullptr) return;
+  std::uint8_t accepted = 0;
+  (void)plainroot_ui_tree_complete_children_v1(
+      tree, node_id, token, nullptr, 0, PLAINROOT_UI_TREE_CHILDREN_ERROR,
+      message, length(message), &accepted);
 }
 
-} // namespace
+}  // namespace
 
 void EditorUi::start_folder_listing(std::string path) {
-  if (open_pending_ || folder_listing_pending_) {
+  if (open_pending_) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }
-  if (path.empty()) {
+  if (path.empty() || !valid_utf8(path)) {
     set_status(_("Select a folder to continue."));
     return;
   }
-  pending_folder_path_ = std::move(path);
-  folder_listing_pending_ = true;
+
+  clear_folder_tree();
+  ++folder_generation_;
+  if (folder_generation_ == 0) ++folder_generation_;
+  folder_path_ = std::move(path);
+
+  std::string name = std::filesystem::path(folder_path_).filename().native();
+  if (name.empty()) name = folder_path_;
+  if (!valid_utf8(name) || next_folder_node_id_ == 0 ||
+      next_folder_node_id_ == std::numeric_limits<std::uint64_t>::max()) {
+    folder_path_.clear();
+    set_status(_("Unable to list this folder."));
+    update_sidebar_visibility();
+    return;
+  }
+
+  FolderNode root;
+  root.id = next_folder_node_id_++;
+  root.path = folder_path_;
+  root.name = std::move(name);
+  root.directory = true;
+  const std::uint64_t root_id = root.id;
+
+  plainroot_ui_tree_node_v1 descriptor{};
+  descriptor.struct_size = sizeof(descriptor);
+  descriptor.id = root.id;
+  descriptor.sibling_order = 0;
+  descriptor.label_utf8 = root.name.data();
+  descriptor.label_length = length(root.name);
+  descriptor.description_utf8 = root.path.data();
+  descriptor.description_length = length(root.path);
+  descriptor.icon = PLAINROOT_UI_ICON_FOLDER;
+  descriptor.enabled = 1;
+  descriptor.visible = 1;
+  descriptor.selectable = 1;
+  descriptor.can_have_children = 1;
+  descriptor.expanded = 1;
+  descriptor.children_state = PLAINROOT_UI_TREE_CHILDREN_UNLOADED;
+
+  try {
+    folder_nodes_.emplace(root.id, root);
+    folder_node_ids_by_path_.emplace(root.path, root.id);
+  } catch (...) {
+    folder_nodes_.clear();
+    folder_node_ids_by_path_.clear();
+    folder_path_.clear();
+    set_status(_("Unable to list this folder."));
+    update_sidebar_visibility();
+    return;
+  }
+  folder_root_node_id_ = root_id;
+  if (plainroot_ui_tree_apply_nodes_v1(folder_tree_, &descriptor, 1) !=
+      PLAINROOT_UI_RESULT_OK) {
+    clear_folder_tree();
+    folder_path_.clear();
+    set_status(_("Unable to list this folder."));
+    update_sidebar_visibility();
+    return;
+  }
   if (folder_disclosure_ != nullptr)
     (void)plainroot_ui_disclosure_set_expanded_v1(folder_disclosure_, 1);
   update_sidebar_visibility();
+  update_sidebar_selection();
   set_status(_("Loading folder…"));
   if (window_ != nullptr)
     (void)plainroot_toolkit_window_request_redraw(window_);
-
-  const auto result = filesystem_executor_.list_directory(
-      pending_folder_path_, folder_list_request_,
-      [this](plainroot::core::filesystem::AsyncRequest& request,
-             plainroot_core_fs_result_v1 completion_result,
-             std::int32_t native_error) {
-        complete_folder_listing(request, completion_result, native_error);
-      });
-  if (result != PLAINROOT_CORE_FS_OK) {
-    folder_listing_pending_ = false;
-    folder_list_request_ = {};
-    pending_folder_path_.clear();
-    update_sidebar_visibility();
-    set_status(_("Unable to list this folder."));
-  }
 }
 
 void EditorUi::close_folder() {
-  if (folder_listing_pending_) {
-    set_status(_("Please wait for the current file operation to finish."));
-    return;
-  }
   if (folder_path_.empty()) return;
-  clear_folder_file_items();
+  clear_folder_tree();
+  ++folder_generation_;
+  if (folder_generation_ == 0) ++folder_generation_;
   folder_path_.clear();
   update_sidebar_visibility();
   update_sidebar_selection();
@@ -111,126 +156,262 @@ void EditorUi::close_folder() {
     (void)plainroot_toolkit_window_request_redraw(window_);
 }
 
-void EditorUi::complete_folder_listing(
+void EditorUi::clear_folder_tree() {
+  for (auto& [token, load] : folder_loads_) {
+    if (load.folder_generation != folder_generation_) continue;
+    if (folder_tree_ != nullptr)
+      (void)plainroot_ui_tree_cancel_children_v1(
+          folder_tree_, load.node_id, token);
+    (void)load.request.cancel();
+  }
+  if (folder_tree_ != nullptr && folder_root_node_id_ != 0) {
+    const std::uint64_t root_id = folder_root_node_id_;
+    (void)plainroot_ui_tree_remove_nodes_v1(folder_tree_, &root_id, 1);
+  }
+  folder_nodes_.clear();
+  folder_node_ids_by_path_.clear();
+  folder_root_node_id_ = 0;
+  if (folder_tree_ != nullptr)
+    (void)plainroot_ui_tree_set_selected_v1(folder_tree_, 0);
+}
+
+void EditorUi::handle_tree_event(const plainroot_ui_tree_event_v1* event) {
+  if (event == nullptr) return;
+  if (event->kind == PLAINROOT_UI_TREE_EVENT_CHILDREN_REQUESTED) {
+    start_folder_children_load(event->node_id, event->request_token);
+    return;
+  }
+  const auto found = folder_nodes_.find(event->node_id);
+  if (found == folder_nodes_.end()) return;
+  if (event->kind == PLAINROOT_UI_TREE_EVENT_NODE_ACTIVATED) {
+    if (found->second.directory) {
+      plainroot_ui_tree_node_info_v1 information{};
+      information.struct_size = sizeof(information);
+      if (plainroot_ui_tree_get_node_info_v1(
+              folder_tree_, event->node_id, &information) ==
+          PLAINROOT_UI_RESULT_OK)
+        (void)plainroot_ui_tree_set_expanded_v1(
+            folder_tree_, event->node_id, information.expanded ? 0U : 1U);
+      return;
+    }
+    submit_open_path(found->second.path);
+    return;
+  }
+  if (event->kind == PLAINROOT_UI_TREE_EVENT_ACTION_ACTIVATED &&
+      event->action_id == 1) {
+    if (auto* open = find_open_document_by_path(found->second.path);
+        open != nullptr)
+      request_close_open_document(open->id);
+  }
+}
+
+void EditorUi::start_folder_children_load(std::uint64_t node_id,
+                                          std::uint64_t request_token) {
+  const auto node = folder_nodes_.find(node_id);
+  if (node == folder_nodes_.end() || !node->second.directory ||
+      request_token == 0 || folder_tree_ == nullptr)
+    return;
+
+  PendingFolderLoad load;
+  load.node_id = node_id;
+  load.request_token = request_token;
+  load.folder_generation = folder_generation_;
+  try {
+    auto [pending, inserted] = folder_loads_.emplace(request_token,
+                                                     std::move(load));
+    if (!inserted) return;
+    const auto result = filesystem_executor_.list_directory(
+        node->second.path, pending->second.request,
+        [this, request_token](
+            plainroot::core::filesystem::AsyncRequest& request,
+            plainroot_core_fs_result_v1 completion_result,
+            std::int32_t native_error) {
+          complete_folder_children_load(request_token, request,
+                                        completion_result, native_error);
+        });
+    if (result != PLAINROOT_CORE_FS_OK) {
+      const auto pending_generation = pending->second.folder_generation;
+      folder_loads_.erase(pending);
+      const char* message = _("Unable to list this folder.");
+      if (pending_generation == folder_generation_)
+        complete_load_error(folder_tree_, node_id, request_token, message);
+      set_status(message);
+      update_sidebar_visibility();
+      return;
+    }
+    if (node_id == folder_root_node_id_)
+      set_status(_("Loading folder…"));
+    update_sidebar_visibility();
+    if (window_ != nullptr)
+      (void)plainroot_toolkit_window_request_redraw(window_);
+  } catch (...) {
+    folder_loads_.erase(request_token);
+    const char* message = _("Unable to list this folder.");
+    complete_load_error(folder_tree_, node_id, request_token, message);
+    set_status(message);
+  }
+}
+
+void EditorUi::complete_folder_children_load(
+    std::uint64_t request_token,
     plainroot::core::filesystem::AsyncRequest& request,
     plainroot_core_fs_result_v1 result, std::int32_t native_error) {
   (void)native_error;
-  folder_listing_pending_ = false;
-  if (shutting_down_filesystem_.load()) {
-    folder_list_request_ = {};
-    pending_folder_path_.clear();
+  const auto pending = folder_loads_.find(request_token);
+  if (pending == folder_loads_.end()) return;
+  const std::uint64_t node_id = pending->second.node_id;
+  const std::uint64_t generation = pending->second.folder_generation;
+  if (generation != folder_generation_ || shutting_down_filesystem_.load()) {
+    folder_loads_.erase(pending);
+    return;
+  }
+  const auto parent = folder_nodes_.find(node_id);
+  if (parent == folder_nodes_.end()) {
+    folder_loads_.erase(pending);
     return;
   }
   if (result != PLAINROOT_CORE_FS_OK) {
-    set_status(_("Unable to list this folder."));
-    folder_list_request_ = {};
-    pending_folder_path_.clear();
+    const char* message = _("Unable to list this folder.");
+    complete_load_error(folder_tree_, node_id, request_token, message);
+    folder_loads_.erase(pending);
+    set_status(message);
     update_sidebar_visibility();
+    if (window_ != nullptr)
+      (void)plainroot_toolkit_window_request_redraw(window_);
     return;
   }
 
   plainroot::core::filesystem::DirectoryListing listing;
   result = request.take_listing(listing);
   if (result != PLAINROOT_CORE_FS_OK) {
-    set_status(_("Unable to list this folder."));
-    folder_list_request_ = {};
-    pending_folder_path_.clear();
-    update_sidebar_visibility();
+    const char* message = _("Unable to list this folder.");
+    complete_load_error(folder_tree_, node_id, request_token, message);
+    folder_loads_.erase(pending);
+    set_status(message);
     return;
   }
 
-  clear_folder_file_items();
-  folder_path_ = std::move(pending_folder_path_);
-  if (folder_disclosure_ != nullptr)
-    (void)plainroot_ui_disclosure_set_expanded_v1(folder_disclosure_, 1);
-  for (std::size_t index = 0; index < listing.size(); ++index) {
-    plainroot::core::filesystem::Entry entry;
-    if (listing.get(index, entry) != PLAINROOT_CORE_FS_OK ||
-        entry.kind != PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE ||
-        !valid_utf8(entry.name))
-      continue;
+  try {
+    std::vector<FolderNode> added_nodes;
+    std::vector<plainroot_ui_tree_node_v1> descriptors;
+    std::vector<plainroot_ui_tree_action_v1> actions;
+    std::vector<std::string> action_names;
+    added_nodes.reserve(listing.size());
+    descriptors.reserve(listing.size());
+    actions.reserve(listing.size());
+    action_names.reserve(listing.size());
 
-    const std::string name(entry.name);
-    auto* item = plainroot_ui_list_item_create_v1(context_, 0.0F);
-    auto* button = plainroot_ui_button_create_v1(
-        context_, name.data(), length(name), 0.0F, button_activated, this);
-    char close_label[1024]{};
-    std::snprintf(close_label, sizeof(close_label), _("Close %s"),
-                  name.c_str());
-    auto* close_button = plainroot_ui_icon_button_create_v1(
-        context_, PLAINROOT_UI_ICON_CLOSE, close_label, length(close_label),
-        0.0F, button_activated, this);
-    if (item == nullptr || button == nullptr || close_button == nullptr ||
-        plainroot_ui_widget_set_text_direction_v1(item, text_direction_) !=
-            PLAINROOT_UI_RESULT_OK ||
-        plainroot_ui_button_set_style_v1(
-            button, PLAINROOT_UI_BUTTON_STYLE_FLAT) != PLAINROOT_UI_RESULT_OK ||
-        plainroot_ui_widget_set_flex_v1(button, 1.0F) !=
-            PLAINROOT_UI_RESULT_OK ||
-        plainroot_ui_widget_set_tooltip_v1(
-            close_button, close_label, length(close_label)) !=
-            PLAINROOT_UI_RESULT_OK) {
-      if (button != nullptr)
-        (void)plainroot_ui_widget_destroy_subtree_v1(button);
-      if (close_button != nullptr)
-        (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
-      if (item != nullptr)
-        (void)plainroot_ui_widget_destroy_subtree_v1(item);
-      set_status(_("Unable to build the folder file list."));
-      break;
+    for (std::size_t index = 0; index < listing.size(); ++index) {
+      plainroot::core::filesystem::Entry entry;
+      if (listing.get(index, entry) != PLAINROOT_CORE_FS_OK ||
+          (entry.kind != PLAINROOT_CORE_FS_ENTRY_DIRECTORY &&
+           entry.kind != PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE) ||
+          entry.name.empty() || !valid_utf8(entry.name))
+        continue;
+      if (next_folder_node_id_ == 0 ||
+          next_folder_node_id_ == std::numeric_limits<std::uint64_t>::max())
+        throw std::bad_alloc();
+
+      FolderNode child;
+      child.id = next_folder_node_id_++;
+      child.parent_id = node_id;
+      child.sibling_order = index;
+      child.name.assign(entry.name);
+      child.path = (std::filesystem::path(parent->second.path) /
+                    std::filesystem::path(child.name)).native();
+      child.directory = entry.kind == PLAINROOT_CORE_FS_ENTRY_DIRECTORY;
+      if (!child.directory) {
+        if (auto* open = find_open_document_by_path(child.path); open != nullptr) {
+          child.open_document_id = open->id;
+          child.close_action_enabled = !open_pending_;
+        }
+      }
+      added_nodes.push_back(std::move(child));
+      const auto& stored = added_nodes.back();
+
+      plainroot_ui_tree_node_v1 descriptor{};
+      descriptor.struct_size = sizeof(descriptor);
+      descriptor.id = stored.id;
+      descriptor.parent_id = stored.parent_id;
+      descriptor.sibling_order = stored.sibling_order;
+      descriptor.label_utf8 = stored.name.data();
+      descriptor.label_length = length(stored.name);
+      descriptor.description_utf8 = stored.path.data();
+      descriptor.description_length = length(stored.path);
+      descriptor.icon = stored.directory ? PLAINROOT_UI_ICON_FOLDER
+                                         : PLAINROOT_UI_ICON_INSERT_DRIVE_FILE;
+      descriptor.enabled = 1;
+      descriptor.visible = 1;
+      descriptor.selectable = 1;
+      descriptor.can_have_children = stored.directory ? 1U : 0U;
+      descriptor.expanded = 0;
+      descriptor.children_state = stored.directory
+          ? PLAINROOT_UI_TREE_CHILDREN_UNLOADED
+          : PLAINROOT_UI_TREE_CHILDREN_LOADED;
+      if (!stored.directory) {
+        char accessible_name[1024]{};
+        std::snprintf(accessible_name, sizeof(accessible_name), _("Close %s"),
+                      stored.name.c_str());
+        action_names.emplace_back(accessible_name);
+        plainroot_ui_tree_action_v1 action{};
+        action.struct_size = sizeof(action);
+        action.id = 1;
+        action.icon = PLAINROOT_UI_ICON_CLOSE;
+        action.accessible_name_utf8 = action_names.back().data();
+        action.accessible_name_length = length(action_names.back());
+        action.flags = stored.open_document_id != 0
+            ? PLAINROOT_UI_TREE_ACTION_VISIBLE |
+                  (stored.close_action_enabled
+                       ? static_cast<std::uint32_t>(
+                             PLAINROOT_UI_TREE_ACTION_ENABLED)
+                       : 0U)
+            : 0U;
+        actions.push_back(action);
+        descriptor.actions = &actions.back();
+        descriptor.action_count = 1;
+      }
+      descriptors.push_back(descriptor);
     }
 
-    const bool button_attached = append_child(item, button);
-    const bool close_attached =
-        button_attached && append_child(item, close_button);
-    const bool item_attached =
-        close_attached && append_child(folder_file_list_, item);
-    if (!item_attached) {
-      if (!button_attached)
-        (void)plainroot_ui_widget_destroy_subtree_v1(button);
-      if (!close_attached)
-        (void)plainroot_ui_widget_destroy_subtree_v1(close_button);
-      (void)plainroot_ui_widget_destroy_subtree_v1(item);
-      set_status(_("Unable to build the folder file list."));
-      break;
+    auto next_nodes = folder_nodes_;
+    auto next_paths = folder_node_ids_by_path_;
+    next_nodes.reserve(next_nodes.size() + added_nodes.size());
+    next_paths.reserve(next_paths.size() + added_nodes.size());
+    for (const auto& child : added_nodes) {
+      if (!next_nodes.emplace(child.id, child).second ||
+          !next_paths.emplace(child.path, child.id).second)
+        throw std::bad_alloc();
     }
 
-    const std::string path =
-        (std::filesystem::path(folder_path_) / name).native();
-    try {
-      folder_file_items_.push_back(item);
-      folder_file_paths_.emplace(button, path);
-      folder_file_close_paths_.emplace(close_button, path);
-    } catch (...) {
-      folder_file_items_.erase(
-          std::remove(folder_file_items_.begin(), folder_file_items_.end(), item),
-          folder_file_items_.end());
-      folder_file_paths_.erase(button);
-      folder_file_close_paths_.erase(close_button);
-      (void)plainroot_ui_widget_destroy_subtree_v1(item);
-      set_status(_("Unable to build the folder file list."));
-      break;
+    std::uint8_t accepted = 0;
+    const auto completion_result = plainroot_ui_tree_complete_children_v1(
+        folder_tree_, node_id, request_token, descriptors.data(),
+        descriptors.size(), PLAINROOT_UI_TREE_CHILDREN_LOADED, nullptr, 0,
+        &accepted);
+    if (completion_result == PLAINROOT_UI_RESULT_OK && accepted != 0) {
+      folder_nodes_.swap(next_nodes);
+      folder_node_ids_by_path_.swap(next_paths);
+      folder_loads_.erase(pending);
+      update_sidebar_selection();
+      update_sidebar_visibility();
+      if (node_id == folder_root_node_id_)
+        set_status(_("Folder opened."));
+      if (window_ != nullptr)
+        (void)plainroot_toolkit_window_request_redraw(window_);
+      return;
     }
+    const char* message = _("Unable to list this folder.");
+    folder_loads_.erase(pending);
+    if (completion_result != PLAINROOT_UI_RESULT_OK)
+      complete_load_error(folder_tree_, node_id, request_token, message);
+    set_status(message);
+  } catch (...) {
+    const char* message = _("Unable to list this folder.");
+    complete_load_error(folder_tree_, node_id, request_token, message);
+    folder_loads_.erase(request_token);
+    set_status(message);
   }
-
-  update_sidebar_selection();
   update_sidebar_visibility();
-  set_status(_("Folder opened."));
-  if (window_ != nullptr)
-    (void)plainroot_toolkit_window_request_redraw(window_);
-  folder_list_request_ = {};
-}
-
-void EditorUi::clear_folder_file_items() {
-  folder_file_paths_.clear();
-  folder_file_close_paths_.clear();
-  for (auto* item : folder_file_items_) {
-    if (item == nullptr) continue;
-    if (folder_file_list_ != nullptr)
-      (void)plainroot_ui_widget_remove_child_v1(folder_file_list_, item);
-    (void)plainroot_ui_widget_destroy_subtree_v1(item);
-  }
-  folder_file_items_.clear();
 }
 
 void EditorUi::update_sidebar_selection() {
@@ -248,24 +429,130 @@ void EditorUi::update_sidebar_selection() {
     const bool is_open = find_open_document_by_draft(id) != nullptr;
     (void)plainroot_ui_widget_set_visible_v1(button, is_open ? 1 : 0);
     (void)plainroot_ui_widget_set_enabled_v1(
-        button, is_open && !open_pending_ && !folder_listing_pending_ ? 1 : 0);
+        button, is_open && !open_pending_ ? 1 : 0);
   }
-  for (const auto& [button, path] : folder_file_paths_) {
-    const auto* open_document = find_open_document_by_path(path);
-    const auto style = active_open_document_ != nullptr &&
-                               open_document == active_open_document_
-                           ? PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL
-                       : open_document != nullptr
-                           ? PLAINROOT_UI_BUTTON_STYLE_OUTLINED
-                           : PLAINROOT_UI_BUTTON_STYLE_FLAT;
-    (void)plainroot_ui_button_set_style_v1(button, style);
-  }
-  for (const auto& [button, path] : folder_file_close_paths_) {
-    const bool is_open = find_open_document_by_path(path) != nullptr;
-    (void)plainroot_ui_widget_set_visible_v1(button, is_open ? 1 : 0);
-    (void)plainroot_ui_widget_set_enabled_v1(
-        button, is_open && !open_pending_ && !folder_listing_pending_ ? 1 : 0);
+  update_folder_tree_rows();
+}
+
+void EditorUi::update_folder_tree_rows() {
+  if (folder_tree_ == nullptr || folder_nodes_.empty()) return;
+  try {
+    struct RowUpdate {
+      std::uint64_t id;
+      std::uint64_t open_document_id;
+      bool close_action_enabled;
+    };
+    std::vector<RowUpdate> updates;
+    updates.reserve(open_documents_.size() + 1U);
+    for (const auto& [id, node] : folder_nodes_) {
+      if (node.directory) continue;
+      std::uint64_t open_document_id = node.open_document_id;
+      if (open_document_id == 0) {
+        if (const auto* open = find_open_document_by_path(node.path);
+            open != nullptr)
+          open_document_id = open->id;
+      }
+      if (open_document_id != 0 &&
+          find_open_document(open_document_id) == nullptr)
+        open_document_id = 0;
+      const bool enabled = open_document_id != 0 && !open_pending_;
+      if (node.open_document_id != open_document_id ||
+          node.close_action_enabled != enabled)
+        updates.push_back({id, open_document_id, enabled});
+    }
+
+    std::vector<plainroot_ui_tree_node_v1> descriptors;
+    std::vector<plainroot_ui_tree_action_v1> actions;
+    std::vector<std::string> action_names;
+    descriptors.reserve(updates.size());
+    actions.reserve(updates.size());
+    action_names.reserve(updates.size());
+    for (const RowUpdate& update : updates) {
+      const auto& node = folder_nodes_.at(update.id);
+      char accessible_name[1024]{};
+      std::snprintf(accessible_name, sizeof(accessible_name), _("Close %s"),
+                    node.name.c_str());
+      action_names.emplace_back(accessible_name);
+      plainroot_ui_tree_action_v1 action{};
+      action.struct_size = sizeof(action);
+      action.id = 1;
+      action.icon = PLAINROOT_UI_ICON_CLOSE;
+      action.accessible_name_utf8 = action_names.back().data();
+      action.accessible_name_length = length(action_names.back());
+      action.flags = update.open_document_id != 0
+          ? PLAINROOT_UI_TREE_ACTION_VISIBLE |
+                (update.close_action_enabled
+                     ? static_cast<std::uint32_t>(
+                           PLAINROOT_UI_TREE_ACTION_ENABLED)
+                     : 0U)
+          : 0U;
+      actions.push_back(action);
+
+      plainroot_ui_tree_node_v1 descriptor{};
+      descriptor.struct_size = sizeof(descriptor);
+      descriptor.id = node.id;
+      descriptor.parent_id = node.parent_id;
+      descriptor.sibling_order = node.sibling_order;
+      descriptor.label_utf8 = node.name.data();
+      descriptor.label_length = length(node.name);
+      descriptor.description_utf8 = node.path.data();
+      descriptor.description_length = length(node.path);
+      descriptor.icon = PLAINROOT_UI_ICON_INSERT_DRIVE_FILE;
+      descriptor.enabled = 1;
+      descriptor.visible = 1;
+      descriptor.selectable = 1;
+      descriptor.children_state = PLAINROOT_UI_TREE_CHILDREN_LOADED;
+      descriptor.actions = &actions.back();
+      descriptor.action_count = 1;
+      descriptors.push_back(descriptor);
+    }
+    if (!descriptors.empty() &&
+        plainroot_ui_tree_apply_nodes_v1(folder_tree_, descriptors.data(),
+                                         descriptors.size()) ==
+            PLAINROOT_UI_RESULT_OK) {
+      for (const RowUpdate& update : updates) {
+        auto& node = folder_nodes_.at(update.id);
+        node.open_document_id = update.open_document_id;
+        node.close_action_enabled = update.close_action_enabled;
+      }
+    }
+
+    std::uint64_t selected = 0;
+    if (active_open_document_ != nullptr &&
+        active_open_document_->document.has_path()) {
+      const auto found = folder_node_ids_by_path_.find(
+          active_open_document_->document.path());
+      if (found != folder_node_ids_by_path_.end()) {
+        auto node = folder_nodes_.find(found->second);
+        if (node != folder_nodes_.end() && !node->second.directory) {
+          std::uint64_t parent_id = node->second.parent_id;
+          while (parent_id != 0) {
+            plainroot_ui_tree_node_info_v1 information{};
+            information.struct_size = sizeof(information);
+            if (plainroot_ui_tree_get_node_info_v1(
+                    folder_tree_, parent_id, &information) !=
+                PLAINROOT_UI_RESULT_OK)
+              break;
+            if (!information.expanded)
+              (void)plainroot_ui_tree_set_expanded_v1(folder_tree_, parent_id,
+                                                     1);
+            const auto ancestor = folder_nodes_.find(parent_id);
+            parent_id = ancestor == folder_nodes_.end()
+                ? 0 : ancestor->second.parent_id;
+          }
+          plainroot_ui_tree_node_info_v1 information{};
+          information.struct_size = sizeof(information);
+          if (plainroot_ui_tree_get_node_info_v1(
+                  folder_tree_, node->first, &information) ==
+                  PLAINROOT_UI_RESULT_OK && information.visible)
+            selected = node->first;
+        }
+      }
+    }
+    (void)plainroot_ui_tree_set_selected_v1(folder_tree_, selected);
+  } catch (...) {
+    set_status(_("Unable to list this folder."));
   }
 }
 
-} // namespace plainroot::editor
+}  // namespace plainroot::editor

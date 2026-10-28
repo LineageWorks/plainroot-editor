@@ -140,7 +140,7 @@ void EditorUi::save(bool save_as) {
 }
 
 void EditorUi::submit_open_path(std::string path, bool replace_active) {
-  if (open_pending_ || folder_listing_pending_) return;
+  if (open_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
@@ -158,7 +158,7 @@ void EditorUi::submit_open_path(std::string path, bool replace_active) {
 }
 
 void EditorUi::submit_open_paths(std::vector<std::string> paths) {
-  if (open_pending_ || folder_listing_pending_) return;
+  if (open_pending_) return;
   queued_open_paths_.clear();
   for (auto& path : paths)
     if (!path.empty()) queued_open_paths_.push_back(std::move(path));
@@ -189,7 +189,7 @@ void EditorUi::open_next_queued_path() {
 
 void EditorUi::open_path_now(std::string path, bool recovery_draft,
                              std::string draft_id, bool replace_active) {
-  if (open_pending_ || folder_listing_pending_) return;
+  if (open_pending_) return;
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
@@ -211,6 +211,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
   pending_open_draft_id_ = recovery_draft ? std::move(draft_id) : std::string{};
   pending_open_replaces_active_ = replace_active;
   open_pending_ = true;
+  update_sidebar_selection();
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   set_status(_("Loading file…"));
@@ -227,6 +228,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
     pending_open_is_draft_ = false;
     pending_open_draft_id_.clear();
     pending_open_replaces_active_ = false;
+    update_sidebar_selection();
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(
           text_area_, document_ != nullptr ? 1 : 0);
