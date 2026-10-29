@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 20:49+0200\n"
+"POT-Creation-Date: 2026-10-28 22:26+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -634,6 +634,10 @@ msgstr "Das aktive Design konnte nicht gelesen werden."
 #: src/main.cpp:161
 msgid "Unable to register editor shortcuts."
 msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
+
+#: src/editor_ui_actions.cpp:365
+msgid "Unable to display the document."
+msgstr "Das Dokument kann nicht angezeigt werden."
 
 #~ msgid "Welcome to Plainroot Editor"
 #~ msgstr "Willkommen bei Plainroot Editor"

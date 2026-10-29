@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-28 20:49+0200\n"
+"POT-Creation-Date: 2026-10-28 22:26+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -626,6 +626,10 @@ msgstr "تعذّرت قراءة السمة النشطة."
 #: src/main.cpp:161
 msgid "Unable to register editor shortcuts."
 msgstr "تعذّر تسجيل اختصارات المحرّر."
+
+#: src/editor_ui_actions.cpp:365
+msgid "Unable to display the document."
+msgstr "تعذّر عرض المستند."
 
 #~ msgid "Welcome to Plainroot Editor"
 #~ msgstr "مرحبًا بك في محرر Plainroot"

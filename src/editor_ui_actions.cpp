@@ -348,9 +348,24 @@ void EditorUi::sync_text_area() {
   (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 0);
   (void)plainroot_ui_widget_set_visible_v1(text_area_, 1);
   const auto& text = document_->text();
-  (void)plainroot_ui_widget_set_enabled_v1(text_area_, open_pending_ ? 0 : 1);
-  (void)plainroot_ui_widget_set_text_v1(
+  const auto text_result = plainroot_ui_widget_set_text_v1(
       text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
+  if (text_result != PLAINROOT_UI_RESULT_OK) {
+    // Never leave another document's contents visible under the new title.
+    (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
+    (void)plainroot_ui_text_area_set_selection_v1(text_area_, 0, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    syncing_text_ = false;
+    update_title();
+    update_status_position();
+    update_sidebar_selection();
+    update_active_draft();
+    refresh_open_documents();
+    persist_session_state();
+    set_status(_("Unable to display the document."));
+    return;
+  }
+  (void)plainroot_ui_widget_set_enabled_v1(text_area_, open_pending_ ? 0 : 1);
   const auto selection = document_->selection();
   (void)plainroot_ui_text_area_set_selection_v1(
       text_area_, selection.anchor, selection.cursor);
