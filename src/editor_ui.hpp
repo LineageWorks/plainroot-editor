@@ -103,6 +103,8 @@ class EditorUi final {
                                          plainroot_ui_widget* action);
   static void edit_menu_action_activated(void* user_data,
                                          plainroot_ui_widget* action);
+  static void view_menu_action_activated(void* user_data,
+                                         plainroot_ui_widget* action);
   static void file_menu_item_activated(void* user_data,
                                        plainroot_ui_widget* item);
 
@@ -110,6 +112,7 @@ class EditorUi final {
   bool build_welcome_view(std::string* error);
   bool build_file_menu(std::string* error);
   bool build_edit_menu(std::string* error);
+  bool build_view_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
   bool build_find_dialog(std::string* error);
   bool build_unsaved_dialog(std::string* error);
@@ -242,6 +245,7 @@ class EditorUi final {
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
   plainroot_ui_widget* file_menu_ = nullptr;
   plainroot_ui_widget* edit_menu_ = nullptr;
+  plainroot_ui_widget* view_menu_ = nullptr;
   plainroot_ui_widget* file_menu_new_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_item_ = nullptr;
   plainroot_ui_widget* file_menu_open_folder_item_ = nullptr;
@@ -250,6 +254,8 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
   plainroot_ui_widget* file_menu_close_item_ = nullptr;
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
+  plainroot_ui_widget* view_menu_show_line_numbers_item_ = nullptr;
+  plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
   plainroot_ui_widget* welcome_view_ = nullptr;

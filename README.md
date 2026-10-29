@@ -36,7 +36,8 @@ editing and preview are planned for a later phase.
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
 - Open files up to 64 MiB. Larger files and streaming editing are later work.
 
-The text area owns interactive cursor movement and selection. The C++ document
+The text area owns interactive cursor movement and selection. Line numbers are
+available from the View menu and are hidden by default. The C++ document
 model owns file state, dirty tracking, edit history, search/replace operations,
 and conflict checks. Opening uses `plainroot-core`'s bounded asynchronous UTF-8
 read, so disk access does not block the application thread. Saving uses the
@@ -82,7 +83,7 @@ active document unchanged.
 Arrow keys, Ctrl+Arrow, Home, End, Page Up, Page Down, and Shift selection use
 the shared text-area behavior. Tab inserts a literal tab, rendered at
 four-column stops; Shift+Tab moves focus backward and Ctrl+Tab moves focus
-forward.
+forward. Use View → Show Line Numbers or Hide Line Numbers to control the gutter.
 
 ## Build and run
 

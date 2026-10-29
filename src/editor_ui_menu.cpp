@@ -109,6 +109,23 @@ bool EditorUi::build_edit_menu(std::string* error) {
          append(edit_menu_, revert_button_, error);
 }
 
+bool EditorUi::build_view_menu(std::string* error) {
+  view_menu_ = plainroot_ui_menu_create_v1(context_, nullptr, 0.0F);
+  view_menu_hide_line_numbers_item_ = plainroot_ui_menu_radio_item_create_v1(
+      context_, _("Hide Line Numbers"), length(_("Hide Line Numbers")), 1,
+      0.0F, file_menu_item_activated, this);
+  view_menu_show_line_numbers_item_ = plainroot_ui_menu_radio_item_create_v1(
+      context_, _("Show Line Numbers"), length(_("Show Line Numbers")), 0,
+      0.0F, file_menu_item_activated, this);
+  if (view_menu_ == nullptr || view_menu_hide_line_numbers_item_ == nullptr ||
+      view_menu_show_line_numbers_item_ == nullptr) {
+    if (error != nullptr) *error = _("Unable to create an editor control.");
+    return false;
+  }
+  return append(view_menu_, view_menu_hide_line_numbers_item_, error) &&
+         append(view_menu_, view_menu_show_line_numbers_item_, error);
+}
+
 void EditorUi::file_menu_action_activated(void* user_data,
                                           plainroot_ui_widget* action) {
   auto* self = static_cast<EditorUi*>(user_data);
@@ -123,6 +140,14 @@ void EditorUi::edit_menu_action_activated(void* user_data,
   if (self != nullptr)
     self->toggle_menu(self->edit_menu_, action,
                       _("Unable to open the Edit menu."));
+}
+
+void EditorUi::view_menu_action_activated(void* user_data,
+                                          plainroot_ui_widget* action) {
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self != nullptr)
+    self->toggle_menu(self->view_menu_, action,
+                      _("Unable to open the View menu."));
 }
 
 void EditorUi::file_menu_item_activated(void* user_data,
@@ -168,6 +193,22 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
     activate_file_action(FileAction::close);
   } else if (item == file_menu_exit_item_) {
     activate_file_action(FileAction::exit);
+  } else if (item == view_menu_show_line_numbers_item_ ||
+             item == view_menu_hide_line_numbers_item_) {
+    const bool show = item == view_menu_show_line_numbers_item_;
+    const auto result = plainroot_ui_text_area_set_line_numbers_v1(
+        text_area_, show ? 1U : 0U);
+    if (result != PLAINROOT_UI_RESULT_OK) {
+      set_status(_("Unable to change line number display."));
+      std::uint32_t enabled = 0;
+      if (plainroot_ui_text_area_get_line_numbers_v1(text_area_, &enabled) ==
+          PLAINROOT_UI_RESULT_OK) {
+        (void)plainroot_ui_menu_radio_item_set_selected_v1(
+            view_menu_show_line_numbers_item_, enabled);
+        (void)plainroot_ui_menu_radio_item_set_selected_v1(
+            view_menu_hide_line_numbers_item_, enabled == 0 ? 1U : 0U);
+      }
+    }
   } else if (item == undo_button_ || item == redo_button_ ||
              item == find_button_ || item == go_to_line_button_ ||
              item == revert_button_) {
