@@ -101,7 +101,6 @@ bool EditorUi::build(std::string* error) {
   const char* initial_title = _("Untitled");
   const char* file_menu_name = _("File menu");
   const char* edit_menu_name = _("Edit menu");
-  const char* view_menu_name = _("View menu");
   plainroot_toolkit_app_bar_action_v1 file_menu_action{};
   file_menu_action.struct_size = sizeof(file_menu_action);
   file_menu_action.icon = PLAINROOT_UI_ICON_MENU;
@@ -116,15 +115,8 @@ bool EditorUi::build(std::string* error) {
   edit_menu_action.accessible_name_length = length(edit_menu_name);
   edit_menu_action.activated = edit_menu_action_activated;
   edit_menu_action.user_data = this;
-  plainroot_toolkit_app_bar_action_v1 view_menu_action{};
-  view_menu_action.struct_size = sizeof(view_menu_action);
-  view_menu_action.icon = PLAINROOT_UI_ICON_MORE;
-  view_menu_action.accessible_name_utf8 = view_menu_name;
-  view_menu_action.accessible_name_length = length(view_menu_name);
-  view_menu_action.activated = view_menu_action_activated;
-  view_menu_action.user_data = this;
-  const std::array<plainroot_toolkit_app_bar_action_v1, 3> app_bar_actions = {
-      file_menu_action, edit_menu_action, view_menu_action};
+  const std::array<plainroot_toolkit_app_bar_action_v1, 2> app_bar_actions = {
+      file_menu_action, edit_menu_action};
   plainroot_toolkit_app_bar_options_v1 app_bar_options{};
   app_bar_options.struct_size = sizeof(app_bar_options);
   app_bar_options.title_utf8 = initial_title;

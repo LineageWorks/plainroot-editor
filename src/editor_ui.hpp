@@ -103,8 +103,6 @@ class EditorUi final {
                                          plainroot_ui_widget* action);
   static void edit_menu_action_activated(void* user_data,
                                          plainroot_ui_widget* action);
-  static void view_menu_action_activated(void* user_data,
-                                         plainroot_ui_widget* action);
   static void file_menu_item_activated(void* user_data,
                                        plainroot_ui_widget* item);
 
@@ -254,6 +252,7 @@ class EditorUi final {
   plainroot_ui_widget* file_menu_save_as_item_ = nullptr;
   plainroot_ui_widget* file_menu_close_item_ = nullptr;
   plainroot_ui_widget* file_menu_exit_item_ = nullptr;
+  plainroot_ui_widget* view_menu_item_ = nullptr;
   plainroot_ui_widget* view_menu_show_line_numbers_item_ = nullptr;
   plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;

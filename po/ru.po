@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 06:23+0200\n"
+"POT-Creation-Date: 2026-10-29 06:41+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -24,8 +24,8 @@ msgstr "Не удалось закрыть диалог выбора дейст�
 #: src/editor_ui_actions.cpp:127 src/editor_ui_actions.cpp:209
 #: src/editor_ui_actions.cpp:304 src/editor_ui_files.cpp:60
 #: src/editor_ui_files.cpp:88 src/editor_ui_files.cpp:123
-#: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:232
-#: src/editor_ui_menu.cpp:255 src/editor_ui_search.cpp:89
+#: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:236
+#: src/editor_ui_menu.cpp:259 src/editor_ui_search.cpp:89
 #: src/editor_ui_search.cpp:105 src/editor_ui_search.cpp:134
 #: src/editor_ui_search.cpp:175
 msgid "No file is open."
@@ -111,7 +111,7 @@ msgid "Unable to create a new document."
 msgstr "Не удалось создать новый документ."
 
 #: src/editor_ui_documents.cpp:113 src/editor_ui_folder.cpp:71
-#: src/editor_ui_files.cpp:153 src/editor_ui_menu.cpp:221
+#: src/editor_ui_files.cpp:153 src/editor_ui_menu.cpp:225
 msgid "Please wait for the current file operation to finish."
 msgstr "Дождитесь завершения текущей операции с файлом."
 
@@ -176,12 +176,12 @@ msgstr "Не удалось загрузить стандартную тему M
 msgid "Unable to resolve system fonts for the active language."
 msgstr "Не удалось найти системные шрифты для выбранного языка."
 
-#: src/editor_ui.cpp:80 src/editor_ui.cpp:194 src/editor_ui.cpp:278
+#: src/editor_ui.cpp:80 src/editor_ui.cpp:186 src/editor_ui.cpp:270
 msgid "Unable to create the editor interface."
 msgstr "Не удалось создать интерфейс редактора."
 
-#: src/editor_ui.cpp:92 src/editor_ui.cpp:138 src/editor_ui.cpp:200
-#: src/editor_ui.cpp:234
+#: src/editor_ui.cpp:92 src/editor_ui.cpp:130 src/editor_ui.cpp:192
+#: src/editor_ui.cpp:226 src/editor_ui_menu.cpp:135
 msgid "Unable to assemble the editor interface."
 msgstr "Не удалось собрать интерфейс редактора."
 
@@ -193,56 +193,52 @@ msgstr "Меню файла"
 msgid "Edit menu"
 msgstr "Меню редактирования"
 
-#: src/editor_ui.cpp:104
-msgid "View menu"
-msgstr "Меню «Вид»"
-
-#: src/editor_ui.cpp:160 src/editor_ui.cpp:242
+#: src/editor_ui.cpp:152 src/editor_ui.cpp:234
 msgid "Open files"
 msgstr "Открытые файлы"
 
-#: src/editor_ui.cpp:164 src/editor_ui.cpp:244
+#: src/editor_ui.cpp:156 src/editor_ui.cpp:236
 msgid "Unsaved drafts"
 msgstr "Несохранённые черновики"
 
-#: src/editor_ui.cpp:168
+#: src/editor_ui.cpp:160
 msgid "Open directory"
 msgstr "Открытая папка"
 
-#: src/editor_ui.cpp:170
+#: src/editor_ui.cpp:162
 msgid "Close folder"
 msgstr "Закрыть папку"
 
-#: src/editor_ui.cpp:175
+#: src/editor_ui.cpp:167
 msgid "Files"
 msgstr "Файлы"
 
-#: src/editor_ui.cpp:177
+#: src/editor_ui.cpp:169
 msgid "Files in selected folder"
 msgstr "Файлы в выбранной папке"
 
-#: src/editor_ui.cpp:181
+#: src/editor_ui.cpp:173
 msgid "No files in this folder."
 msgstr "В этой папке нет файлов."
 
-#: src/editor_ui.cpp:205
+#: src/editor_ui.cpp:197
 #, fuzzy
 msgid "Unable to add the folder close action."
 msgstr "Не удалось создать список файлов в папке."
 
-#: src/editor_ui.cpp:240
+#: src/editor_ui.cpp:232
 msgid "Editor sidebar"
 msgstr "Боковая панель редактора"
 
-#: src/editor_ui.cpp:259
+#: src/editor_ui.cpp:251
 msgid "Document text"
 msgstr "Текст документа"
 
-#: src/editor_ui.cpp:261
+#: src/editor_ui.cpp:253
 msgid "Unable to create the document editing area."
 msgstr "Не удалось создать область редактирования документа."
 
-#: src/editor_ui.cpp:266
+#: src/editor_ui.cpp:258
 msgid "Ready."
 msgstr "Готово."
 
@@ -489,8 +485,8 @@ msgstr "Закрыть"
 msgid "Exit"
 msgstr "Выход"
 
-#: src/editor_ui_menu.cpp:56 src/editor_ui_menu.cpp:99
-#: src/editor_ui_menu.cpp:122
+#: src/editor_ui_menu.cpp:56 src/editor_ui_menu.cpp:102
+#: src/editor_ui_menu.cpp:126
 msgid "Unable to create an editor control."
 msgstr "Не удалось создать элемент управления редактора."
 
@@ -506,39 +502,39 @@ msgstr "Повторить"
 msgid "Find and Replace"
 msgstr "Поиск и замена"
 
-#: src/editor_ui_menu.cpp:92
+#: src/editor_ui_menu.cpp:90
+msgid "View"
+msgstr "Вид"
+
+#: src/editor_ui_menu.cpp:94
 msgid "Revert"
 msgstr "Вернуть"
 
-#: src/editor_ui_menu.cpp:115
+#: src/editor_ui_menu.cpp:119
 msgid "Hide Line Numbers"
 msgstr "Скрыть номера строк"
 
-#: src/editor_ui_menu.cpp:118
+#: src/editor_ui_menu.cpp:122
 msgid "Show Line Numbers"
 msgstr "Показывать номера строк"
 
-#: src/editor_ui_menu.cpp:134
+#: src/editor_ui_menu.cpp:146
 msgid "Unable to open the File menu."
 msgstr "Не удалось открыть меню файла."
 
-#: src/editor_ui_menu.cpp:142
+#: src/editor_ui_menu.cpp:154
 msgid "Unable to open the Edit menu."
 msgstr "Не удалось открыть меню редактирования."
 
-#: src/editor_ui_menu.cpp:150
-msgid "Unable to open the View menu."
-msgstr ""
-
-#: src/editor_ui_menu.cpp:202
+#: src/editor_ui_menu.cpp:206
 msgid "Unable to change line number display."
 msgstr "Не удалось изменить отображение номеров строк."
 
-#: src/editor_ui_menu.cpp:245
+#: src/editor_ui_menu.cpp:249
 msgid "New document."
 msgstr "Создан новый документ."
 
-#: src/editor_ui_menu.cpp:259
+#: src/editor_ui_menu.cpp:263
 msgid "This document has no associated file."
 msgstr "У документа нет связанного файла."
 
@@ -652,6 +648,9 @@ msgstr "Не удалось прочитать активную тему."
 #: src/main.cpp:161
 msgid "Unable to register editor shortcuts."
 msgstr "Не удалось зарегистрировать сочетания клавиш редактора."
+
+#~ msgid "View menu"
+#~ msgstr "Меню «Вид»"
 
 #~ msgid "Welcome to Plainroot Editor"
 #~ msgstr "Добро пожаловать в редактор Plainroot"

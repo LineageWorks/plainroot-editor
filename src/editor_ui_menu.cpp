@@ -86,6 +86,8 @@ bool EditorUi::build_edit_menu(std::string* error) {
   go_to_line_button_ = plainroot_ui_menu_item_create_v1(
       context_, _("Go to Line"), length(_("Go to Line")), 0.0F,
       file_menu_item_activated, this);
+  view_menu_item_ = plainroot_ui_menu_item_create_v1(
+      context_, _("View"), length(_("View")), 0.0F, nullptr, nullptr);
   auto* navigation_separator =
       plainroot_ui_menu_separator_create_v1(context_, 0.0F);
   revert_button_ = plainroot_ui_menu_item_create_v1(
@@ -95,6 +97,7 @@ bool EditorUi::build_edit_menu(std::string* error) {
   if (edit_menu_ == nullptr || undo_button_ == nullptr ||
       redo_button_ == nullptr || history_separator == nullptr ||
       find_button_ == nullptr || go_to_line_button_ == nullptr ||
+      view_menu_item_ == nullptr ||
       navigation_separator == nullptr || revert_button_ == nullptr) {
     if (error != nullptr) *error = _("Unable to create an editor control.");
     return false;
@@ -105,6 +108,7 @@ bool EditorUi::build_edit_menu(std::string* error) {
          append(edit_menu_, history_separator, error) &&
          append(edit_menu_, find_button_, error) &&
          append(edit_menu_, go_to_line_button_, error) &&
+         append(edit_menu_, view_menu_item_, error) &&
          append(edit_menu_, navigation_separator, error) &&
          append(edit_menu_, revert_button_, error);
 }
@@ -122,8 +126,16 @@ bool EditorUi::build_view_menu(std::string* error) {
     if (error != nullptr) *error = _("Unable to create an editor control.");
     return false;
   }
-  return append(view_menu_, view_menu_hide_line_numbers_item_, error) &&
-         append(view_menu_, view_menu_show_line_numbers_item_, error);
+  if (!append(view_menu_, view_menu_hide_line_numbers_item_, error) ||
+      !append(view_menu_, view_menu_show_line_numbers_item_, error))
+    return false;
+  if (plainroot_ui_menu_item_set_submenu_v1(view_menu_item_, view_menu_) !=
+      PLAINROOT_UI_RESULT_OK) {
+    if (error != nullptr)
+      *error = _("Unable to assemble the editor interface.");
+    return false;
+  }
+  return true;
 }
 
 void EditorUi::file_menu_action_activated(void* user_data,
@@ -140,14 +152,6 @@ void EditorUi::edit_menu_action_activated(void* user_data,
   if (self != nullptr)
     self->toggle_menu(self->edit_menu_, action,
                       _("Unable to open the Edit menu."));
-}
-
-void EditorUi::view_menu_action_activated(void* user_data,
-                                          plainroot_ui_widget* action) {
-  auto* self = static_cast<EditorUi*>(user_data);
-  if (self != nullptr)
-    self->toggle_menu(self->view_menu_, action,
-                      _("Unable to open the View menu."));
 }
 
 void EditorUi::file_menu_item_activated(void* user_data,

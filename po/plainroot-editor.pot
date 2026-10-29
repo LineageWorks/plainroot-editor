@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 06:23+0200\n"
+"POT-Creation-Date: 2026-10-29 06:41+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -28,8 +28,8 @@ msgstr ""
 #: src/editor_ui_actions.cpp:127 src/editor_ui_actions.cpp:209
 #: src/editor_ui_actions.cpp:304 src/editor_ui_files.cpp:60
 #: src/editor_ui_files.cpp:88 src/editor_ui_files.cpp:123
-#: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:232
-#: src/editor_ui_menu.cpp:255 src/editor_ui_search.cpp:89
+#: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:236
+#: src/editor_ui_menu.cpp:259 src/editor_ui_search.cpp:89
 #: src/editor_ui_search.cpp:105 src/editor_ui_search.cpp:134
 #: src/editor_ui_search.cpp:175
 msgid "No file is open."
@@ -115,7 +115,7 @@ msgid "Unable to create a new document."
 msgstr ""
 
 #: src/editor_ui_documents.cpp:113 src/editor_ui_folder.cpp:71
-#: src/editor_ui_files.cpp:153 src/editor_ui_menu.cpp:221
+#: src/editor_ui_files.cpp:153 src/editor_ui_menu.cpp:225
 msgid "Please wait for the current file operation to finish."
 msgstr ""
 
@@ -180,12 +180,12 @@ msgstr ""
 msgid "Unable to resolve system fonts for the active language."
 msgstr ""
 
-#: src/editor_ui.cpp:80 src/editor_ui.cpp:194 src/editor_ui.cpp:278
+#: src/editor_ui.cpp:80 src/editor_ui.cpp:186 src/editor_ui.cpp:270
 msgid "Unable to create the editor interface."
 msgstr ""
 
-#: src/editor_ui.cpp:92 src/editor_ui.cpp:138 src/editor_ui.cpp:200
-#: src/editor_ui.cpp:234
+#: src/editor_ui.cpp:92 src/editor_ui.cpp:130 src/editor_ui.cpp:192
+#: src/editor_ui.cpp:226 src/editor_ui_menu.cpp:135
 msgid "Unable to assemble the editor interface."
 msgstr ""
 
@@ -197,55 +197,51 @@ msgstr ""
 msgid "Edit menu"
 msgstr ""
 
-#: src/editor_ui.cpp:104
-msgid "View menu"
-msgstr ""
-
-#: src/editor_ui.cpp:160 src/editor_ui.cpp:242
+#: src/editor_ui.cpp:152 src/editor_ui.cpp:234
 msgid "Open files"
 msgstr ""
 
-#: src/editor_ui.cpp:164 src/editor_ui.cpp:244
+#: src/editor_ui.cpp:156 src/editor_ui.cpp:236
 msgid "Unsaved drafts"
 msgstr ""
 
-#: src/editor_ui.cpp:168
+#: src/editor_ui.cpp:160
 msgid "Open directory"
 msgstr ""
 
-#: src/editor_ui.cpp:170
+#: src/editor_ui.cpp:162
 msgid "Close folder"
 msgstr ""
 
-#: src/editor_ui.cpp:175
+#: src/editor_ui.cpp:167
 msgid "Files"
 msgstr ""
 
-#: src/editor_ui.cpp:177
+#: src/editor_ui.cpp:169
 msgid "Files in selected folder"
 msgstr ""
 
-#: src/editor_ui.cpp:181
+#: src/editor_ui.cpp:173
 msgid "No files in this folder."
 msgstr ""
 
-#: src/editor_ui.cpp:205
+#: src/editor_ui.cpp:197
 msgid "Unable to add the folder close action."
 msgstr ""
 
-#: src/editor_ui.cpp:240
+#: src/editor_ui.cpp:232
 msgid "Editor sidebar"
 msgstr ""
 
-#: src/editor_ui.cpp:259
+#: src/editor_ui.cpp:251
 msgid "Document text"
 msgstr ""
 
-#: src/editor_ui.cpp:261
+#: src/editor_ui.cpp:253
 msgid "Unable to create the document editing area."
 msgstr ""
 
-#: src/editor_ui.cpp:266
+#: src/editor_ui.cpp:258
 msgid "Ready."
 msgstr ""
 
@@ -491,8 +487,8 @@ msgstr ""
 msgid "Exit"
 msgstr ""
 
-#: src/editor_ui_menu.cpp:56 src/editor_ui_menu.cpp:99
-#: src/editor_ui_menu.cpp:122
+#: src/editor_ui_menu.cpp:56 src/editor_ui_menu.cpp:102
+#: src/editor_ui_menu.cpp:126
 msgid "Unable to create an editor control."
 msgstr ""
 
@@ -508,39 +504,39 @@ msgstr ""
 msgid "Find and Replace"
 msgstr ""
 
-#: src/editor_ui_menu.cpp:92
+#: src/editor_ui_menu.cpp:90
+msgid "View"
+msgstr ""
+
+#: src/editor_ui_menu.cpp:94
 msgid "Revert"
 msgstr ""
 
-#: src/editor_ui_menu.cpp:115
+#: src/editor_ui_menu.cpp:119
 msgid "Hide Line Numbers"
 msgstr ""
 
-#: src/editor_ui_menu.cpp:118
+#: src/editor_ui_menu.cpp:122
 msgid "Show Line Numbers"
 msgstr ""
 
-#: src/editor_ui_menu.cpp:134
+#: src/editor_ui_menu.cpp:146
 msgid "Unable to open the File menu."
 msgstr ""
 
-#: src/editor_ui_menu.cpp:142
+#: src/editor_ui_menu.cpp:154
 msgid "Unable to open the Edit menu."
 msgstr ""
 
-#: src/editor_ui_menu.cpp:150
-msgid "Unable to open the View menu."
-msgstr ""
-
-#: src/editor_ui_menu.cpp:202
+#: src/editor_ui_menu.cpp:206
 msgid "Unable to change line number display."
 msgstr ""
 
-#: src/editor_ui_menu.cpp:245
+#: src/editor_ui_menu.cpp:249
 msgid "New document."
 msgstr ""
 
-#: src/editor_ui_menu.cpp:259
+#: src/editor_ui_menu.cpp:263
 msgid "This document has no associated file."
 msgstr ""
 
