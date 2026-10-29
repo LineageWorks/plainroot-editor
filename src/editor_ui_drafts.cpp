@@ -157,6 +157,7 @@ void EditorUi::update_sidebar_visibility() {
     (void)plainroot_ui_widget_set_visible_v1(
         folder_empty_label_, empty ? 1 : 0);
   }
+  update_file_navigation_layout(visible);
 }
 
 void EditorUi::update_active_draft(bool create_if_empty) {

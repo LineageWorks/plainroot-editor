@@ -35,7 +35,7 @@ class EditorUi final {
       plainroot_toolkit_application* application, std::string* error);
   void shutdown_file_operations();
   plainroot_ui_context* context() const { return context_; }
-  void attach_window(plainroot_toolkit_window* window) { window_ = window; }
+  bool attach_window(plainroot_toolkit_window* window);
   void open_initial_path(const std::string& path);
 
   static void shortcut_activated(void* user_data,
@@ -168,6 +168,18 @@ class EditorUi final {
   void clear_recovery_draft_items();
   void refresh_recovery_drafts();
   void update_sidebar_visibility();
+  void update_file_navigation_layout(bool has_content);
+  bool move_sidebar_to_compact_navigation(bool compact);
+  void toggle_file_navigation();
+  void show_file_navigation();
+  void dismiss_file_navigation(bool immediately = false);
+  void close_file_navigation_after_selection(bool focus_editor);
+  static void window_resized(
+      void* user_data, plainroot_toolkit_window* window,
+      const plainroot_toolkit_window_state_v1* state,
+      const plainroot_ui_rect_v1* content_bounds);
+  static void navigation_sheet_dismissed(void* user_data,
+                                         std::uint32_t reason);
   void update_active_draft(bool create_if_empty = false);
   bool checkpoint_active_draft(bool wait_for_write);
   void discard_active_draft();
@@ -238,6 +250,10 @@ class EditorUi final {
   bool has_restored_session_ = false;
   bool restoring_session_ = false;
   bool restore_has_opened_document_ = false;
+  bool compact_layout_ = false;
+  bool sidebar_expanded_ = true;
+  bool navigation_sheet_open_ = false;
+  bool focus_editor_after_navigation_sheet_close_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
@@ -258,6 +274,10 @@ class EditorUi final {
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
   plainroot_ui_widget* welcome_view_ = nullptr;
+  plainroot_ui_widget* file_navigation_toolbar_ = nullptr;
+  plainroot_ui_widget* file_navigation_button_ = nullptr;
+  plainroot_ui_widget* navigation_sheet_ = nullptr;
+  plainroot_ui_widget* navigation_sheet_close_button_ = nullptr;
   plainroot_ui_widget* welcome_open_file_button_ = nullptr;
   plainroot_ui_widget* welcome_new_document_button_ = nullptr;
   plainroot_ui_widget* welcome_open_folder_button_ = nullptr;
@@ -269,6 +289,7 @@ class EditorUi final {
   std::unordered_map<plainroot_ui_widget*, std::uint64_t>
       open_document_close_ids_;
   plainroot_ui_widget* editor_pane_ = nullptr;
+  plainroot_ui_widget* sidebar_slot_ = nullptr;
   plainroot_ui_widget* folder_sidebar_ = nullptr;
   plainroot_ui_widget* sidebar_scroll_content_ = nullptr;
   plainroot_ui_widget* recovery_disclosure_ = nullptr;

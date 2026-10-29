@@ -28,6 +28,7 @@ executable(
     'src/draft_store.cpp',
     'src/session_store.cpp',
     'src/editor_ui.cpp',
+    'src/editor_ui_adaptive.cpp',
     'src/editor_ui_welcome.cpp',
     'src/editor_ui_documents.cpp',
     'src/editor_ui_actions.cpp',

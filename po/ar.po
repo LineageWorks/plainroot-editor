@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 06:41+0200\n"
+"POT-Creation-Date: 2026-10-29 06:57+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -13,16 +13,16 @@ msgstr ""
 "Plural-Forms: nplurals=6; plural=(n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 "
 "&& n%100<=10 ? 3 : n%100>=11 ? 4 : 5);\n"
 
-#: src/editor_ui_actions.cpp:46 src/editor_ui_actions.cpp:53
+#: src/editor_ui_actions.cpp:47 src/editor_ui_actions.cpp:54
 msgid "The document change could not be recorded."
 msgstr "تعذّر تسجيل التغيير في المستند."
 
-#: src/editor_ui_actions.cpp:75
+#: src/editor_ui_actions.cpp:76
 msgid "Unable to close the save decision dialog."
 msgstr "تعذّر إغلاق مربع حوار قرار الحفظ."
 
-#: src/editor_ui_actions.cpp:127 src/editor_ui_actions.cpp:209
-#: src/editor_ui_actions.cpp:304 src/editor_ui_files.cpp:60
+#: src/editor_ui_actions.cpp:138 src/editor_ui_actions.cpp:220
+#: src/editor_ui_actions.cpp:322 src/editor_ui_files.cpp:60
 #: src/editor_ui_files.cpp:88 src/editor_ui_files.cpp:123
 #: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:236
 #: src/editor_ui_menu.cpp:259 src/editor_ui_search.cpp:89
@@ -31,78 +31,78 @@ msgstr "تعذّر إغلاق مربع حوار قرار الحفظ."
 msgid "No file is open."
 msgstr "لا يوجد ملف مفتوح."
 
-#: src/editor_ui_actions.cpp:135
+#: src/editor_ui_actions.cpp:146
 msgid "Edit undone."
 msgstr "تم التراجع عن التعديل."
 
-#: src/editor_ui_actions.cpp:137
+#: src/editor_ui_actions.cpp:148
 msgid "Nothing to undo."
 msgstr "لا توجد تعديلات للتراجع عنها."
 
-#: src/editor_ui_actions.cpp:146
+#: src/editor_ui_actions.cpp:157
 msgid "Edit redone."
 msgstr "تمت إعادة التعديل."
 
-#: src/editor_ui_actions.cpp:148
+#: src/editor_ui_actions.cpp:159
 msgid "Nothing to redo."
 msgstr "لا توجد تعديلات لإعادتها."
 
-#: src/editor_ui_actions.cpp:162
+#: src/editor_ui_actions.cpp:173
 msgid "The document has no unsaved changes."
 msgstr "لا توجد تغييرات غير محفوظة في المستند."
 
-#: src/editor_ui_actions.cpp:168
+#: src/editor_ui_actions.cpp:179
 msgid "Changes reverted."
 msgstr "تم التراجع عن التغييرات."
 
-#: src/editor_ui_actions.cpp:250 src/editor_ui_actions.cpp:257
-#: src/editor_ui_async.cpp:129 src/editor_ui_drafts.cpp:173
-#: src/editor_ui_drafts.cpp:192 src/editor_ui_drafts.cpp:208
-#: src/editor_ui_drafts.cpp:223 src/editor_ui_drafts.cpp:230
+#: src/editor_ui_actions.cpp:262 src/editor_ui_actions.cpp:269
+#: src/editor_ui_async.cpp:129 src/editor_ui_drafts.cpp:174
+#: src/editor_ui_drafts.cpp:193 src/editor_ui_drafts.cpp:209
+#: src/editor_ui_drafts.cpp:224 src/editor_ui_drafts.cpp:231
 msgid "Unable to save the recovery draft."
 msgstr "تعذّر حفظ مسودة الاستعادة."
 
-#: src/editor_ui_actions.cpp:275 src/main.cpp:133
+#: src/editor_ui_actions.cpp:287 src/main.cpp:135
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:278 src/editor_ui.cpp:101
+#: src/editor_ui_actions.cpp:295 src/editor_ui.cpp:101
 msgid "Untitled"
 msgstr "بلا عنوان"
 
-#: src/editor_ui_actions.cpp:287 src/editor_ui_dirty.cpp:99
+#: src/editor_ui_actions.cpp:305 src/editor_ui_dirty.cpp:99
 msgid "Overwrite"
 msgstr "استبدال"
 
-#: src/editor_ui_actions.cpp:288 src/editor_ui_chooser.cpp:76
+#: src/editor_ui_actions.cpp:306 src/editor_ui_chooser.cpp:76
 #: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:98
 #: src/editor_ui_menu.cpp:34
 msgid "Save"
 msgstr "حفظ"
 
-#: src/editor_ui_actions.cpp:308
+#: src/editor_ui_actions.cpp:326
 msgid "File changed on disk"
 msgstr "تغيّر الملف على القرص"
 
-#: src/editor_ui_actions.cpp:312
+#: src/editor_ui_actions.cpp:330
 msgid "File change monitoring unavailable"
 msgstr "تعذّرت مراقبة تغييرات الملف"
 
-#: src/editor_ui_actions.cpp:321
+#: src/editor_ui_actions.cpp:339
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "السطر %zu، العمود %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:322
+#: src/editor_ui_actions.cpp:340
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "السطر %zu، العمود %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:326
+#: src/editor_ui_actions.cpp:344
 msgid "Modified"
 msgstr "معدّل"
 
-#: src/editor_ui_actions.cpp:365
+#: src/editor_ui_actions.cpp:383
 msgid "Unable to display the document."
 msgstr "تعذّر عرض المستند."
 
@@ -124,8 +124,8 @@ msgstr "تم إغلاق المستند."
 msgid "Untitled file %zu"
 msgstr "ملف بلا عنوان %zu"
 
-#: src/editor_ui_documents.cpp:204 src/editor_ui_folder.cpp:355
-#: src/editor_ui_folder.cpp:475 src/editor_ui_drafts.cpp:53
+#: src/editor_ui_documents.cpp:204 src/editor_ui_folder.cpp:356
+#: src/editor_ui_folder.cpp:476 src/editor_ui_drafts.cpp:53
 #, c-format
 msgid "Close %s"
 msgstr "إغلاق %s"
@@ -151,7 +151,7 @@ msgstr "تعذّرت قراءة المسودات القابلة للاستعاد
 msgid "Unable to remove the saved recovery draft."
 msgstr "تعذّر حذف مسودة الاستعادة المحفوظة."
 
-#: src/editor_ui_async.cpp:169 src/editor_ui_drafts.cpp:257
+#: src/editor_ui_async.cpp:169 src/editor_ui_drafts.cpp:258
 msgid "Unable to recover this draft."
 msgstr "تعذّرت استعادة هذه المسودة."
 
@@ -176,12 +176,12 @@ msgstr "تعذّر تحميل سمة Material الافتراضية."
 msgid "Unable to resolve system fonts for the active language."
 msgstr "تعذّر العثور على خطوط النظام للغة النشطة."
 
-#: src/editor_ui.cpp:80 src/editor_ui.cpp:186 src/editor_ui.cpp:270
+#: src/editor_ui.cpp:80 src/editor_ui.cpp:210 src/editor_ui.cpp:319
 msgid "Unable to create the editor interface."
 msgstr "تعذّر إنشاء واجهة المحرّر."
 
-#: src/editor_ui.cpp:92 src/editor_ui.cpp:130 src/editor_ui.cpp:192
-#: src/editor_ui.cpp:226 src/editor_ui_menu.cpp:135
+#: src/editor_ui.cpp:92 src/editor_ui.cpp:130 src/editor_ui.cpp:234
+#: src/editor_ui.cpp:275 src/editor_ui_menu.cpp:135 src/main.cpp:162
 msgid "Unable to assemble the editor interface."
 msgstr "تعذّر تكوين واجهة المحرّر."
 
@@ -193,54 +193,69 @@ msgstr "قائمة الملف"
 msgid "Edit menu"
 msgstr "قائمة التحرير"
 
-#: src/editor_ui.cpp:152 src/editor_ui.cpp:234
-msgid "Open files"
-msgstr "الملفات المفتوحة"
-
-#: src/editor_ui.cpp:156 src/editor_ui.cpp:236
-msgid "Unsaved drafts"
-msgstr "المسودات غير المحفوظة"
-
-#: src/editor_ui.cpp:160
-msgid "Open directory"
-msgstr "المجلد المفتوح"
-
-#: src/editor_ui.cpp:162
-msgid "Close folder"
-msgstr "إغلاق المجلد"
-
-#: src/editor_ui.cpp:167
+#: src/editor_ui.cpp:145 src/editor_ui.cpp:161 src/editor_ui.cpp:187
+#: src/editor_ui.cpp:220
 msgid "Files"
 msgstr "الملفات"
 
-#: src/editor_ui.cpp:169
+#: src/editor_ui.cpp:163 src/editor_ui_adaptive.cpp:111
+msgid "Hide Files"
+msgstr "إخفاء الملفات"
+
+#: src/editor_ui.cpp:172 src/editor_ui.cpp:283
+msgid "Open files"
+msgstr "الملفات المفتوحة"
+
+#: src/editor_ui.cpp:176 src/editor_ui.cpp:285
+msgid "Unsaved drafts"
+msgstr "المسودات غير المحفوظة"
+
+#: src/editor_ui.cpp:180
+msgid "Open directory"
+msgstr "المجلد المفتوح"
+
+#: src/editor_ui.cpp:182
+msgid "Close folder"
+msgstr "إغلاق المجلد"
+
+#: src/editor_ui.cpp:189
 msgid "Files in selected folder"
 msgstr "الملفات في المجلد المحدد"
 
-#: src/editor_ui.cpp:173
+#: src/editor_ui.cpp:193
 msgid "No files in this folder."
 msgstr "لا توجد ملفات في هذا المجلد."
 
-#: src/editor_ui.cpp:197
+#: src/editor_ui.cpp:223 src/editor_ui.cpp:224 src/editor_ui.cpp:226
+#: src/editor_ui.cpp:227 src/editor_ui_adaptive.cpp:111
+msgid "Show Files"
+msgstr "إظهار الملفات"
+
+#: src/editor_ui.cpp:244
 #, fuzzy
 msgid "Unable to add the folder close action."
 msgstr "تعذّر إنشاء قائمة ملفات المجلد."
 
-#: src/editor_ui.cpp:232
+#: src/editor_ui.cpp:281
 msgid "Editor sidebar"
 msgstr "الشريط الجانبي للمحرر"
 
-#: src/editor_ui.cpp:251
+#: src/editor_ui.cpp:300
 msgid "Document text"
 msgstr "نص المستند"
 
-#: src/editor_ui.cpp:253
+#: src/editor_ui.cpp:302
 msgid "Unable to create the document editing area."
 msgstr "تعذّر إنشاء مساحة تحرير المستند."
 
-#: src/editor_ui.cpp:258
+#: src/editor_ui.cpp:307
 msgid "Ready."
 msgstr "جاهز."
+
+#: src/editor_ui_adaptive.cpp:43 src/editor_ui_adaptive.cpp:158
+#: src/editor_ui_adaptive.cpp:170
+msgid "Unable to update file navigation."
+msgstr "تعذّر تحديث التنقل بين الملفات."
 
 #: src/editor_ui_welcome.cpp:25 src/editor_ui_welcome.cpp:89
 msgid "Welcome"
@@ -317,14 +332,14 @@ msgid "Select a folder to continue."
 msgstr "اختر مجلدًا للمتابعة."
 
 #: src/editor_ui_folder.cpp:89 src/editor_ui_folder.cpp:124
-#: src/editor_ui_folder.cpp:133 src/editor_ui_folder.cpp:237
-#: src/editor_ui_folder.cpp:251 src/editor_ui_folder.cpp:276
-#: src/editor_ui_folder.cpp:289 src/editor_ui_folder.cpp:405
-#: src/editor_ui_folder.cpp:411 src/editor_ui_folder.cpp:556
+#: src/editor_ui_folder.cpp:133 src/editor_ui_folder.cpp:238
+#: src/editor_ui_folder.cpp:252 src/editor_ui_folder.cpp:277
+#: src/editor_ui_folder.cpp:290 src/editor_ui_folder.cpp:406
+#: src/editor_ui_folder.cpp:412 src/editor_ui_folder.cpp:557
 msgid "Unable to list this folder."
 msgstr "تعذّر عرض محتويات هذا المجلد."
 
-#: src/editor_ui_folder.cpp:142 src/editor_ui_folder.cpp:245
+#: src/editor_ui_folder.cpp:142 src/editor_ui_folder.cpp:246
 msgid "Loading folder…"
 msgstr "جارٍ تحميل المجلد…"
 
@@ -332,7 +347,7 @@ msgstr "جارٍ تحميل المجلد…"
 msgid "Folder closed."
 msgstr "تم إغلاق المجلد."
 
-#: src/editor_ui_folder.cpp:400
+#: src/editor_ui_folder.cpp:401
 msgid "Folder opened."
 msgstr "تم فتح المجلد."
 
@@ -641,11 +656,15 @@ msgstr "البحث عن نص واستبداله"
 msgid "Go to a line"
 msgstr "الانتقال إلى سطر"
 
-#: src/main.cpp:143
+#: src/main.cpp:47
+msgid "Toggle file navigation"
+msgstr "إظهار التنقل بين الملفات أو إخفاؤه"
+
+#: src/main.cpp:145
 msgid "Unable to read the active theme."
 msgstr "تعذّرت قراءة السمة النشطة."
 
-#: src/main.cpp:161
+#: src/main.cpp:168
 msgid "Unable to register editor shortcuts."
 msgstr "تعذّر تسجيل اختصارات المحرّر."
 

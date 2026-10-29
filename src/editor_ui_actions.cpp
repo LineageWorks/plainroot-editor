@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <string_view>
 
 namespace plainroot::editor {
@@ -80,6 +81,14 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     close_folder();
     return;
   }
+  if (widget == file_navigation_button_) {
+    toggle_file_navigation();
+    return;
+  }
+  if (widget == navigation_sheet_close_button_) {
+    dismiss_file_navigation();
+    return;
+  }
   if (widget == welcome_open_file_button_) {
     activate_file_action(FileAction::open);
     return;
@@ -107,7 +116,8 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
   }
   if (const auto found = open_document_select_ids_.find(widget);
       found != open_document_select_ids_.end()) {
-    (void)activate_open_document(found->second);
+    if (activate_open_document(found->second))
+      close_file_navigation_after_selection(true);
     return;
   }
   if (const auto found = recovery_draft_ids_.find(widget);
@@ -118,6 +128,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     } else {
       open_recovery_draft_now(found->second);
     }
+    close_file_navigation_after_selection(true);
     return;
   }
   if (document_ == nullptr &&
@@ -211,6 +222,7 @@ void EditorUi::handle_shortcut(const char* action_id) {
       show_find_dialog();
   }
   else if (action == "go-to-line") activate_button(go_to_line_button_);
+  else if (action == "toggle-files") toggle_file_navigation();
 }
 
 int EditorUi::close_requested(void* user_data,
@@ -275,7 +287,13 @@ void EditorUi::update_title() {
   std::string title = _("Plainroot Editor");
   if (document_ != nullptr) {
     title += " — ";
-    title += document_->has_path() ? document_->path() : _("Untitled");
+    if (document_->has_path()) {
+      const auto filename =
+          std::filesystem::path(document_->path()).filename().native();
+      title += filename.empty() ? document_->path() : filename;
+    } else {
+      title += _("Untitled");
+    }
     if (document_->dirty()) title += " *";
   }
   (void)plainroot_toolkit_app_bar_set_title_v1(

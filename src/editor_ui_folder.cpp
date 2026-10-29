@@ -197,6 +197,7 @@ void EditorUi::handle_tree_event(const plainroot_ui_tree_event_v1* event) {
       return;
     }
     submit_open_path(found->second.path);
+    close_file_navigation_after_selection(false);
     return;
   }
   if (event->kind == PLAINROOT_UI_TREE_EVENT_ACTION_ACTIVATED &&

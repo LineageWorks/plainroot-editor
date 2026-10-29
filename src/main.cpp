@@ -32,7 +32,7 @@ bool register_shortcuts(plainroot_toolkit_window* window,
     std::uint32_t key;
     std::uint32_t modifiers;
   };
-  const std::array<Shortcut, 9> definitions = {{
+  const std::array<Shortcut, 10> definitions = {{
       {"new", _("Create a new document"), 'n', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"open", _("Open a document"), 'o', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"save", _("Save the document"), 's', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
@@ -44,6 +44,8 @@ bool register_shortcuts(plainroot_toolkit_window* window,
       {"replace", _("Find and replace text"), 'h',
        PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"go-to-line", _("Go to a line"), 'g', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
+      {"toggle-files", _("Toggle file navigation"), 'e',
+       PLAINROOT_TOOLKIT_SHORTCUT_CONTROL | PLAINROOT_TOOLKIT_SHORTCUT_SHIFT},
   }};
   std::vector<plainroot_toolkit_shortcut_v1> shortcuts;
   shortcuts.reserve(definitions.size());
@@ -156,7 +158,12 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
-  ui.attach_window(window);
+  if (!ui.attach_window(window)) {
+    std::fprintf(stderr, "%s\n", _("Unable to assemble the editor interface."));
+    (void)plainroot_toolkit_window_destroy(window);
+    plainroot_toolkit_application_destroy(application);
+    return 1;
+  }
   if (!register_shortcuts(window, &ui)) {
     std::fprintf(stderr, "%s\n", _("Unable to register editor shortcuts."));
     (void)plainroot_toolkit_window_destroy(window);

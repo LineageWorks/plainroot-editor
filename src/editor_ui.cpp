@@ -139,11 +139,31 @@ bool EditorUi::build(std::string* error) {
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
   editor_area_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
+  file_navigation_toolbar_ = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
+  file_navigation_button_ = plainroot_ui_button_create_v1(
+      context_, _("Files"), length(_("Files")), 0.0F, button_activated, this);
+  const bool rtl_layout = text_direction_ == PLAINROOT_UI_TEXT_RTL;
   editor_pane_ = plainroot_ui_split_pane_create_v1(
-      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.25F, 0.0F, 320.0F, 1.0F,
-      1.0F);
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL,
+      rtl_layout ? 0.75F : 0.25F,
+      rtl_layout ? 320.0F : 0.0F,
+      rtl_layout ? 0.0F : 320.0F, 1.0F, 1.0F);
+  sidebar_slot_ = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
   folder_sidebar_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+  navigation_sheet_ = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
+  auto* navigation_sheet_header = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
+  auto* navigation_sheet_title = plainroot_ui_label_create_v1(
+      context_, _("Files"), length(_("Files")),
+      PLAINROOT_UI_COLOR_ON_SURFACE_V3, 1.0F);
+  const char* hide_files_label = _("Hide Files");
+  navigation_sheet_close_button_ = plainroot_ui_icon_button_create_v1(
+      context_, PLAINROOT_UI_ICON_CLOSE, hide_files_label,
+      length(hide_files_label), 0.0F, button_activated, this);
   auto* sidebar_scroll = plainroot_ui_vertical_scroll_area_create_v1(
       context_, 220.0F, 0.0F, 1.0F);
   sidebar_scroll_content_ = plainroot_ui_box_create_v1(
@@ -175,8 +195,12 @@ bool EditorUi::build(std::string* error) {
       context_, empty_folder_message, length(empty_folder_message),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
   if (root == nullptr || padding == nullptr || content == nullptr ||
-      editor_area_ == nullptr ||
-      editor_pane_ == nullptr || folder_sidebar_ == nullptr ||
+      editor_area_ == nullptr || file_navigation_toolbar_ == nullptr ||
+      file_navigation_button_ == nullptr || editor_pane_ == nullptr ||
+      sidebar_slot_ == nullptr || folder_sidebar_ == nullptr ||
+      navigation_sheet_ == nullptr || navigation_sheet_header == nullptr ||
+      navigation_sheet_title == nullptr ||
+      navigation_sheet_close_button_ == nullptr ||
       sidebar_scroll == nullptr || sidebar_scroll_content_ == nullptr ||
       open_documents_disclosure_ == nullptr || open_documents_list_ == nullptr ||
       recovery_disclosure_ == nullptr || folder_disclosure_ == nullptr ||
@@ -188,10 +212,33 @@ bool EditorUi::build(std::string* error) {
   }
   if (plainroot_ui_widget_set_minimum_size_v1(
           folder_sidebar_, kSidebarMinimumWidth, 0.0F) !=
-      PLAINROOT_UI_RESULT_OK) {
+          PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_minimum_size_v1(
+          sidebar_slot_, kSidebarMinimumWidth, 0.0F) !=
+          PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_accessible_name_v1(
+          navigation_sheet_, _("Files"), length(_("Files"))) !=
+          PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_accessible_name_v1(
+          file_navigation_button_, _("Show Files"),
+          length(_("Show Files"))) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_tooltip_v1(
+          file_navigation_button_, _("Show Files"),
+          length(_("Show Files"))) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_tooltip_v1(
+          navigation_sheet_close_button_, hide_files_label,
+          length(hide_files_label)) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_button_set_style_v1(
+          file_navigation_button_, PLAINROOT_UI_BUTTON_STYLE_OUTLINED) !=
+          PLAINROOT_UI_RESULT_OK) {
     set_error(error, _("Unable to assemble the editor interface."));
     return false;
   }
+  if (!append(file_navigation_toolbar_, file_navigation_button_, error) ||
+      !append(navigation_sheet_header, navigation_sheet_title, error) ||
+      !append(navigation_sheet_header, navigation_sheet_close_button_, error) ||
+      !append(navigation_sheet_, navigation_sheet_header, error))
+    return false;
   if (plainroot_ui_disclosure_set_header_action_v1(
           folder_disclosure_, folder_close_button_) != PLAINROOT_UI_RESULT_OK) {
     set_error(error, _("Unable to add the folder close action."));
@@ -200,7 +247,9 @@ bool EditorUi::build(std::string* error) {
   if (!append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
       !append(root, padding, error) || !append(padding, content, error) ||
       !append(content, editor_pane_, error) ||
-      !append(editor_pane_, folder_sidebar_, error) ||
+      !append(editor_area_, file_navigation_toolbar_, error) ||
+      !append(editor_pane_, rtl_layout ? editor_area_ : sidebar_slot_, error) ||
+      !append(sidebar_slot_, folder_sidebar_, error) ||
       !append(folder_sidebar_, sidebar_scroll, error) ||
       !append(sidebar_scroll, sidebar_scroll_content_, error) ||
       !append(sidebar_scroll_content_, open_documents_disclosure_, error) ||
@@ -211,7 +260,7 @@ bool EditorUi::build(std::string* error) {
       !append(folder_disclosure_, folder_heading_, error) ||
       !append(folder_disclosure_, folder_tree_, error) ||
       !append(folder_disclosure_, folder_empty_label_, error) ||
-      !append(editor_pane_, editor_area_, error))
+      !append(editor_pane_, rtl_layout ? sidebar_slot_ : editor_area_, error))
     return false;
   if (plainroot_ui_widget_set_text_direction_v1(
           open_documents_disclosure_, text_direction_) !=
