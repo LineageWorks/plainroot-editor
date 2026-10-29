@@ -80,7 +80,9 @@ active document unchanged.
 | Cut / Copy / Paste | Ctrl+X / Ctrl+C / Ctrl+V |
 
 Arrow keys, Ctrl+Arrow, Home, End, Page Up, Page Down, and Shift selection use
-the shared text-area behavior.
+the shared text-area behavior. Tab inserts a literal tab, rendered at
+four-column stops; Shift+Tab moves focus backward and Ctrl+Tab moves focus
+forward.
 
 ## Build and run
 
