@@ -1,9 +1,8 @@
 #include "editor_ui.hpp"
+#include "editor_ui_paths.hpp"
 
 #include <plainroot/core/log.hpp>
-#include <plainroot/core/filesystem.hpp>
 
-#include <filesystem>
 #include <utility>
 
 namespace plainroot::editor {
@@ -11,9 +10,8 @@ namespace {
 
 std::string absolute_path(const std::string& path) {
   if (path.empty()) return {};
-  std::error_code error;
-  auto absolute = std::filesystem::absolute(path, error);
-  return error ? path : absolute.lexically_normal().native();
+  const auto absolute = detail::absolute_path(path);
+  return absolute.has_value() ? *absolute : path;
 }
 
 }  // namespace

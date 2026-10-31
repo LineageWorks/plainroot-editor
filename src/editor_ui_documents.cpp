@@ -1,4 +1,5 @@
 #include "editor_ui.hpp"
+#include "editor_ui_paths.hpp"
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/widgets.h>
@@ -19,9 +20,8 @@ std::uint32_t length(std::string_view text) {
 }
 
 std::string normalized_path(const std::string& path) {
-  std::error_code error;
-  auto absolute = std::filesystem::absolute(path, error);
-  return error ? path : absolute.lexically_normal().native();
+  const auto absolute = detail::absolute_path(path);
+  return absolute.has_value() ? *absolute : path;
 }
 
 bool append_child(plainroot_ui_widget* parent, plainroot_ui_widget* child) {
