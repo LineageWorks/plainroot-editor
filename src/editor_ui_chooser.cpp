@@ -1,5 +1,6 @@
 #include "editor_ui.hpp"
 
+#include <plainroot/core/log.hpp>
 #include <plainroot/i18n/i18n.h>
 
 #include <filesystem>
@@ -143,9 +144,17 @@ void EditorUi::file_chooser_completed(
     void* user_data, plainroot_toolkit_window*,
     plainroot_toolkit_file_chooser_result_v1 result,
     const plainroot_toolkit_file_selection_v1* selections,
-    std::uint32_t selection_count, const char*) {
+    std::uint32_t selection_count, const char* error_message_utf8) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self == nullptr || self->shutting_down_filesystem_.load()) return;
+  if (result == PLAINROOT_TOOLKIT_FILE_CHOOSER_FAILED) {
+    const std::string_view detail =
+        error_message_utf8 == nullptr || *error_message_utf8 == '\0'
+            ? std::string_view("The toolkit returned no error details.")
+            : std::string_view(error_message_utf8);
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_ERROR, "file_chooser", detail);
+  }
   self->handle_file_chooser_result(result, selections, selection_count);
 }
 
