@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-10-29 06:57+0200\n"
+"POT-Creation-Date: 2026-11-04 21:34+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -22,9 +22,9 @@ msgid "Unable to close the save decision dialog."
 msgstr "تعذّر إغلاق مربع حوار قرار الحفظ."
 
 #: src/editor_ui_actions.cpp:138 src/editor_ui_actions.cpp:220
-#: src/editor_ui_actions.cpp:322 src/editor_ui_files.cpp:60
-#: src/editor_ui_files.cpp:88 src/editor_ui_files.cpp:123
-#: src/editor_ui_files.cpp:265 src/editor_ui_menu.cpp:236
+#: src/editor_ui_actions.cpp:322 src/editor_ui_files.cpp:80
+#: src/editor_ui_files.cpp:108 src/editor_ui_files.cpp:143
+#: src/editor_ui_files.cpp:287 src/editor_ui_menu.cpp:236
 #: src/editor_ui_menu.cpp:259 src/editor_ui_search.cpp:89
 #: src/editor_ui_search.cpp:105 src/editor_ui_search.cpp:134
 #: src/editor_ui_search.cpp:175
@@ -74,7 +74,7 @@ msgstr "بلا عنوان"
 msgid "Overwrite"
 msgstr "استبدال"
 
-#: src/editor_ui_actions.cpp:306 src/editor_ui_chooser.cpp:76
+#: src/editor_ui_actions.cpp:306 src/editor_ui_chooser.cpp:77
 #: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:98
 #: src/editor_ui_menu.cpp:34
 msgid "Save"
@@ -111,7 +111,8 @@ msgid "Unable to create a new document."
 msgstr "تعذّر إنشاء مستند جديد."
 
 #: src/editor_ui_documents.cpp:113 src/editor_ui_folder.cpp:71
-#: src/editor_ui_files.cpp:153 src/editor_ui_menu.cpp:225
+#: src/editor_ui_files.cpp:173 src/editor_ui_files.cpp:199
+#: src/editor_ui_menu.cpp:225
 msgid "Please wait for the current file operation to finish."
 msgstr "يرجى الانتظار حتى تكتمل عملية الملف الحالية."
 
@@ -151,20 +152,20 @@ msgstr "تعذّرت قراءة المسودات القابلة للاستعاد
 msgid "Unable to remove the saved recovery draft."
 msgstr "تعذّر حذف مسودة الاستعادة المحفوظة."
 
-#: src/editor_ui_async.cpp:169 src/editor_ui_drafts.cpp:258
+#: src/editor_ui_async.cpp:168 src/editor_ui_drafts.cpp:258
 msgid "Unable to recover this draft."
 msgstr "تعذّرت استعادة هذه المسودة."
 
-#: src/editor_ui_async.cpp:190 src/editor_ui_chooser.cpp:195
-#: src/editor_ui_files.cpp:155
+#: src/editor_ui_async.cpp:189 src/editor_ui_chooser.cpp:204
+#: src/editor_ui_files.cpp:175 src/editor_ui_files.cpp:194
 msgid "Unable to open another document."
 msgstr "تعذّر فتح مستند آخر."
 
-#: src/editor_ui_async.cpp:207
+#: src/editor_ui_async.cpp:206
 msgid "Draft recovered."
 msgstr "تمت استعادة المسودة."
 
-#: src/editor_ui_async.cpp:207
+#: src/editor_ui_async.cpp:206
 msgid "File opened."
 msgstr "تم فتح الملف."
 
@@ -266,7 +267,7 @@ msgid "Create or open a document to begin."
 msgstr "أنشئ مستندًا أو افتح مستندًا للبدء."
 
 #: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
-#: src/editor_ui_chooser.cpp:71
+#: src/editor_ui_chooser.cpp:72
 msgid "Open file"
 msgstr "فتح ملف"
 
@@ -283,47 +284,47 @@ msgstr "فتح مجلد"
 msgid "Unable to create the welcome view."
 msgstr "تعذّر إنشاء شاشة الترحيب."
 
-#: src/editor_ui_chooser.cpp:67
+#: src/editor_ui_chooser.cpp:68
 msgid "The file chooser is not available."
 msgstr "منتقي الملفات غير متاح."
 
-#: src/editor_ui_chooser.cpp:73 src/editor_ui_menu.cpp:27
+#: src/editor_ui_chooser.cpp:74 src/editor_ui_menu.cpp:27
 msgid "Open Folder"
 msgstr "فتح مجلد"
 
-#: src/editor_ui_chooser.cpp:74
+#: src/editor_ui_chooser.cpp:75
 msgid "Save file as"
 msgstr "حفظ الملف باسم"
 
-#: src/editor_ui_chooser.cpp:78
+#: src/editor_ui_chooser.cpp:79
 msgid "Select"
 msgstr "اختيار"
 
-#: src/editor_ui_chooser.cpp:79 src/editor_ui_menu.cpp:24
+#: src/editor_ui_chooser.cpp:80 src/editor_ui_menu.cpp:24
 msgid "Open"
 msgstr "فتح"
 
-#: src/editor_ui_chooser.cpp:87
+#: src/editor_ui_chooser.cpp:88
 msgid "Text files"
 msgstr "ملفات نصية"
 
-#: src/editor_ui_chooser.cpp:92
+#: src/editor_ui_chooser.cpp:93
 msgid "All files"
 msgstr "كل الملفات"
 
-#: src/editor_ui_chooser.cpp:138
+#: src/editor_ui_chooser.cpp:139
 msgid "Unable to open the file chooser."
 msgstr "تعذّر فتح منتقي الملفات."
 
-#: src/editor_ui_chooser.cpp:170
+#: src/editor_ui_chooser.cpp:179
 msgid "The file chooser could not complete the request."
 msgstr "تعذّر إكمال طلب اختيار الملف."
 
-#: src/editor_ui_chooser.cpp:183 src/editor_ui_chooser.cpp:203
+#: src/editor_ui_chooser.cpp:192 src/editor_ui_chooser.cpp:212
 msgid "This location is not available as a local file."
 msgstr "هذا الموقع غير متاح كملف محلي."
 
-#: src/editor_ui_chooser.cpp:189 src/editor_ui_chooser.cpp:210
+#: src/editor_ui_chooser.cpp:198 src/editor_ui_chooser.cpp:219
 msgid "The file chooser returned an invalid location."
 msgstr "أعاد منتقي الملفات موقعًا غير صالح."
 
@@ -351,106 +352,128 @@ msgstr "تم إغلاق المجلد."
 msgid "Folder opened."
 msgstr "تم فتح المجلد."
 
-#: src/editor_ui_files.cpp:25 src/editor_ui_files.cpp:63
+#: src/editor_ui_files.cpp:45 src/editor_ui_files.cpp:83
 #: src/editor_ui_menu.cpp:87
 msgid "Go to Line"
 msgstr "انتقال إلى سطر"
 
-#: src/editor_ui_files.cpp:27 src/editor_ui_files.cpp:48
-#: src/editor_ui_files.cpp:68
+#: src/editor_ui_files.cpp:47 src/editor_ui_files.cpp:68
+#: src/editor_ui_files.cpp:88
 msgid "Line number"
 msgstr "رقم السطر"
 
-#: src/editor_ui_files.cpp:33 src/editor_ui_files.cpp:64
+#: src/editor_ui_files.cpp:53 src/editor_ui_files.cpp:84
 msgid "Go"
 msgstr "انتقال"
 
-#: src/editor_ui_files.cpp:36 src/editor_ui_dirty.cpp:32
+#: src/editor_ui_files.cpp:56 src/editor_ui_dirty.cpp:32
 msgid "Cancel"
 msgstr "إلغاء"
 
-#: src/editor_ui_files.cpp:50
+#: src/editor_ui_files.cpp:70
 msgid "Unable to create the file prompt."
 msgstr "تعذّر إنشاء حقل مسار الملف."
 
-#: src/editor_ui_files.cpp:82
+#: src/editor_ui_files.cpp:102
 msgid "Unable to open the requested prompt."
 msgstr "تعذّر فتح نافذة الإدخال المطلوبة."
 
-#: src/editor_ui_files.cpp:95
+#: src/editor_ui_files.cpp:115
 msgid "Unable to read the prompt value."
 msgstr "تعذّرت قراءة القيمة المُدخلة."
 
-#: src/editor_ui_files.cpp:105
+#: src/editor_ui_files.cpp:125
 msgid "Enter a positive line number."
 msgstr "أدخل رقم سطر موجبًا."
 
-#: src/editor_ui_files.cpp:110
+#: src/editor_ui_files.cpp:130
 msgid "That line is outside the document."
 msgstr "هذا السطر خارج المستند."
 
-#: src/editor_ui_files.cpp:118
+#: src/editor_ui_files.cpp:138
 msgid "Moved to the requested line."
 msgstr "تم الانتقال إلى السطر المطلوب."
 
-#: src/editor_ui_files.cpp:144 src/editor_ui_files.cpp:217
-#: src/editor_ui_files.cpp:269
+#: src/editor_ui_files.cpp:164 src/editor_ui_files.cpp:239
+#: src/editor_ui_files.cpp:291
 msgid "Enter a file path."
 msgstr "أدخل مسار الملف."
 
-#: src/editor_ui_files.cpp:240
+#: src/editor_ui_files.cpp:262
 msgid "Loading file…"
 msgstr "جارٍ تحميل الملف…"
 
-#: src/editor_ui_files.cpp:274
+#: src/editor_ui_files.cpp:296
 msgid "That file is already open."
 msgstr "هذا الملف مفتوح بالفعل."
 
-#: src/editor_ui_files.cpp:284
+#: src/editor_ui_files.cpp:307
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr "تغيّر الملف على القرص. اضغط «استبدال» للكتابة فوقه."
 
-#: src/editor_ui_files.cpp:292
+#: src/editor_ui_files.cpp:315
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr "تم حفظ الملف، لكن تعذّر التأكد من تثبيت البيانات على القرص."
 
-#: src/editor_ui_files.cpp:308
+#: src/editor_ui_files.cpp:331
 msgid "File saved."
 msgstr "تم حفظ الملف."
 
-#: src/editor_ui_files.cpp:317
+#: src/editor_ui_files.cpp:341
+msgid "This storage location is read-only. Changes were not saved."
+msgstr "موقع التخزين للقراءة فقط. لم تُحفظ التغييرات."
+
+#: src/editor_ui_files.cpp:346
+msgid "The storage location is busy. Try again."
+msgstr "موقع التخزين مشغول. حاول مرة أخرى."
+
+#: src/editor_ui_files.cpp:347
+msgid "The storage location is busy. Your changes were not saved; try again."
+msgstr "موقع التخزين مشغول. لم تُحفظ تغييراتك؛ حاول مرة أخرى."
+
+#: src/editor_ui_files.cpp:353
+msgid "The storage device or network location is unavailable."
+msgstr "جهاز التخزين أو موقع الشبكة غير متاح."
+
+#: src/editor_ui_files.cpp:354
+msgid ""
+"The storage device or network location is unavailable. Your changes remain "
+"unsaved."
+msgstr "جهاز التخزين أو موقع الشبكة غير متاح. لا تزال تغييراتك غير محفوظة."
+
+#: src/editor_ui_files.cpp:360
 msgid "File not found."
 msgstr "لم يتم العثور على الملف."
 
-#: src/editor_ui_files.cpp:320
+#: src/editor_ui_files.cpp:363
 msgid "Permission denied while accessing the file."
 msgstr "لا تملك صلاحية الوصول إلى الملف."
 
-#: src/editor_ui_files.cpp:323
+#: src/editor_ui_files.cpp:366
 msgid "This file is not valid UTF-8 text."
 msgstr "يحتوي الملف على نص غير صالح بترميز UTF-8."
 
-#: src/editor_ui_files.cpp:326
+#: src/editor_ui_files.cpp:369
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "الملفات الأكبر من 64 MiB غير مدعومة حاليًا."
 
-#: src/editor_ui_files.cpp:329
+#: src/editor_ui_files.cpp:372
 msgid "This file contains unsupported binary data."
 msgstr "يحتوي الملف على بيانات ثنائية غير مدعومة."
 
-#: src/editor_ui_files.cpp:332
+#: src/editor_ui_files.cpp:375
 msgid "A directory cannot be opened as a text document."
 msgstr "لا يمكن فتح مجلد كمستند نصي."
 
-#: src/editor_ui_files.cpp:335
+#: src/editor_ui_files.cpp:378
 msgid "Saving through a symbolic link is not supported."
 msgstr "الحفظ عبر رابط رمزي غير مدعوم."
 
-#: src/editor_ui_files.cpp:338
+#: src/editor_ui_files.cpp:381
 msgid "Unable to open this file."
 msgstr "تعذّر فتح هذا الملف."
 
-#: src/editor_ui_files.cpp:339
+#: src/editor_ui_files.cpp:382
 msgid "Unable to save this file."
 msgstr "تعذّر حفظ هذا الملف."
 

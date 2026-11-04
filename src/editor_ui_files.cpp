@@ -3,6 +3,7 @@
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/theme.h>
 
+#include <cerrno>
 #include <charconv>
 #include <cstring>
 #include <string_view>
@@ -14,6 +15,25 @@ namespace {
 
 std::uint32_t length(const char* text) {
   return static_cast<std::uint32_t>(std::string_view(text).size());
+}
+
+bool is_unavailable_storage_error(std::int32_t native_error) {
+  switch (native_error) {
+    case EIO:
+    case ENODEV:
+    case ENXIO:
+    case ENOTCONN:
+    case ESTALE:
+    case ENETDOWN:
+    case ENETUNREACH:
+    case EHOSTDOWN:
+    case EHOSTUNREACH:
+    case ETIMEDOUT:
+    case ECONNRESET:
+      return true;
+    default:
+      return false;
+  }
 }
 
 }  // namespace
@@ -257,7 +277,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(
           text_area_, document_ != nullptr ? 1 : 0);
-    report_file_error(result, "open");
+    report_file_error(result, "open", 0);
     open_next_queued_path();
   }
 }
@@ -277,7 +297,8 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
     return false;
   }
   stop_file_watch();
-  const auto result = document_->save(path, overwrite_external);
+  std::int32_t native_error = 0;
+  const auto result = document_->save(path, overwrite_external, &native_error);
   if (result == PLAINROOT_CORE_FS_BUSY && !overwrite_external) {
     active_open_document_->external_change_detected = true;
     start_file_watch(document_->path());
@@ -296,7 +317,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   }
   if (result != PLAINROOT_CORE_FS_OK) {
     start_file_watch(document_->path());
-    report_file_error(result, "save");
+    report_file_error(result, "save", native_error);
     return false;
   }
   active_open_document_->pending_overwrite_path.clear();
@@ -312,8 +333,28 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
 }
 
 void EditorUi::report_file_error(plainroot_core_fs_result_v1 result,
-                                 const char* operation) {
+                                 const char* operation,
+                                 std::int32_t native_error) {
   const bool opening = std::string_view(operation) == "open";
+  if (result == PLAINROOT_CORE_FS_READ_ONLY) {
+    set_status(
+        _("This storage location is read-only. Changes were not saved."));
+    return;
+  }
+  if (result == PLAINROOT_CORE_FS_BUSY || native_error == EBUSY) {
+    set_status(opening
+                   ? _("The storage location is busy. Try again.")
+                   : _("The storage location is busy. Your changes were not "
+                       "saved; try again."));
+    return;
+  }
+  if (is_unavailable_storage_error(native_error)) {
+    set_status(opening
+                   ? _("The storage device or network location is unavailable.")
+                   : _("The storage device or network location is unavailable. "
+                       "Your changes remain unsaved."));
+    return;
+  }
   switch (result) {
     case PLAINROOT_CORE_FS_NOT_FOUND:
       set_status(_("File not found."));

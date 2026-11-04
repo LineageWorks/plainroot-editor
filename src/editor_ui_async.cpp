@@ -133,7 +133,6 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
 void EditorUi::complete_open(
     plainroot::core::filesystem::AsyncRequest& request,
     plainroot_core_fs_result_v1 result, std::int32_t native_error) {
-  (void)native_error;
   open_pending_ = false;
   if (!shutting_down_filesystem_.load()) update_sidebar_selection();
   const std::string path = std::move(pending_open_path_);
@@ -168,7 +167,7 @@ void EditorUi::complete_open(
     if (is_draft)
       set_status(_("Unable to recover this draft."));
     else
-      report_file_error(result, "open");
+      report_file_error(result, "open", native_error);
     open_request_ = {};
     open_next_queued_path();
     return;

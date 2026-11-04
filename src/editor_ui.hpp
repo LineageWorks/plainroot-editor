@@ -205,7 +205,7 @@ class EditorUi final {
   bool save_to(std::string path, bool overwrite_external);
   void save(bool save_as);
   void report_file_error(plainroot_core_fs_result_v1 result,
-                         const char* operation);
+                         const char* operation, std::int32_t native_error);
 
   void show_find_dialog();
   void find_next();
