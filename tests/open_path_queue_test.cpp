@@ -36,6 +36,11 @@ int main() {
   require(queue.size() == 1U && queue.front().path == "replacement.txt",
           "replacement removes older queued paths");
 
+  require(assign_open_paths(queue, {}, false),
+          "replace queued paths with an empty request");
+  require(queue.empty(), "empty replacement clears older queued paths");
+
+  queue.push_back({"replacement.txt", "", false});
   require(assign_open_paths(queue, {"", ""}, true),
           "all-empty request is accepted as an empty no-op");
   require(queue.size() == 1U && queue.front().path == "replacement.txt",

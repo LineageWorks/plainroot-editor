@@ -29,11 +29,11 @@ inline bool assign_open_paths(std::deque<PendingOpenPath>& queue,
     return false;
   }
 
-  if (pending.empty()) return true;
   if (!append) {
     queue.swap(pending);
     return true;
   }
+  if (pending.empty()) return true;
 
   const std::size_t original_size = queue.size();
   try {
