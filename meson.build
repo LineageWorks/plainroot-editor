@@ -48,6 +48,13 @@ executable(
   install: true,
 )
 
+open_path_queue_test = executable(
+  'plainroot-editor-open-path-queue-test',
+  'tests/open_path_queue_test.cpp',
+  install: false,
+)
+test('open path queue append and replacement', open_path_queue_test)
+
 if get_option('build_large_document_prototype')
   if not core_dep.version().version_compare('>=0.6.0')
     error('The large-document prototype requires plainroot-core >= 0.6.0')

@@ -2,6 +2,7 @@
 
 #include "document.hpp"
 #include "draft_store.hpp"
+#include "open_path_queue.hpp"
 #include "session_store.hpp"
 
 #include <plainroot/core/filesystem_async.hpp>
@@ -86,11 +87,7 @@ class EditorUi final {
     std::uint64_t folder_generation = 0;
   };
 
-  struct PendingOpen final {
-    std::string path;
-    std::string draft_id;
-    bool recovery_draft = false;
-  };
+  using PendingOpen = detail::PendingOpenPath;
 
   enum class UnsavedChoice { none, save, discard, cancel };
 

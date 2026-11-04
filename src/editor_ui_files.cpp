@@ -169,13 +169,15 @@ void EditorUi::submit_open_path(std::string path, bool replace_active) {
 }
 
 void EditorUi::submit_open_paths(std::vector<std::string> paths) {
-  if (open_pending_) return;
-  queued_open_paths_.clear();
-  for (auto& path : paths) {
-    if (path.empty()) continue;
-    PendingOpen pending;
-    pending.path = std::move(path);
-    queued_open_paths_.push_back(std::move(pending));
+  if (!detail::assign_open_paths(queued_open_paths_, std::move(paths),
+                                 open_pending_)) {
+    set_status(_("Unable to open another document."));
+    return;
+  }
+  if (open_pending_) {
+    if (restoring_session_) restore_active_document_.reset();
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
   }
   open_next_queued_path();
 }
