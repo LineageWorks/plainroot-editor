@@ -55,6 +55,19 @@ open_path_queue_test = executable(
 )
 test('open path queue append and replacement', open_path_queue_test)
 
+document_save_test = executable(
+  'plainroot-editor-document-save-test',
+  [
+    'tests/document_save_test.cpp',
+    'src/document.cpp',
+    'src/document_io.cpp',
+  ],
+  include_directories: include_directories('src'),
+  dependencies: [core_dep],
+  install: false,
+)
+test('document save overwrite confirmation contract', document_save_test)
+
 if get_option('build_large_document_prototype')
   if not core_dep.version().version_compare('>=0.6.0')
     error('The large-document prototype requires plainroot-core >= 0.6.0')

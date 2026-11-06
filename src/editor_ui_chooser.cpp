@@ -225,7 +225,9 @@ void EditorUi::handle_file_chooser_result(
     return;
   }
   if (mode == PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE) {
-    const bool saved = save_to(std::move(path), false);
+    // A successful SaveFile response means the chooser has already obtained
+    // the user's overwrite confirmation for an existing destination.
+    const bool saved = save_to(std::move(path), true);
     if (resume_after_save) {
       if (saved)
         perform_deferred_action();
