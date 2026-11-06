@@ -159,7 +159,8 @@ void EditorUi::complete_open(
     if (result == PLAINROOT_CORE_FS_OK) {
       result = is_draft
                    ? loaded_document.open_recovered_draft(contents.text())
-                   : loaded_document.open_loaded_utf8(path, contents.text());
+                   : loaded_document.open_loaded_utf8(path, contents.text(),
+                                                      &native_error);
     }
   }
 

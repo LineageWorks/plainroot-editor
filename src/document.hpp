@@ -27,6 +27,10 @@ class Document final {
       PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES;
 
   Document() = default;
+  Document(const Document&) = delete;
+  Document& operator=(const Document&) = delete;
+  Document(Document&&) noexcept = default;
+  Document& operator=(Document&&) noexcept = default;
 
   const std::string& text() const { return text_; }
   const std::string& path() const { return path_; }
@@ -36,12 +40,14 @@ class Document final {
 
   plainroot_core_fs_result_v1 open(std::string path,
                                    std::int32_t* native_error = nullptr);
-  plainroot_core_fs_result_v1 open_loaded_utf8(std::string path,
-                                                std::string_view contents);
+  plainroot_core_fs_result_v1 open_loaded_utf8(
+      std::string path, std::string_view contents,
+      std::int32_t* native_error = nullptr);
   plainroot_core_fs_result_v1 open_recovered_draft(
       std::string_view contents);
   void new_document();
   void revert();
+  bool holds_filesystem_mount() const;
 
   /* Import one edit made by the text-area widget. The widget remains the
    * interactive editing surface; this model owns file state and history. */
@@ -68,6 +74,22 @@ class Document final {
   const std::string& last_saved_text() const { return saved_text_; }
 
  private:
+  class MountLease final {
+   public:
+    MountLease() = default;
+    ~MountLease();
+    MountLease(const MountLease&) = delete;
+    MountLease& operator=(const MountLease&) = delete;
+    MountLease(MountLease&& other) noexcept;
+    MountLease& operator=(MountLease&& other) noexcept;
+
+    bool acquire_for_file(std::string_view path, std::int32_t* native_error);
+    bool active() const { return directory_fd_ >= 0; }
+
+   private:
+    int directory_fd_ = -1;
+  };
+
   struct Edit final {
     std::size_t start = 0;
     std::string removed;
@@ -93,6 +115,8 @@ class Document final {
   std::vector<Edit> redo_;
   bool has_bom_ = false;
   bool saved_file_exists_ = false;
+  /* Keep the source filesystem mounted for the lifetime of an open document. */
+  MountLease mount_lease_;
 };
 
 }  // namespace plainroot::editor

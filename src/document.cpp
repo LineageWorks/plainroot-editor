@@ -31,6 +31,7 @@ bool Document::ascii_only() const {
 }
 
 void Document::new_document() {
+  mount_lease_ = MountLease{};
   path_.clear();
   text_.clear();
   saved_text_.clear();
@@ -41,6 +42,8 @@ void Document::new_document() {
   selection_ = {};
   clear_history();
 }
+
+bool Document::holds_filesystem_mount() const { return mount_lease_.active(); }
 
 void Document::revert() {
   text_ = saved_text_;

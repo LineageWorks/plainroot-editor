@@ -68,6 +68,18 @@ document_save_test = executable(
 )
 test('document save overwrite confirmation contract', document_save_test)
 
+document_mount_lease_probe = executable(
+  'plainroot-editor-document-mount-lease-probe',
+  [
+    'tests/document_mount_lease_probe.cpp',
+    'src/document.cpp',
+    'src/document_io.cpp',
+  ],
+  include_directories: include_directories('src'),
+  dependencies: [core_dep],
+  install: false,
+)
+
 if get_option('build_large_document_prototype')
   if not core_dep.version().version_compare('>=0.6.0')
     error('The large-document prototype requires plainroot-core >= 0.6.0')
