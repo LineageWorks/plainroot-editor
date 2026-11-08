@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
   if (argc < 2) {
     std::cerr << "usage: " << argv[0] << " FILE [FIRST_LINE [COUNT]]\n"
               << "  [--history-demo BYTES] [--edit-demo] [--benchmark]\n"
-              << "  [--save-benchmark OUTPUT]\n";
+              << "  [--search-benchmark SAMPLES] [--save-benchmark OUTPUT]\n";
     return 2;
   }
 
@@ -111,7 +111,9 @@ int main(int argc, char **argv) {
   bool have_history_budget = false;
   bool have_edit_demo = false;
   bool have_benchmark = false;
+  bool have_search_benchmark = false;
   bool have_save_benchmark = false;
+  std::uint64_t search_samples = 0;
   std::string_view save_target;
   std::uint64_t history_budget = 0;
   for (int index = 2; index < argc; ++index) {
@@ -128,6 +130,14 @@ int main(int argc, char **argv) {
       have_edit_demo = true;
     } else if (argument == "--benchmark") {
       have_benchmark = true;
+    } else if (argument == "--search-benchmark") {
+      if (++index >= argc || !parse_u64(argv[index], &search_samples) ||
+          search_samples == 0 || search_samples > 1000) {
+        std::cerr << "--search-benchmark requires a sample count from 1 to "
+                     "1000\n";
+        return 2;
+      }
+      have_search_benchmark = true;
     } else if (argument == "--save-benchmark") {
       if (++index >= argc || argv[index][0] == '\0') {
         std::cerr << "--save-benchmark requires an output path\n";
@@ -165,11 +175,23 @@ int main(int argc, char **argv) {
 
   if (have_benchmark) {
     if (have_first_line || have_count || have_history_budget || have_edit_demo ||
-        have_save_benchmark) {
+        have_search_benchmark || have_save_benchmark) {
       std::cerr << "--benchmark cannot be combined with other probe options\n";
       return 2;
     }
     return run_large_document_benchmark(argv[1]) ? 0 : 1;
+  }
+  if (have_search_benchmark) {
+    if (have_first_line || have_count || have_history_budget || have_edit_demo ||
+        have_save_benchmark) {
+      std::cerr << "--search-benchmark cannot be combined with other probe "
+                   "options\n";
+      return 2;
+    }
+    return run_large_document_search_benchmark(
+               argv[1], static_cast<std::uint32_t>(search_samples))
+               ? 0
+               : 1;
   }
   if (have_save_benchmark) {
     if (have_first_line || have_count || have_history_budget ||

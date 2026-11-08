@@ -117,6 +117,7 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PAT
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
+./build/plainroot-editor/plainroot-editor-large-document-probe FILE --search-benchmark SAMPLES
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE --save-benchmark NEW_OUTPUT
 ```
 

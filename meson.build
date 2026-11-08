@@ -121,6 +121,7 @@ if get_option('build_large_document_prototype')
     large_document_source_files + [
       'src/large_document_edit_demo.cpp',
       'src/large_document_benchmark.cpp',
+      'src/large_document_search_benchmark.cpp',
       'src/large_document_save_benchmark.cpp',
       'src/large_document_probe.cpp',
     ],
