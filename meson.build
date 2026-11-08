@@ -90,6 +90,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_prototype.cpp',
     'src/large_document_source_index.cpp',
     'src/large_document_source_reindex.cpp',
+    'src/large_document_source_reindex_partial.cpp',
     'src/large_document_source_save.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_piece_table_prototype.cpp',
@@ -137,6 +138,22 @@ if get_option('build_large_document_prototype')
     large_document_oversized_line_test,
     args: [meson.current_build_dir()],
     timeout: 60,
+  )
+
+  large_document_partial_index_test = executable(
+    'plainroot-editor-large-document-partial-index-test',
+    large_document_source_files + [
+      'tests/large_document_partial_index_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document editing during background indexing',
+    large_document_partial_index_test,
+    args: [meson.current_build_dir()],
+    timeout: 90,
   )
 endif
 

@@ -29,11 +29,14 @@ void LargeDocumentPieceTable::set_line_count(std::uint64_t line_count) {
   line_count_exact_ = true;
 }
 
+void LargeDocumentPieceTable::set_known_line_count(std::uint64_t line_count) {
+  line_count_ = std::max<std::uint64_t>(1, line_count);
+  line_count_exact_ = false;
+}
+
 EditCompletion LargeDocumentPieceTable::replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
     std::uint64_t expected_revision) {
-  if (!line_count_exact_)
-    return completion(EditResult::not_ready);
   if (expected_revision != revision_)
     return completion(EditResult::stale_revision);
   if (revision_ == std::numeric_limits<std::uint64_t>::max())
@@ -397,8 +400,6 @@ EditResult LargeDocumentPieceTable::line_count_after(
 EditCompletion LargeDocumentPieceTable::apply_history(
     std::vector<Edit> *from, std::vector<Edit> *to,
     std::uint64_t expected_revision, EditResult empty_result) {
-  if (!line_count_exact_)
-    return completion(EditResult::not_ready);
   if (expected_revision != revision_)
     return completion(EditResult::stale_revision);
   if (from == nullptr || to == nullptr || from->empty())

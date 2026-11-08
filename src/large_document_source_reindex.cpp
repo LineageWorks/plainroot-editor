@@ -42,8 +42,7 @@ SourceError LargeDocumentSource::repair_index_after_edit(
     publish_failure(error, native_error);
     return error;
   };
-  if (editable_ == nullptr || anchors_.empty() ||
-      !editable_->line_count_exact())
+  if (editable_ == nullptr || anchors_.empty())
     return fail(SourceError::io_error);
 
   SourceProgress previous;
@@ -52,7 +51,9 @@ SourceError LargeDocumentSource::repair_index_after_edit(
     previous = progress_;
   }
   if (!previous.index_complete || !previous.line_count_exact ||
-      previous.known_line_starts == 0 ||
+      !editable_->line_count_exact())
+    return restart_partial_index_after_edit(change, previous);
+  if (previous.known_line_starts == 0 ||
       change.change_offset > previous.source_size_bytes ||
       change.removed_bytes >
           previous.source_size_bytes - change.change_offset ||

@@ -177,6 +177,8 @@ private:
   bool open_source();
   bool scan_chunk();
   SourceError repair_index_after_edit(const EditCompletion &change);
+  SourceError restart_partial_index_after_edit(
+      const EditCompletion &change, const SourceProgress &previous);
   bool edit_touches_oversized_line(std::uint64_t offset,
                                    std::uint64_t remove_bytes) const;
   SourceError read_original(std::uint64_t byte_offset,

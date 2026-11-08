@@ -229,6 +229,7 @@ bool LargeDocumentSource::scan_chunk() {
 
   {
     std::lock_guard lock(mutex_);
+    editable_->set_known_line_count(next_line_number_);
     progress_.bytes_scanned = scan_offset_;
     progress_.indexed_line_starts = next_line_number_;
     if (!progress_.line_count_exact)

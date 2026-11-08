@@ -29,6 +29,7 @@ public:
 
   SourceError read(std::uint64_t offset, std::span<char> destination,
                    std::size_t *bytes_read, std::int32_t *native_error);
+  void set_known_line_count(std::uint64_t line_count);
   void set_line_count(std::uint64_t line_count);
   EditCompletion replace(std::uint64_t offset, std::uint64_t remove_bytes,
                          std::string_view inserted,

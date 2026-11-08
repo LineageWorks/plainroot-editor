@@ -192,14 +192,27 @@ void LargeDocumentSource::worker_main() {
       if (stop_requested_ || worker_done_)
         break;
 
-      const bool request_ready =
-          !requests_.empty() &&
-          (requests_.front().kind != Request::Kind::view
-               ? progress_.line_count_exact
-               : (requests_.front().document_revision != document_revision_ ||
-                  requests_.front().first_line <=
-                      progress_.indexed_line_starts ||
-                  progress_.index_complete));
+      bool request_ready = false;
+      if (!requests_.empty()) {
+        const Request &front = requests_.front();
+        if (front.kind == Request::Kind::view) {
+          request_ready =
+              front.document_revision != document_revision_ ||
+              front.first_line <= progress_.indexed_line_starts ||
+              progress_.index_complete;
+        } else if (front.kind == Request::Kind::replace) {
+          const bool within_scanned_bytes =
+              front.offset < progress_.bytes_scanned &&
+              front.remove_bytes <= progress_.bytes_scanned - front.offset;
+          const std::uint64_t end =
+              within_scanned_bytes ? front.offset + front.remove_bytes : 0;
+          request_ready = progress_.size_known && within_scanned_bytes &&
+                          (end < progress_.bytes_scanned ||
+                           progress_.line_count_exact);
+        } else {
+          request_ready = progress_.line_count_exact;
+        }
+      }
       if (request_ready) {
         request = std::move(requests_.front());
         requests_.pop_front();
