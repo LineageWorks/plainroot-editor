@@ -98,8 +98,9 @@ bool run_history_demo(std::size_t byte_budget) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::cerr << "usage: " << argv[0]
-              << " FILE [FIRST_LINE [COUNT]] [--history-demo BYTES] [--edit-demo] [--benchmark]\n";
+    std::cerr << "usage: " << argv[0] << " FILE [FIRST_LINE [COUNT]]\n"
+              << "  [--history-demo BYTES] [--edit-demo] [--benchmark]\n"
+              << "  [--save-benchmark OUTPUT]\n";
     return 2;
   }
 
@@ -110,6 +111,8 @@ int main(int argc, char **argv) {
   bool have_history_budget = false;
   bool have_edit_demo = false;
   bool have_benchmark = false;
+  bool have_save_benchmark = false;
+  std::string_view save_target;
   std::uint64_t history_budget = 0;
   for (int index = 2; index < argc; ++index) {
     const std::string_view argument(argv[index]);
@@ -125,6 +128,13 @@ int main(int argc, char **argv) {
       have_edit_demo = true;
     } else if (argument == "--benchmark") {
       have_benchmark = true;
+    } else if (argument == "--save-benchmark") {
+      if (++index >= argc || argv[index][0] == '\0') {
+        std::cerr << "--save-benchmark requires an output path\n";
+        return 2;
+      }
+      save_target = argv[index];
+      have_save_benchmark = true;
     } else {
       std::uint64_t value = 0;
       if (!parse_u64(argument, &value)) {
@@ -154,11 +164,21 @@ int main(int argc, char **argv) {
   }
 
   if (have_benchmark) {
-    if (have_first_line || have_count || have_history_budget || have_edit_demo) {
+    if (have_first_line || have_count || have_history_budget || have_edit_demo ||
+        have_save_benchmark) {
       std::cerr << "--benchmark cannot be combined with other probe options\n";
       return 2;
     }
     return run_large_document_benchmark(argv[1]) ? 0 : 1;
+  }
+  if (have_save_benchmark) {
+    if (have_first_line || have_count || have_history_budget ||
+        have_edit_demo) {
+      std::cerr << "--save-benchmark cannot be combined with other probe "
+                   "options\n";
+      return 2;
+    }
+    return run_large_document_save_benchmark(argv[1], save_target) ? 0 : 1;
   }
 
   LargeDocumentSource source(argv[1]);

@@ -114,7 +114,12 @@ ninja -C build/plainroot-editor plainroot-editor plainroot-editor-large-document
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PATH
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
+./build/plainroot-editor/plainroot-editor-large-document-probe FILE --save-benchmark NEW_OUTPUT
 ```
+
+The save benchmark refuses an output path that already exists, streams the
+document through the editor's atomic save path, compares source and output in
+bounded chunks, and reports elapsed time and process RSS.
 
 The preview renders at most 16 rows and 8 KiB of viewport text. Each materialized
 long row displays a 480-byte window aligned to UTF-8 codepoint boundaries, with
