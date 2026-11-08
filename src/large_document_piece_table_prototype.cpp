@@ -192,6 +192,25 @@ EditCompletion LargeDocumentPieceTable::redo(std::uint64_t expected_revision) {
   return apply_history(&redo_, &undo_, expected_revision, EditResult::no_redo);
 }
 
+LargeDocumentMemoryProfile LargeDocumentPieceTable::memory_profile() const {
+  LargeDocumentMemoryProfile profile;
+  profile.inserted_text_capacity_bytes = added_.capacity();
+  profile.piece_descriptor_capacity_bytes =
+      (pieces_.capacity() + saved_pieces_.capacity() +
+       prepared_saved_pieces_.capacity()) *
+      sizeof(Piece);
+  profile.history_capacity_bytes =
+      (undo_.capacity() + redo_.capacity()) * sizeof(Edit);
+  const auto add_history_piece_capacity = [&profile](const auto &history) {
+    for (const Edit &edit : history)
+      profile.history_capacity_bytes +=
+          (edit.removed.capacity() + edit.inserted.capacity()) * sizeof(Piece);
+  };
+  add_history_piece_capacity(undo_);
+  add_history_piece_capacity(redo_);
+  return profile;
+}
+
 std::size_t LargeDocumentPieceTable::edit_cost(const Edit &edit) {
   constexpr std::size_t kHeader = sizeof(Edit);
   const std::size_t descriptors = edit.removed.capacity() + edit.inserted.capacity();

@@ -102,6 +102,22 @@ bool benchmark_view(LargeDocumentSource& source, std::uint64_t first_line,
 
 }  // namespace
 
+void report_large_document_memory_profile(
+    std::string_view stage, const LargeDocumentMemoryProfile &profile) {
+  std::cout << "tracked-memory stage=" << stage
+            << " total-capacity-bytes=" << profile.total_capacity_bytes()
+            << " path-string-capacity-bytes="
+            << profile.path_string_capacity_bytes
+            << " sparse-index-capacity-bytes="
+            << profile.sparse_index_capacity_bytes
+            << " inserted-text-capacity-bytes="
+            << profile.inserted_text_capacity_bytes
+            << " piece-descriptor-capacity-bytes="
+            << profile.piece_descriptor_capacity_bytes
+            << " history-capacity-bytes=" << profile.history_capacity_bytes
+            << '\n';
+}
+
 bool run_large_document_benchmark(std::string_view path) {
   LargeDocumentSource source{std::string(path)};
   const auto open_started = Clock::now();
@@ -152,6 +168,8 @@ bool run_large_document_benchmark(std::string_view path) {
     const bool viewed = benchmark_view(source, midpoint, 1, "midpoint");
     report_memory("complete");
     source.stop();
+    report_large_document_memory_profile("source-after-index",
+                                         source.memory_profile());
     return viewed;
   }
 
@@ -197,6 +215,8 @@ bool run_large_document_benchmark(std::string_view path) {
     return false;
   report_memory("complete");
   source.stop();
+  report_large_document_memory_profile("source-after-edit",
+                                       source.memory_profile());
   return true;
 }
 

@@ -48,6 +48,7 @@ public:
   std::size_t history_bytes() const { return history_bytes_; }
   std::size_t undo_count() const { return undo_.size(); }
   std::size_t redo_count() const { return redo_.size(); }
+  LargeDocumentMemoryProfile memory_profile() const;
 
 private:
   friend class LargeDocumentSource;

@@ -124,6 +124,9 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./b
 The save benchmark refuses an output path that already exists, streams the
 document through the editor's atomic save path, compares source and output in
 bounded chunks, and reports elapsed time and process RSS.
+The source benchmark also reports retained sparse-index, piece-table, and
+history capacities after the worker stops; those figures do not include the
+toolkit window or graphics memory.
 
 The preview renders at most 16 rows and 8 KiB of viewport text. Each materialized
 long row displays a 480-byte window aligned to UTF-8 codepoint boundaries, with

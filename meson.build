@@ -53,6 +53,7 @@ if get_option('build_large_document_prototype')
   prototype_threads_dep = dependency('threads')
   large_document_source_files = [
     'src/large_document_source_prototype.cpp',
+    'src/large_document_source_memory.cpp',
     'src/large_document_source_index.cpp',
     'src/large_document_source_reindex.cpp',
     'src/large_document_source_reindex_partial.cpp',

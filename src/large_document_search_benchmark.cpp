@@ -281,6 +281,8 @@ bool run_large_document_search_benchmark(std::string_view path,
   report_distribution("search-cancel-latency", cancellation_samples);
   report_memory("search-complete");
   source.stop();
+  report_large_document_memory_profile("search-source-after-index",
+                                       source.memory_profile());
   return true;
 }
 

@@ -121,6 +121,22 @@ struct SourceProgress final {
   std::int32_t native_error = 0;
 };
 
+/* Retained capacities owned by the large-document source model. This excludes
+ * process, toolkit, graphics, transient worker, and allocator overhead. */
+struct LargeDocumentMemoryProfile final {
+  std::size_t path_string_capacity_bytes = 0;
+  std::size_t sparse_index_capacity_bytes = 0;
+  std::size_t inserted_text_capacity_bytes = 0;
+  std::size_t piece_descriptor_capacity_bytes = 0;
+  std::size_t history_capacity_bytes = 0;
+
+  std::size_t total_capacity_bytes() const {
+    return path_string_capacity_bytes + sparse_index_capacity_bytes +
+           inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
+           history_capacity_bytes;
+  }
+};
+
 /* Private development prototype. One worker owns the Reader and serializes
  * scanning, seeking, and viewport reads. Returned lines own at most the
  * requested bounded byte budget. */
@@ -173,6 +189,8 @@ public:
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
   SourceProgress progress() const;
+  /* Call after stop() to inspect stable source-owned capacities. */
+  LargeDocumentMemoryProfile memory_profile() const;
   void stop();
 
 private:
