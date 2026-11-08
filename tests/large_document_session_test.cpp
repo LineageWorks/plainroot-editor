@@ -348,6 +348,45 @@ int main(int argc, char **argv) {
       std::cerr << "large-document no-match completion was not reported cleanly\n";
       return 1;
     }
+
+    const auto current_selection = session.selection();
+    const std::size_t replace_begin =
+        std::min(current_selection.anchor, current_selection.cursor);
+    const std::size_t replace_end =
+        std::max(current_selection.anchor, current_selection.cursor);
+    std::string replaced_view = session.viewport_text();
+    if (replace_end > replaced_view.size() ||
+        replaced_view.substr(replace_begin, replace_end - replace_begin) !=
+            "contents") {
+      std::cerr << "large-document replacement selection is not the match\n";
+      return 1;
+    }
+    replaced_view.replace(replace_begin, replace_end - replace_begin, "body");
+    if (session.replace_view(replaced_view,
+                             {replace_begin + 4, replace_begin + 4}) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-document replacement was not queued\n";
+      return 1;
+    }
+    SessionUpdate replaced;
+    if (!wait_for_operation(session, CompletionKind::edit, &replaced) ||
+        !replaced.operation_succeeded) {
+      std::cerr << "large-document replacement edit did not complete\n";
+      return 1;
+    }
+    if (!replaced.viewport_changed) {
+      SessionUpdate refreshed;
+      if (!wait_for_viewport(session, &refreshed)) {
+        std::cerr << "large-document replacement viewport did not refresh\n";
+        return 1;
+      }
+    }
+    if (session.viewport_text().find("row 000 body") == std::string::npos ||
+        session.selection().anchor != replace_begin + 4 ||
+        session.selection().cursor != replace_begin + 4) {
+      std::cerr << "large-document replacement text or caret is incorrect\n";
+      return 1;
+    }
   }
 
   {

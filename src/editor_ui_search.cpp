@@ -95,9 +95,9 @@ void EditorUi::show_find_dialog() {
   (void)plainroot_ui_widget_set_enabled_v1(find_next_button_,
                                            operation_pending ? 0 : 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_field_,
-                                           large_document ? 0 : 1);
+                                           operation_pending ? 0 : 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_,
-                                           large_document ? 0 : 1);
+                                           operation_pending ? 0 : 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_,
                                            large_document ? 0 : 1);
 #endif
@@ -146,6 +146,8 @@ void EditorUi::find_next() {
     }
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
     (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 0);
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }
@@ -168,8 +170,60 @@ void EditorUi::replace_current() {
     return;
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (current_document_is_large()) {
-    set_status(_("The replacement could not be applied."));
+  if (auto *large = active_large_document(); large != nullptr) {
+    if (current_large_document_busy() ||
+        active_open_document_->large_replace_state !=
+            LargeReplaceState::none) {
+      set_status(_("Please wait for the current file operation to finish."));
+      return;
+    }
+    std::string needle;
+    std::string replacement;
+    if (!read_field(find_field_, &needle) ||
+        !read_field(replace_field_, &replacement)) {
+      set_status(_("Unable to read the search fields."));
+      return;
+    }
+    if (needle.empty()) {
+      set_status(_("Enter text to find."));
+      return;
+    }
+
+    std::size_t anchor = 0;
+    std::size_t cursor = 0;
+    (void)plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor);
+    large->set_selection({anchor, cursor});
+    const auto selection = large->selection();
+    const std::size_t begin = std::min(selection.anchor, selection.cursor);
+    const std::size_t end = std::max(selection.anchor, selection.cursor);
+    const std::string_view visible = large->viewport_text();
+    if (begin != end && end <= visible.size() &&
+        end - begin == needle.size() &&
+        visible.substr(begin, end - begin) == needle) {
+      if (!replace_large_document_selection(needle, replacement))
+        set_status(_("The replacement could not be applied."));
+      return;
+    }
+
+    auto *opened = active_open_document_;
+    opened->large_replace_needle = std::move(needle);
+    opened->large_replace_text = std::move(replacement);
+    const auto result = large->find_next(opened->large_replace_needle, cursor);
+    if (result != prototype::RequestStatus::queued) {
+      opened->large_replace_needle.clear();
+      opened->large_replace_text.clear();
+      if (result == prototype::RequestStatus::queue_full)
+        set_status(_("Please wait for the current file operation to finish."));
+      else
+        set_status(_("The replacement could not be applied."));
+      return;
+    }
+    opened->large_replace_state = LargeReplaceState::finding;
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 0);
+    set_status(_("Please wait for the current file operation to finish."));
     return;
   }
 #endif

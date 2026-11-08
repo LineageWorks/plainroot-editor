@@ -23,6 +23,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <vector>
@@ -53,6 +54,10 @@ class EditorUi final {
                              plainroot_toolkit_window* window);
 
  private:
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  enum class LargeReplaceState { none, finding, applying, awaiting_view };
+#endif
+
   enum class FileAction {
     none,
     new_document,
@@ -72,6 +77,9 @@ class EditorUi final {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     std::unique_ptr<prototype::LargeDocumentSession> large_document;
     std::string pending_large_save_path;
+    LargeReplaceState large_replace_state = LargeReplaceState::none;
+    std::string large_replace_needle;
+    std::string large_replace_text;
 #endif
     std::string draft_id;
     std::string pending_overwrite_path;
@@ -218,6 +226,10 @@ class EditorUi final {
   bool start_large_document(std::string path, bool replace_active);
   void dispatch_large_document_completions();
   void sync_large_document_text_area(bool sync_text = true);
+  bool replace_large_document_selection(std::string_view needle,
+                                        std::string_view replacement);
+  void restore_large_document_replace_controls(OpenDocument& opened);
+  void finish_large_document_replace(OpenDocument& opened, bool success);
   bool save_large_document_to(std::string path, bool allow_overwrite);
   prototype::LargeDocumentSession *active_large_document() const;
 #endif

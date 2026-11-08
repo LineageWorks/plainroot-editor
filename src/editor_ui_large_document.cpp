@@ -167,6 +167,92 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
   syncing_text_ = previous_syncing_text;
 }
 
+bool EditorUi::replace_large_document_selection(
+    std::string_view needle, std::string_view replacement) {
+  auto *session = active_large_document();
+  auto *opened = active_open_document_;
+  if (session == nullptr || opened == nullptr || needle.empty()) return false;
+
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor) !=
+      PLAINROOT_UI_RESULT_OK)
+    return false;
+  session->set_selection({anchor, cursor});
+  const auto selection = session->selection();
+  const std::size_t begin = std::min(selection.anchor, selection.cursor);
+  const std::size_t end = std::max(selection.anchor, selection.cursor);
+  const std::string_view visible = session->viewport_text();
+  if (begin == end || end > visible.size() || end - begin != needle.size() ||
+      visible.substr(begin, end - begin) != needle)
+    return false;
+
+  if (replacement == needle) {
+    restore_large_document_replace_controls(*opened);
+    set_status(_("Match selected."));
+    return true;
+  }
+
+  std::string updated;
+  try {
+    updated.reserve(visible.size() - needle.size() + replacement.size());
+    updated.append(visible.substr(0, begin));
+    updated.append(replacement);
+    updated.append(visible.substr(end));
+  } catch (...) {
+    return false;
+  }
+
+  const Selection next{begin + replacement.size(), begin + replacement.size()};
+  const bool previous_syncing_text = syncing_text_;
+  syncing_text_ = true;
+  const auto text_result = plainroot_ui_widget_set_text_v1(
+      text_area_, updated.data(), static_cast<std::uint32_t>(updated.size()));
+  syncing_text_ = previous_syncing_text;
+  if (text_result != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_text_area_set_selection_v1(
+          text_area_, next.anchor, next.cursor) != PLAINROOT_UI_RESULT_OK) {
+    sync_large_document_text_area();
+    return false;
+  }
+
+  if (session->replace_view(updated, next) !=
+      prototype::RequestStatus::queued) {
+    sync_large_document_text_area();
+    return false;
+  }
+
+  opened->large_replace_state = LargeReplaceState::applying;
+  (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 0);
+  set_status(_("Please wait for the current file operation to finish."));
+  return true;
+}
+
+void EditorUi::restore_large_document_replace_controls(OpenDocument& opened) {
+  opened.large_replace_state = LargeReplaceState::none;
+  opened.large_replace_needle.clear();
+  opened.large_replace_text.clear();
+  if (&opened != active_open_document_) return;
+  sync_large_document_text_area(false);
+  (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+}
+
+void EditorUi::finish_large_document_replace(OpenDocument& opened,
+                                             bool success) {
+  if (!success && &opened == active_open_document_)
+    sync_large_document_text_area();
+  restore_large_document_replace_controls(opened);
+  if (&opened == active_open_document_)
+    set_status(success ? _("Text replaced.")
+                       : _("The replacement could not be applied."));
+}
+
 bool EditorUi::save_large_document_to(std::string path,
                                       bool allow_overwrite) {
   auto *session = active_large_document();
@@ -201,8 +287,13 @@ void EditorUi::dispatch_large_document_completions() {
       sync_large_document_text_area(
           !update.viewport_matches_submitted_edit);
       update_status_position();
+      if (opened->large_replace_state == LargeReplaceState::awaiting_view)
+        finish_large_document_replace(*opened,
+                                      update.viewport_matches_submitted_edit);
     }
     if (update.viewport_failed && is_active) {
+      if (opened->large_replace_state == LargeReplaceState::awaiting_view)
+        finish_large_document_replace(*opened, false);
       sync_large_document_text_area();
       set_status(_("Unable to display the document."));
     }
@@ -229,6 +320,17 @@ void EditorUi::dispatch_large_document_completions() {
       update_title();
       update_status_position();
       refresh_open_documents();
+      if (opened->large_replace_state == LargeReplaceState::applying &&
+          update.operation == prototype::CompletionKind::edit) {
+        if (!update.operation_succeeded) {
+          finish_large_document_replace(*opened, false);
+        } else {
+          opened->large_replace_state = LargeReplaceState::awaiting_view;
+          if (update.viewport_changed)
+            finish_large_document_replace(
+                *opened, update.viewport_matches_submitted_edit);
+        }
+      }
     }
     if (update.save_finished && update.save_conflict) {
       const std::string conflict_path =
@@ -291,6 +393,8 @@ void EditorUi::dispatch_large_document_completions() {
       }
     }
     if (update.source_failed && is_active) {
+      if (opened->large_replace_state != LargeReplaceState::none)
+        finish_large_document_replace(*opened, false);
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
       if (update.source_error == prototype::SourceError::source_changed)
         set_status(_("The source file changed in place. Reopen it before saving."));
@@ -298,15 +402,34 @@ void EditorUi::dispatch_large_document_completions() {
         set_status(_("Unable to display the document."));
     }
     if (update.find_finished && is_active) {
-      (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
       sync_large_document_text_area(false);
-      if (update.find_found)
-        set_status(_("Match selected."));
-      else if (!update.find_match_not_displayable &&
-               update.source_error == prototype::SourceError::none)
-        set_status(_("No match found."));
-      else
-        set_status(_("Unable to display the document."));
+      if (opened->large_replace_state == LargeReplaceState::finding) {
+        if (update.find_found && !update.find_match_not_displayable &&
+            update.source_error == prototype::SourceError::none) {
+          const bool queued = replace_large_document_selection(
+              opened->large_replace_needle, opened->large_replace_text);
+          if (!queued) finish_large_document_replace(*opened, false);
+        } else {
+          restore_large_document_replace_controls(*opened);
+          if (!update.find_match_not_displayable &&
+              update.source_error == prototype::SourceError::none)
+            set_status(_("No match found."));
+          else
+            set_status(_("Unable to display the document."));
+        }
+      } else {
+        (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
+        (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
+        (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
+        (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+        if (update.find_found)
+          set_status(_("Match selected."));
+        else if (!update.find_match_not_displayable &&
+                 update.source_error == prototype::SourceError::none)
+          set_status(_("No match found."));
+        else
+          set_status(_("Unable to display the document."));
+      }
     }
   }
   if (perform_action_after_revert)
