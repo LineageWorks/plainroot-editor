@@ -68,6 +68,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->pending_overwrite_path.clear();
   destination->pending_large_save_path.clear();
   destination->profile_first_view_started_at =
+      profile_pending_large_open_started_at_;
+  destination->profile_index_started_at =
       std::move(profile_pending_large_open_started_at_);
   destination->profile_navigation_started_at.reset();
   destination->profile_navigation_target_line = 0;
@@ -309,6 +311,19 @@ void EditorUi::dispatch_large_document_completions() {
     auto *session = opened->large_document.get();
     if (session == nullptr) continue;
     const bool is_active = opened.get() == active_open_document_;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (opened->profile_index_started_at.has_value()) {
+      const auto progress = session->progress();
+      if (progress.index_complete || progress.failed) {
+        prototype::log_large_document_profile(
+            "open-to-index-complete",
+            *opened->profile_index_started_at,
+            progress.indexed_line_starts, progress.source_size_bytes,
+            !progress.failed);
+        opened->profile_index_started_at.reset();
+      }
+    }
+#endif
     prototype::SessionUpdate update;
     if (!session->take_update(&update)) {
       const auto progress = session->progress();

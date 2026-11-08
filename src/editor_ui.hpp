@@ -80,6 +80,8 @@ class EditorUi final {
     std::optional<std::chrono::steady_clock::time_point>
         profile_first_view_started_at;
     std::optional<std::chrono::steady_clock::time_point>
+        profile_index_started_at;
+    std::optional<std::chrono::steady_clock::time_point>
         profile_navigation_started_at;
     std::uint64_t profile_navigation_target_line = 0;
     std::optional<std::chrono::steady_clock::time_point>

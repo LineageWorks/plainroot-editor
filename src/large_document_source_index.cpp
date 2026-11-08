@@ -198,6 +198,7 @@ bool LargeDocumentSource::scan_chunk() {
       progress_.size_known = true;
     }
     condition_.notify_all();
+    notify_wakeup();
     return true;
   }
   const SourceError read_error =
