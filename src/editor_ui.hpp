@@ -17,6 +17,7 @@
 #endif
 
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -76,6 +77,16 @@ class EditorUi final {
     Document document;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     std::unique_ptr<prototype::LargeDocumentSession> large_document;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_first_view_started_at;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_navigation_started_at;
+    std::uint64_t profile_navigation_target_line = 0;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_edit_started_at;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_save_started_at;
+    bool large_document_restore_focus_after_edit = false;
     std::string pending_large_save_path;
     LargeReplaceState large_replace_state = LargeReplaceState::none;
     std::string large_replace_needle;
@@ -271,6 +282,8 @@ class EditorUi final {
   std::atomic_uint32_t pending_file_watch_events_ = 0;
   std::atomic_bool shutting_down_filesystem_ = false;
   std::string pending_open_path_;
+  std::optional<std::chrono::steady_clock::time_point>
+      profile_pending_large_open_started_at_;
   std::string pending_open_draft_id_;
   std::deque<PendingOpen> queued_open_paths_;
   std::string folder_path_;

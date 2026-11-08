@@ -1,4 +1,5 @@
 #include "editor_ui.hpp"
+#include "large_document_profile.hpp"
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/widgets.h>
@@ -75,6 +76,13 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
 
   destination->pending_overwrite_path.clear();
   destination->pending_large_save_path.clear();
+  destination->profile_first_view_started_at =
+      std::move(profile_pending_large_open_started_at_);
+  destination->profile_navigation_started_at.reset();
+  destination->profile_navigation_target_line = 0;
+  destination->profile_edit_started_at.reset();
+  destination->profile_save_started_at.reset();
+  destination->large_document_restore_focus_after_edit = false;
   destination->external_change_detected = false;
   destination->draft_id.clear();
   active_open_document_ = destination;
@@ -112,8 +120,18 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     delta = 48;
   else
     return PLAINROOT_UI_RESULT_OK;
+  const std::uint64_t previous_first_line = session->first_line();
   const auto result = session->navigate_lines(delta);
-  if (result == prototype::RequestStatus::queued) *handled = 1;
+  if (result == prototype::RequestStatus::queued) {
+    *handled = 1;
+    if (session->first_line() != previous_first_line &&
+        prototype::large_document_profile_enabled()) {
+      self->active_open_document_->profile_navigation_started_at =
+          prototype::LargeDocumentProfileClock::now();
+      self->active_open_document_->profile_navigation_target_line =
+          session->first_line();
+    }
+  }
   return PLAINROOT_UI_RESULT_OK;
 }
 
@@ -133,8 +151,18 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor});
+  const std::uint64_t previous_first_line = session->first_line();
   const auto result = session->navigate_lines(delta_y > 0.0F ? 3 : -3);
-  if (result == prototype::RequestStatus::queued) *handled = 1;
+  if (result == prototype::RequestStatus::queued) {
+    *handled = 1;
+    if (session->first_line() != previous_first_line &&
+        prototype::large_document_profile_enabled()) {
+      self->active_open_document_->profile_navigation_started_at =
+          prototype::LargeDocumentProfileClock::now();
+      self->active_open_document_->profile_navigation_target_line =
+          session->first_line();
+    }
+  }
   return PLAINROOT_UI_RESULT_OK;
 }
 
@@ -165,6 +193,13 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
                   ? 1
                   : 0);
   syncing_text_ = previous_syncing_text;
+  if (session->viewport_ready() && !session->operation_pending() &&
+      !session->save_pending() && active_open_document_ != nullptr &&
+      active_open_document_->large_document_restore_focus_after_edit) {
+    (void)plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+    active_open_document_->large_document_restore_focus_after_edit = false;
+  }
 }
 
 bool EditorUi::replace_large_document_selection(
@@ -269,6 +304,9 @@ bool EditorUi::save_large_document_to(std::string path,
     return false;
   }
   active_open_document_->pending_large_save_path = std::move(path);
+  if (prototype::large_document_profile_enabled())
+    active_open_document_->profile_save_started_at =
+        prototype::LargeDocumentProfileClock::now();
   (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   set_status(_("Please wait for the current file operation to finish."));
   return true;
@@ -287,6 +325,22 @@ void EditorUi::dispatch_large_document_completions() {
       sync_large_document_text_area(
           !update.viewport_matches_submitted_edit);
       update_status_position();
+      if (opened->profile_first_view_started_at.has_value()) {
+        prototype::log_large_document_profile(
+            "open-to-first-viewport-sync",
+            *opened->profile_first_view_started_at, session->first_line(),
+            session->progress().source_size_bytes);
+        opened->profile_first_view_started_at.reset();
+      }
+      if (opened->profile_navigation_started_at.has_value() &&
+          opened->profile_navigation_target_line == session->first_line()) {
+        prototype::log_large_document_profile(
+            "navigation-to-viewport-sync",
+            *opened->profile_navigation_started_at, session->first_line(),
+            session->progress().source_size_bytes);
+        opened->profile_navigation_started_at.reset();
+        opened->profile_navigation_target_line = 0;
+      }
       if (opened->large_replace_state == LargeReplaceState::awaiting_view)
         finish_large_document_replace(*opened,
                                       update.viewport_matches_submitted_edit);
@@ -320,6 +374,15 @@ void EditorUi::dispatch_large_document_completions() {
       update_title();
       update_status_position();
       refresh_open_documents();
+      if (update.operation == prototype::CompletionKind::edit &&
+          opened->profile_edit_started_at.has_value()) {
+        prototype::log_large_document_profile(
+            "edit-to-worker-completion",
+            *opened->profile_edit_started_at, session->first_line(),
+            session->progress().source_size_bytes,
+            update.operation_succeeded);
+        opened->profile_edit_started_at.reset();
+      }
       if (opened->large_replace_state == LargeReplaceState::applying &&
           update.operation == prototype::CompletionKind::edit) {
         if (!update.operation_succeeded) {
@@ -355,6 +418,13 @@ void EditorUi::dispatch_large_document_completions() {
           std::move(opened->pending_large_save_path);
       opened->pending_large_save_path.clear();
       bool saved_path_ready = false;
+      if (opened->profile_save_started_at.has_value()) {
+        prototype::log_large_document_profile(
+            "save-to-worker-completion", *opened->profile_save_started_at,
+            session->first_line(), session->progress().source_size_bytes,
+            update.operation_succeeded);
+        opened->profile_save_started_at.reset();
+      }
       if (update.operation_succeeded) {
         Document saved_document;
         const auto result = saved_document.open_loaded_utf8(saved_path, {});

@@ -1,0 +1,34 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+
+namespace plainroot::editor::prototype {
+
+using LargeDocumentProfileClock = std::chrono::steady_clock;
+
+inline bool large_document_profile_enabled() {
+  const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE");
+  if (value == nullptr) return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
+inline void log_large_document_profile(
+    const char *operation, LargeDocumentProfileClock::time_point started,
+    std::uint64_t line, std::uint64_t source_bytes, bool succeeded = true) {
+  const auto elapsed = std::chrono::duration<double, std::milli>(
+      LargeDocumentProfileClock::now() - started);
+  std::fprintf(stderr,
+               "plainroot-editor-large-profile op=%s elapsed_ms=%.3f "
+               "line=%llu source_bytes=%llu success=%u\n",
+               operation, elapsed.count(),
+               static_cast<unsigned long long>(line),
+               static_cast<unsigned long long>(source_bytes),
+               succeeded ? 1U : 0U);
+}
+
+}  // namespace plainroot::editor::prototype

@@ -171,10 +171,12 @@ void EditorUi::complete_open(
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     if (!is_draft && result == PLAINROOT_CORE_FS_TOO_LARGE &&
         start_large_document(path, replace_active)) {
+      profile_pending_large_open_started_at_.reset();
       open_request_ = {};
       open_next_queued_path();
       return;
     }
+    profile_pending_large_open_started_at_.reset();
 #endif
     if (is_draft)
       set_status(_("Unable to recover this draft."));
@@ -184,6 +186,9 @@ void EditorUi::complete_open(
     open_next_queued_path();
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  profile_pending_large_open_started_at_.reset();
+#endif
 
   OpenDocument* destination = nullptr;
   try {

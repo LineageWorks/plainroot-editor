@@ -1,4 +1,7 @@
 #include "editor_ui.hpp"
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include "large_document_profile.hpp"
+#endif
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/theme.h>
@@ -289,6 +292,12 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
     return;
   }
   pending_open_path_ = std::move(path);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  profile_pending_large_open_started_at_.reset();
+  if (!recovery_draft && prototype::large_document_profile_enabled())
+    profile_pending_large_open_started_at_ =
+        prototype::LargeDocumentProfileClock::now();
+#endif
   pending_open_is_draft_ = recovery_draft;
   pending_open_draft_id_ = recovery_draft ? std::move(draft_id) : std::string{};
   pending_open_replaces_active_ = replace_active;

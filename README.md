@@ -106,12 +106,15 @@ just --set locale system run-editor ~/Documents/notes.txt
 An opt-in large-document preview and source probe are available for development.
 The preview is disabled by default and does not change the editor's 64 MiB
 document path. Enable the development sources at build time, then set the
-runtime flag when launching the editor:
+runtime flag when launching the editor. Set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1` to emit open, navigation, edit, and
+save timing samples to stderr while profiling the preview:
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
 ninja -C build/plainroot-editor plainroot-editor plainroot-editor-large-document-probe
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE --save-benchmark NEW_OUTPUT
@@ -155,7 +158,9 @@ experimental and do not prove the proposed total per-document memory budget.
 See the
 [large-document design note](https://github.com/LineageWorks/plainroot-docs/blob/main/plainroot-editor-large-document-design.md)
 for its scope and unresolved work. The independent `--history-demo` option
-continues to illustrate payload-based history accounting.
+continues to illustrate payload-based history accounting. Profile durations
+end at widget sync or worker completion; they do not measure compositor frame
+presentation.
 
 Supported locale values are `system`, `en`, `de`, `ru`, `ar`, and `he`. The
 editor is included in the `plainroot-desktop` workspace as an application

@@ -1,4 +1,7 @@
 #include "editor_ui.hpp"
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include "large_document_profile.hpp"
+#endif
 
 #include <plainroot/i18n/i18n.h>
 
@@ -83,6 +86,7 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   const std::string_view next_text(utf8, utf8_length);
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (auto *large = self->active_large_document(); large != nullptr) {
+    const auto edit_started = prototype::LargeDocumentProfileClock::now();
     const auto result = large->replace_view(next_text, {anchor, cursor});
     if (result != prototype::RequestStatus::queued) {
       self->sync_text_area();
@@ -90,6 +94,10 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
       return;
     }
     if (large->operation_pending()) {
+      if (prototype::large_document_profile_enabled())
+        self->active_open_document_->profile_edit_started_at = edit_started;
+      self->active_open_document_->large_document_restore_focus_after_edit =
+          true;
       (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
     }
     return;
