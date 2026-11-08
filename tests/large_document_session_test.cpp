@@ -163,6 +163,26 @@ bool wait_for_save(LargeDocumentSession &session, SessionUpdate *result) {
   return false;
 }
 
+bool wait_for_viewport(LargeDocumentSession &session, SessionUpdate *result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed) {
+        *result = update;
+        return false;
+      }
+      if (update.viewport_changed) {
+        *result = update;
+        return true;
+      }
+    }
+    (void)session.wait_for_update(10ms);
+  }
+  return false;
+}
+
 bool write_oversized_fixture(const std::filesystem::path &path) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output) return false;
@@ -353,11 +373,15 @@ int main(int argc, char **argv) {
     std::string edited = before;
     edited.replace(start, 7, "ROW 000");
     if (session.replace_view(edited, {start + 7, start + 7}) !=
-            plainroot::editor::prototype::RequestStatus::queued ||
-        !wait_until(session, [&session] {
-          return session.dirty() && session.viewport_text().starts_with("ROW 000");
-        })) {
+        plainroot::editor::prototype::RequestStatus::queued) {
       std::cerr << "viewport edit was not mapped to the source document\n";
+      return 1;
+    }
+    SessionUpdate edit_view;
+    if (!wait_for_viewport(session, &edit_view) || !session.dirty() ||
+        !session.viewport_text().starts_with("ROW 000") ||
+        !edit_view.viewport_matches_submitted_edit) {
+      std::cerr << "committed edit did not preserve the submitted viewport\n";
       return 1;
     }
 

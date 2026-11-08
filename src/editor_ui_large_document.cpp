@@ -148,17 +148,22 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
   return PLAINROOT_UI_RESULT_OK;
 }
 
-void EditorUi::sync_large_document_text_area() {
+void EditorUi::sync_large_document_text_area(bool sync_text) {
   auto *session = active_large_document();
   if (session == nullptr || text_area_ == nullptr) return;
-  const auto &text = session->viewport_text();
-  const auto text_result = plainroot_ui_widget_set_text_v1(
-      text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
-  if (text_result != PLAINROOT_UI_RESULT_OK) {
-    (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
-    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
-    set_status(_("Unable to display the document."));
-    return;
+  const bool previous_syncing_text = syncing_text_;
+  if (sync_text) syncing_text_ = true;
+  if (sync_text) {
+    const auto &text = session->viewport_text();
+    const auto text_result = plainroot_ui_widget_set_text_v1(
+        text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
+    if (text_result != PLAINROOT_UI_RESULT_OK) {
+      (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+      syncing_text_ = previous_syncing_text;
+      set_status(_("Unable to display the document."));
+      return;
+    }
   }
   const Selection selection = session->selection();
   (void)plainroot_ui_text_area_set_selection_v1(
@@ -168,6 +173,7 @@ void EditorUi::sync_large_document_text_area() {
                       !session->operation_pending() && !session->save_pending()
                   ? 1
                   : 0);
+  syncing_text_ = previous_syncing_text;
 }
 
 bool EditorUi::save_large_document_to(std::string path,
@@ -200,13 +206,20 @@ void EditorUi::dispatch_large_document_completions() {
     const bool is_active = opened.get() == active_open_document_;
 
     if (update.viewport_changed && is_active) {
-      sync_text_area();
+      sync_large_document_text_area(
+          !update.viewport_matches_submitted_edit);
       update_status_position();
     }
+    if (update.viewport_failed && is_active) {
+      sync_large_document_text_area();
+      set_status(_("Unable to display the document."));
+    }
     if (update.operation_finished && is_active) {
-      if (!update.operation_succeeded)
+      if (!update.operation_succeeded) {
         set_status(_("The document change could not be recorded."));
-      else if (update.operation == prototype::CompletionKind::undo)
+        if (update.operation == prototype::CompletionKind::edit)
+          sync_large_document_text_area();
+      } else if (update.operation == prototype::CompletionKind::undo)
         set_status(_("Edit undone."));
       else if (update.operation == prototype::CompletionKind::redo)
         set_status(_("Edit redone."));

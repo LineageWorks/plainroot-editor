@@ -14,6 +14,8 @@ namespace plainroot::editor::prototype {
 
 struct SessionUpdate final {
   bool viewport_changed = false;
+  bool viewport_failed = false;
+  bool viewport_matches_submitted_edit = false;
   bool operation_finished = false;
   bool operation_succeeded = false;
   bool save_finished = false;
@@ -95,7 +97,9 @@ class LargeDocumentSession final {
   std::uint64_t pending_save_id_ = 0;
   Selection selection_{};
   Selection pending_selection_{};
+  std::string pending_edit_view_text_;
   bool pending_view_append_ = false;
+  bool pending_edit_view_match_ = false;
   bool dirty_ = false;
 };
 

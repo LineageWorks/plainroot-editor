@@ -149,6 +149,13 @@ RequestStatus LargeDocumentSession::replace_view(
       document_end < document_begin)
     return RequestStatus::invalid_argument;
 
+  std::string submitted_view;
+  try {
+    submitted_view.assign(next_text);
+  } catch (...) {
+    return RequestStatus::out_of_memory;
+  }
+
   std::uint64_t request_id = 0;
   const auto result = source_.request_replace(
       document_begin, document_end - document_begin,
@@ -156,6 +163,8 @@ RequestStatus LargeDocumentSession::replace_view(
   if (result == RequestStatus::queued) {
     pending_operation_id_ = request_id;
     pending_selection_ = next_selection;
+    pending_edit_view_text_.swap(submitted_view);
+    pending_edit_view_match_ = true;
   }
   return result;
 }
@@ -210,17 +219,32 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else if (update_viewport(completion, append)) {
         viewport_first_line_ = requested_anchor;
         update->viewport_changed = true;
+        if (pending_edit_view_match_) {
+          update->viewport_matches_submitted_edit =
+              viewport_text_ == pending_edit_view_text_;
+          pending_edit_view_text_.clear();
+          pending_edit_view_match_ = false;
+        }
         if (lines_.size() < kViewportLines && !completion.range_complete &&
             !completion.index_complete)
           (void)request_view();
       } else if (completion.error == SourceError::out_of_range &&
                  completion.index_complete &&
                  completion.known_line_starts != 0) {
+        pending_edit_view_text_.clear();
+        pending_edit_view_match_ = false;
         desired_first_line_ =
             completion.known_line_starts > kViewportLines
                 ? completion.known_line_starts - kViewportLines + 1
                 : 1;
         (void)request_view();
+      } else if (pending_edit_view_match_ && completion.error !=
+                                                SourceError::stale_revision) {
+        pending_edit_view_text_.clear();
+        pending_edit_view_match_ = false;
+        update->viewport_failed = true;
+      } else if (completion.error != SourceError::stale_revision) {
+        update->viewport_failed = true;
       }
       if (desired_first_line_ != requested_anchor &&
           pending_view_id_ == 0 && pending_operation_id_ == 0)
@@ -249,6 +273,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           selection_ = pending_selection_;
         viewport_first_line_ = 0;
         (void)request_view();
+      } else {
+        pending_edit_view_text_.clear();
+        pending_edit_view_match_ = false;
       }
     }
     completion = {};
