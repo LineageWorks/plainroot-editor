@@ -133,9 +133,10 @@ bounded undo/redo and streams saves through `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. The
-check-then-replace sequence still has a race with another writer. Search and
-replace, revert, crash recovery drafts, editing inside placeholder rows, and
-selection across hidden window boundaries are unavailable in this preview.
+check-then-replace sequence still has a race with another writer. Find Next,
+Replace Current, and Revert are available in the preview. Replace All, crash
+recovery drafts, editing inside placeholder rows, and selection across hidden
+window boundaries remain unavailable.
 Build-time inclusion alone does not
 enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
 runtime.
