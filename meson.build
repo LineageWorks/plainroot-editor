@@ -81,14 +81,15 @@ document_mount_lease_probe = executable(
 )
 
 if get_option('build_large_document_prototype')
-  if not core_dep.version().version_compare('>=0.6.0')
-    error('The large-document prototype requires plainroot-core >= 0.6.0')
+  if not core_dep.version().version_compare('>=0.9.0')
+    error('The large-document save prototype requires plainroot-core >= 0.9.0')
   endif
 
   prototype_threads_dep = dependency('threads')
   large_document_source_files = [
     'src/large_document_source_prototype.cpp',
     'src/large_document_source_index.cpp',
+    'src/large_document_source_save.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_piece_table_prototype.cpp',
     'src/large_document_history_prototype.cpp',

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <plainroot/core/filesystem.h>
 #include <plainroot/core/stream.hpp>
 
 #include <chrono>
@@ -78,6 +79,8 @@ struct ViewCompletion final {
   bool line_count_exact = false;
   bool index_complete = false;
   bool range_complete = false;
+  bool save_committed = false;
+  plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
   std::vector<ViewLine> lines;
@@ -128,6 +131,11 @@ public:
                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
                             std::uint64_t *request_id);
+  /* Development-only Save As path. The caller chooses and confirms the
+   * destination; source-file conflict detection is not implemented here. */
+  RequestStatus request_save_as(std::string_view path,
+                                std::uint64_t expected_revision,
+                                std::uint64_t *request_id);
   bool take_completion(ViewCompletion *completion);
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
@@ -148,7 +156,7 @@ private:
   };
 
   struct Request final {
-    enum class Kind { view, replace, undo, redo };
+    enum class Kind { view, replace, undo, redo, save_as };
     Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
@@ -157,6 +165,7 @@ private:
     std::uint64_t offset = 0;
     std::uint64_t remove_bytes = 0;
     std::string inserted;
+    std::string save_path;
   };
 
   void worker_main();
@@ -175,6 +184,8 @@ private:
   bool reserve_oversized_line_capacity();
   std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
+  SourceError save_snapshot(const Request &request,
+                            ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
                         std::uint64_t *line_byte_length, bool *oversized,

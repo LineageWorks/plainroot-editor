@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -78,6 +79,15 @@ bool submit_history(LargeDocumentSource &source, bool redo,
       redo ? source.request_redo(expected_revision, &request_id)
            : source.request_undo(expected_revision, &request_id);
   return status == RequestStatus::queued &&
+         await_request(source, request_id, completion);
+}
+
+bool submit_save_as(LargeDocumentSource &source, std::string_view path,
+                    std::uint64_t expected_revision,
+                    ViewCompletion *completion) {
+  std::uint64_t request_id = 0;
+  return source.request_save_as(path, expected_revision, &request_id) ==
+             RequestStatus::queued &&
          await_request(source, request_id, completion);
 }
 
@@ -225,6 +235,66 @@ bool run_contract(const std::filesystem::path &fixture) {
   source.stop();
   return true;
 }
+
+bool run_incremental_save(const std::filesystem::path &fixture,
+                          const std::filesystem::path &destination) {
+  const std::string original =
+      std::string("\xef\xbb\xbf") + "first\r\nsecond\rthird\n";
+  {
+    std::ofstream output(fixture, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(original.data(),
+                      static_cast<std::streamsize>(original.size())))
+      return check(false, "write BOM and mixed-line-ending fixture");
+  }
+
+  LargeDocumentSource source(fixture.string());
+  if (!check(source.start(), "start source for incremental save") ||
+      !check(source.wait_for_index(5s), "index save fixture"))
+    return false;
+
+  ViewCompletion completion;
+  if (!check(submit_edit(source, 0, 5, "ONE", 1, &completion),
+             "queue edit before incremental save") ||
+      !check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 2,
+             "edit advances save source revision"))
+    return false;
+
+  if (!check(submit_save_as(source, destination.native(), 2, &completion),
+             "queue incremental Save As") ||
+      !check(completion.error == SourceError::none &&
+                 completion.save_committed &&
+                 completion.save_result == PLAINROOT_CORE_FS_OK,
+             "incremental Save As commits through the atomic writer"))
+    return false;
+
+  const std::string expected =
+      std::string("\xef\xbb\xbf") + "ONE\r\nsecond\rthird\n";
+  std::ifstream input(destination, std::ios::binary);
+  const std::string actual{std::istreambuf_iterator<char>(input),
+                           std::istreambuf_iterator<char>()};
+  if (!check(input.is_open() && actual == expected,
+             "Save As preserves the BOM and exact line-ending bytes"))
+    return false;
+
+  {
+    std::ofstream external(destination, std::ios::binary | std::ios::trunc);
+    external << "external replacement";
+  }
+  if (!check(submit_save_as(source, destination.native(), 1, &completion),
+             "queue stale Save As request") ||
+      !check(completion.error == SourceError::stale_revision &&
+                 !completion.save_committed,
+             "stale Save As request is rejected"))
+    return false;
+  std::ifstream replaced(destination, std::ios::binary);
+  const std::string external{std::istreambuf_iterator<char>(replaced),
+                             std::istreambuf_iterator<char>()};
+  source.stop();
+  return check(external == "external replacement",
+               "stale Save As leaves the destination untouched");
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -234,11 +304,20 @@ int main(int argc, char **argv) {
   const std::filesystem::path fixture =
       std::filesystem::path(argv[1]) /
       "plainroot-editor-large-document-editable-source-fixture.txt";
-  const bool passed = run_contract(fixture);
+  const std::filesystem::path saved =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-save-fixture.txt";
+  const bool passed = run_contract(fixture) &&
+                      run_incremental_save(fixture, saved);
   std::error_code error;
   std::filesystem::remove(fixture, error);
   if (error) {
     check(false, "remove UTF-8 fixture");
+    return 1;
+  }
+  std::filesystem::remove(saved, error);
+  if (error) {
+    check(false, "remove Save As fixture");
     return 1;
   }
   if (!passed)

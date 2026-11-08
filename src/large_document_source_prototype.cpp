@@ -217,6 +217,13 @@ void LargeDocumentSource::worker_main() {
       try {
         if (request.kind == Request::Kind::view) {
           completion.error = read_view(request, &completion);
+        } else if (request.kind == Request::Kind::save_as) {
+          if (request.document_revision != document_revision_) {
+            completion.document_revision = document_revision_;
+            completion.error = SourceError::stale_revision;
+          } else {
+            completion.error = save_snapshot(request, &completion);
+          }
         } else if (editable_ == nullptr) {
           completion.edit = {EditResult::not_ready, document_revision_, 0, 0,
                              false, false};
