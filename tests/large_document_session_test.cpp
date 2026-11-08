@@ -274,13 +274,54 @@ int main(int argc, char **argv) {
       }
       (void)source.wait_for_completion(5ms);
     }
+    const auto early_progress = source.progress();
+    if (!completed || completion.error !=
+                          plainroot::editor::prototype::SourceError::none ||
+        completion.lines.size() != 1 || !completion.lines.front().oversized ||
+        completion.lines.front().line_number != 2 ||
+        completion.lines.front().document_byte_offset != oversized_row_start ||
+        completion.lines.front().byte_length != 0 ||
+        completion.range_complete ||
+        early_progress.bytes_scanned >=
+            oversized_row_start + early_oversized_bytes) {
+      std::cerr << "early oversized-row request did not return a prompt placeholder"
+                << " completed=" << completed
+                << " error=" << static_cast<int>(completion.error)
+                << " rows=" << completion.lines.size()
+                << " bytes=" << (completion.lines.empty()
+                                      ? 0
+                                      : completion.lines.front().byte_length)
+                << " scanned=" << early_progress.bytes_scanned << '\n';
+      return 1;
+    }
+    if (!source.wait_for_index(10s)) {
+      std::cerr << "oversized-row index did not complete after placeholder"
+                << '\n';
+      return 1;
+    }
+    progress = source.progress();
+    if (source.request_lines(2, 1, progress.document_revision, &request_id) !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "indexed oversized-row viewport request was not queued\n";
+      return 1;
+    }
+    completed = false;
+    const auto indexed_request_deadline =
+        std::chrono::steady_clock::now() + 10s;
+    while (std::chrono::steady_clock::now() < indexed_request_deadline) {
+      if (source.take_completion(&completion)) {
+        completed = completion.request_id == request_id;
+        break;
+      }
+      (void)source.wait_for_completion(5ms);
+    }
     if (!completed || completion.error !=
                           plainroot::editor::prototype::SourceError::none ||
         completion.lines.size() != 1 || !completion.lines.front().oversized ||
         completion.lines.front().line_number != 2 ||
         completion.lines.front().document_byte_offset != oversized_row_start ||
         completion.lines.front().byte_length != early_oversized_bytes) {
-      std::cerr << "early oversized-row request lost its complete byte range"
+      std::cerr << "indexed oversized-row request lost its complete byte range"
                 << " completed=" << completed
                 << " error=" << static_cast<int>(completion.error)
                 << " rows=" << completion.lines.size()

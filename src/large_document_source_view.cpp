@@ -33,12 +33,20 @@ SourceError LargeDocumentSource::read_view(const Request &request,
     return SourceError::out_of_range;
   const std::uint64_t last_requested =
       request.first_line + static_cast<std::uint64_t>(request.line_count) - 1;
-  const std::uint64_t available_lines = current_progress.line_count_exact
-                                            ? known_lines
-                                            : current_progress.indexed_line_starts;
+  const std::uint64_t completed_lines =
+      current_progress.index_complete
+          ? known_lines
+          : (next_line_number_ == 0 ? 0 : next_line_number_ - 1);
+  const bool current_row_is_placeholder =
+      !current_progress.index_complete &&
+      scan_offset_ >= current_line_start_ &&
+      scan_offset_ - current_line_start_ > kMaximumLineBytes &&
+      utf8_remaining_ == 0;
+  const std::uint64_t available_lines =
+      current_row_is_placeholder ? next_line_number_ : completed_lines;
   const std::uint64_t last_line = std::min(last_requested, available_lines);
-  completion->range_complete = last_line == last_requested ||
-                               (current_progress.line_count_exact &&
+  completion->range_complete = last_requested <= completed_lines ||
+                               (current_progress.index_complete &&
                                 last_line == known_lines);
 
   const auto anchor_after =
@@ -71,6 +79,14 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       if (line_number == last_line)
         break;
       continue;
+    }
+
+    if (current_row_is_placeholder && line_number == next_line_number_) {
+      if (line_number >= request.first_line) {
+        completion->lines.push_back(
+            {line_number, current_line_start_, 0, true, {}});
+      }
+      break;
     }
 
     std::string text;
