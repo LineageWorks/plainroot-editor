@@ -225,9 +225,18 @@ void LargeDocumentSource::worker_main() {
             completion.error = save_snapshot(request, &completion);
           }
         } else if (editable_ == nullptr) {
-          completion.edit = {EditResult::not_ready, document_revision_, 0, 0,
-                             false, false};
+          completion.edit.result = EditResult::not_ready;
+          completion.edit.document_revision = document_revision_;
           completion.error = SourceError::io_error;
+        } else if (request.kind == Request::Kind::replace &&
+                   edit_touches_oversized_line(request.offset,
+                                               request.remove_bytes)) {
+          completion.edit.result = EditResult::limit_exceeded;
+          completion.edit.document_revision = document_revision_;
+          completion.edit.document_bytes = editable_->size_bytes();
+          completion.edit.line_count = editable_->line_count();
+          completion.edit.line_count_exact = editable_->line_count_exact();
+          completion.error = SourceError::result_too_large;
         } else {
           if (request.kind == Request::Kind::replace) {
             completion.edit = editable_->replace(
@@ -241,9 +250,9 @@ void LargeDocumentSource::worker_main() {
           completion.document_revision = completion.edit.document_revision;
           switch (completion.edit.result) {
           case EditResult::applied:
-            completion.error = SourceError::none;
             document_revision_ = completion.edit.document_revision;
-            reset_index_after_edit();
+            completion.error =
+                repair_index_after_edit(completion.edit);
             break;
           case EditResult::stale_revision:
             completion.error = SourceError::stale_revision;

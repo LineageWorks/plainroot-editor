@@ -89,6 +89,7 @@ if get_option('build_large_document_prototype')
   large_document_source_files = [
     'src/large_document_source_prototype.cpp',
     'src/large_document_source_index.cpp',
+    'src/large_document_source_reindex.cpp',
     'src/large_document_source_save.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_piece_table_prototype.cpp',

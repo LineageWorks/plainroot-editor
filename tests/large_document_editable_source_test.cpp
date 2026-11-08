@@ -59,6 +59,16 @@ bool read_view(LargeDocumentSource &source, std::uint64_t revision,
   return await_request(source, request_id, completion);
 }
 
+bool read_view_at(LargeDocumentSource &source, std::uint64_t first_line,
+                  std::uint32_t line_count, std::uint64_t revision,
+                  ViewCompletion *completion) {
+  std::uint64_t request_id = 0;
+  if (source.request_lines(first_line, line_count, revision, &request_id) !=
+      RequestStatus::queued)
+    return false;
+  return await_request(source, request_id, completion);
+}
+
 bool submit_edit(LargeDocumentSource &source, std::uint64_t offset,
                  std::uint64_t remove_bytes, std::string_view inserted,
                  std::uint64_t expected_revision,
@@ -295,6 +305,91 @@ bool run_incremental_save(const std::filesystem::path &fixture,
   return check(external == "external replacement",
                "stale Save As leaves the destination untouched");
 }
+
+bool run_local_index_repair(const std::filesystem::path &fixture) {
+  constexpr std::uint64_t kRows = 8192;
+  constexpr std::uint64_t kLineBytes = 65;
+  const std::string row(64, 'a');
+  {
+    std::ofstream output(fixture, std::ios::binary | std::ios::trunc);
+    if (!output) return check(false, "open local-index fixture");
+    for (std::uint64_t line = 0; line < kRows; ++line)
+      output << row << '\n';
+    if (!output) return check(false, "write local-index fixture");
+  }
+
+  LargeDocumentSource source(fixture.string());
+  if (!check(source.start(), "start local-index source") ||
+      !check(source.wait_for_index(5s), "index local-index fixture"))
+    return false;
+  const auto initial = source.progress();
+  const std::uint64_t document_bytes = kRows * kLineBytes;
+  if (!check(initial.index_complete &&
+                 initial.source_size_bytes == document_bytes &&
+                 initial.known_line_starts == kRows + 1,
+             "large short-line fixture is indexed exactly"))
+    return false;
+
+  constexpr std::uint64_t kEditedLine = 4096;
+  constexpr std::uint64_t kInsertOffset =
+      (kEditedLine - 1) * kLineBytes + 32;
+  ViewCompletion completion;
+  if (!check(submit_edit(source, kInsertOffset, 0, "\n", 1, &completion),
+             "insert a line break into the indexed document") ||
+      !check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 2 &&
+                 completion.edit.line_count == kRows + 2,
+             "line insertion updates the exact document line count"))
+    return false;
+  const auto after_insert = source.progress();
+  if (!check(after_insert.index_complete &&
+                 after_insert.known_line_starts == kRows + 2 &&
+                 after_insert.last_edit_reindex_bytes < document_bytes / 2,
+             "line insertion repairs less than half the source index span"))
+    return false;
+
+  constexpr std::uint64_t kTailFirstLine = 8189;
+  if (!check(read_view_at(source, kTailFirstLine, 4, 2, &completion),
+             "read a distant suffix after line insertion"))
+    return false;
+  const std::uint64_t first_original_line = kTailFirstLine - 1;
+  for (std::size_t index = 0; index < completion.lines.size(); ++index) {
+    const auto &line = completion.lines[index];
+    const std::uint64_t original_line = first_original_line + index;
+    if (!check(line.line_number == kTailFirstLine + index &&
+                   line.document_byte_offset ==
+                       (original_line - 1) * kLineBytes + 1 &&
+                   line.utf8 == row,
+               "rebased suffix line retains its correct line and byte offset"))
+      return false;
+  }
+
+  if (!check(submit_history(source, false, 2, &completion),
+             "undo the indexed line insertion") ||
+      !check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 3 &&
+                 completion.edit.line_count == kRows + 1,
+             "undo restores the exact line count"))
+    return false;
+  const auto after_undo = source.progress();
+  if (!check(after_undo.index_complete &&
+                 after_undo.last_edit_reindex_bytes < document_bytes / 2,
+             "undo repairs only the local index region"))
+    return false;
+
+  if (!check(submit_history(source, true, 3, &completion),
+             "redo the indexed line insertion") ||
+      !check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 4 &&
+                 completion.edit.line_count == kRows + 2,
+             "redo restores the exact edited line count"))
+    return false;
+  const auto after_redo = source.progress();
+  source.stop();
+  return check(after_redo.index_complete &&
+                   after_redo.last_edit_reindex_bytes < document_bytes / 2,
+               "redo repairs only the local index region");
+}
 } // namespace
 
 int main(int argc, char **argv) {
@@ -307,8 +402,12 @@ int main(int argc, char **argv) {
   const std::filesystem::path saved =
       std::filesystem::path(argv[1]) /
       "plainroot-editor-large-document-save-fixture.txt";
+  const std::filesystem::path indexed =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-local-index-fixture.txt";
   const bool passed = run_contract(fixture) &&
-                      run_incremental_save(fixture, saved);
+                      run_incremental_save(fixture, saved) &&
+                      run_local_index_repair(indexed);
   std::error_code error;
   std::filesystem::remove(fixture, error);
   if (error) {
@@ -318,6 +417,11 @@ int main(int argc, char **argv) {
   std::filesystem::remove(saved, error);
   if (error) {
     check(false, "remove Save As fixture");
+    return 1;
+  }
+  std::filesystem::remove(indexed, error);
+  if (error) {
+    check(false, "remove local-index fixture");
     return 1;
   }
   if (!passed)

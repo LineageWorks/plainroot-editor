@@ -34,7 +34,10 @@ editing and preview are planned for a later phase.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
-- Open files up to 64 MiB. Larger files and streaming editing are later work.
+- The production editor accepts files up to 64 MiB. Larger-file editing is
+  under development behind an opt-in source prototype and is not enabled in the
+  application until virtual UI integration, conflict handling, and workload
+  validation pass.
 
 The text area owns interactive cursor movement and selection. Line numbers are
 available from Edit → View and are hidden by default. The C++ document
@@ -118,9 +121,11 @@ core's atomic writer, preserving the original BOM and line-ending bytes. The
 prototype rejects stale save revisions, but does not yet check same-path
 external modifications or connect to the editor UI. `--edit-demo` inserts at
 the beginning and end, undoes and reapplies both changes, then requests the
-edited viewport. The current probe reindexes from the beginning after an edit;
-piece, edit, history, line, request, and index limits remain experimental and do
-not prove the proposed total per-document memory budget. See the
+edited viewport. After an edit, the probe repairs the sparse index between
+nearby anchors and rebases unaffected suffix metadata instead of rescanning the
+full source. Piece, edit, history, line, request, and index limits remain
+experimental and do not prove the proposed total per-document memory budget.
+See the
 [large-document design note](https://github.com/LineageWorks/plainroot-docs/blob/main/plainroot-editor-large-document-design.md)
 for its scope and unresolved work. The independent `--history-demo` option
 continues to illustrate payload-based history accounting.

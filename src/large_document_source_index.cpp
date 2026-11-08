@@ -11,6 +11,7 @@ namespace plainroot::editor::prototype {
 using detail::accept_utf8_byte;
 using detail::add_would_overflow;
 using detail::kScanChunkBytes;
+using detail::kSparseByteStride;
 using detail::kSparseIndexBudgetBytes;
 using detail::kSparseLineStride;
 using detail::map_stream_error;
@@ -127,39 +128,6 @@ SourceError LargeDocumentSource::read_original(
   if (result != PLAINROOT_CORE_STREAM_OK)
     return map_stream_error(result);
   return *bytes_read == 0 ? SourceError::io_error : SourceError::none;
-}
-
-void LargeDocumentSource::reset_index_after_edit() {
-  if (editable_ == nullptr)
-    return;
-  anchors_.clear();
-  oversized_lines_.clear();
-  anchors_.push_back({1, 0});
-  scan_offset_ = 0;
-  current_line_start_ = 0;
-  carriage_return_offset_ = 0;
-  next_line_number_ = 1;
-  utf8_codepoint_ = 0;
-  utf8_minimum_ = 0;
-  utf8_remaining_ = 0;
-  pending_carriage_return_ = false;
-  scan_failed_ = false;
-  {
-    std::lock_guard lock(mutex_);
-    progress_.bytes_scanned = 0;
-    progress_.source_size_bytes = editable_->size_bytes();
-    progress_.size_known = true;
-    progress_.known_line_starts = editable_->line_count();
-    progress_.indexed_line_starts = 1;
-    progress_.oversized_line_count = 0;
-    progress_.sparse_index_bytes = index_storage_bytes();
-    progress_.line_count_exact = editable_->line_count_exact();
-    progress_.index_complete = false;
-    progress_.failed = false;
-    progress_.error = SourceError::none;
-    progress_.native_error = 0;
-  }
-  condition_.notify_all();
 }
 
 bool LargeDocumentSource::scan_chunk() {
@@ -282,7 +250,11 @@ void LargeDocumentSource::begin_line(std::uint64_t byte_offset) {
   }
   ++next_line_number_;
   current_line_start_ = byte_offset;
-  if (next_line_number_ % kSparseLineStride != 0)
+  const bool line_interval = next_line_number_ % kSparseLineStride == 0;
+  const bool byte_interval =
+      !anchors_.empty() && byte_offset >= anchors_.back().byte_offset &&
+      byte_offset - anchors_.back().byte_offset >= kSparseByteStride;
+  if (!line_interval && !byte_interval)
     return;
 
   if (!reserve_anchor_capacity()) {

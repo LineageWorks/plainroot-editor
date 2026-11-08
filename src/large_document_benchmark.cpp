@@ -145,6 +145,16 @@ bool run_large_document_benchmark(std::string_view path) {
     if (!benchmark_view(source, first_line, 1, label)) return false;
   report_memory("viewports");
 
+  if (index_progress.oversized_line_count != 0) {
+    std::cout << "measure stage=edit-and-local-index-repair skipped="
+                 "oversized-row-policy\n";
+    const std::uint64_t midpoint = (line_count + 1) / 2;
+    const bool viewed = benchmark_view(source, midpoint, 1, "midpoint");
+    report_memory("complete");
+    source.stop();
+    return viewed;
+  }
+
   std::uint64_t request_id = 0;
   const auto edit_started = Clock::now();
   if (source.request_replace(0, 0, "x", 1, &request_id) !=
@@ -159,32 +169,29 @@ bool run_large_document_benchmark(std::string_view path) {
     std::cerr << "benchmark edit failed\n";
     return false;
   }
-  std::cout << "measure stage=edit-apply elapsed-ms="
+  const auto repaired = source.progress();
+  if (repaired.failed || !repaired.index_complete) {
+    std::cerr << "index repair failed after edit\n";
+    return false;
+  }
+  std::cout << "measure stage=edit-and-local-index-repair elapsed-ms="
             << elapsed_ms(edit_started)
             << " revision=" << edit.edit.document_revision
             << " document-bytes=" << edit.edit.document_bytes
-            << " lines=" << edit.edit.line_count << '\n';
+            << " lines=" << edit.edit.line_count
+            << " bytes-reindexed=" << repaired.last_edit_reindex_bytes
+            << " sparse-index-bytes=" << repaired.sparse_index_bytes << '\n';
   report_memory("after-edit");
 
-  const auto rebuild_started = Clock::now();
-  if (!source.wait_for_index(kTimeout)) {
-    std::cerr << "post-edit index rebuild timed out\n";
-    return false;
-  }
-  const auto rebuilt = source.progress();
-  if (rebuilt.failed || !rebuilt.index_complete) {
-    std::cerr << "post-edit index rebuild failed\n";
-    return false;
-  }
-  std::cout << "measure stage=post-edit-index-rebuild elapsed-ms="
-            << elapsed_ms(rebuild_started)
-            << " bytes-scanned=" << rebuilt.bytes_scanned
-            << " lines=" << rebuilt.known_line_starts
-            << " oversized-lines=" << rebuilt.oversized_line_count
-            << " sparse-index-bytes=" << rebuilt.sparse_index_bytes << '\n';
+  std::cout << "measure stage=post-edit-index-state"
+            << " bytes-covered=" << repaired.bytes_scanned
+            << " lines=" << repaired.known_line_starts
+            << " oversized-lines=" << repaired.oversized_line_count
+            << " sparse-index-bytes=" << repaired.sparse_index_bytes << '\n';
   report_memory("post-edit-index");
 
-  const std::uint64_t edited_midpoint = (rebuilt.known_line_starts + 1) / 2;
+  const std::uint64_t edited_midpoint =
+      (repaired.known_line_starts + 1) / 2;
   if (!benchmark_view(source, edited_midpoint, edit.edit.document_revision,
                       "post-edit-midpoint"))
     return false;

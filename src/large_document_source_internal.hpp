@@ -10,6 +10,7 @@ namespace plainroot::editor::prototype::detail {
 
 inline constexpr std::size_t kScanChunkBytes = 64 * 1024;
 inline constexpr std::uint64_t kSparseLineStride = 256;
+inline constexpr std::uint64_t kSparseByteStride = 64 * 1024;
 inline constexpr std::size_t kSparseIndexBudgetBytes = 64 * 1024 * 1024;
 inline constexpr std::size_t kMaximumOutstandingRequests = 4;
 

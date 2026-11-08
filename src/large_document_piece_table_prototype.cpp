@@ -120,7 +120,11 @@ EditCompletion LargeDocumentPieceTable::replace(
   } else {
     clear_history();
   }
-  return completion(EditResult::applied, undoable);
+  EditCompletion applied = completion(EditResult::applied, undoable);
+  applied.change_offset = offset;
+  applied.removed_bytes = remove_bytes;
+  applied.inserted_bytes = inserted_size;
+  return applied;
 }
 
 EditCompletion LargeDocumentPieceTable::undo(std::uint64_t expected_revision) {
@@ -403,6 +407,7 @@ EditCompletion LargeDocumentPieceTable::apply_history(
     return completion(EditResult::limit_exceeded);
 
   const Edit &edit = from->back();
+  const std::uint64_t change_offset = edit.offset;
   const bool undoing = from == &undo_;
   const std::vector<Piece> &removed = undoing ? edit.inserted : edit.removed;
   const std::vector<Piece> &inserted = undoing ? edit.removed : edit.inserted;
@@ -446,7 +451,11 @@ EditCompletion LargeDocumentPieceTable::apply_history(
   size_bytes_ = next_size;
   line_count_ = next_lines;
   ++revision_;
-  return completion(EditResult::applied, true);
+  EditCompletion applied = completion(EditResult::applied, true);
+  applied.change_offset = change_offset;
+  applied.removed_bytes = remove_bytes;
+  applied.inserted_bytes = insert_bytes;
+  return applied;
 }
 
 bool LargeDocumentPieceTable::boundary(std::uint64_t offset,

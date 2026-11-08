@@ -48,6 +48,9 @@ struct EditCompletion final {
   std::uint64_t document_revision = 0;
   std::uint64_t document_bytes = 0;
   std::uint64_t line_count = 0;
+  std::uint64_t change_offset = 0;
+  std::uint64_t removed_bytes = 0;
+  std::uint64_t inserted_bytes = 0;
   bool line_count_exact = false;
   bool undoable = false;
 };
@@ -88,6 +91,7 @@ struct ViewCompletion final {
 
 struct SourceProgress final {
   std::uint64_t bytes_scanned = 0;
+  std::uint64_t last_edit_reindex_bytes = 0;
   std::uint64_t source_size_bytes = 0;
   std::uint64_t known_line_starts = 1;
   std::uint64_t indexed_line_starts = 1;
@@ -172,11 +176,13 @@ private:
   RequestStatus queue_request(Request request, std::uint64_t *request_id);
   bool open_source();
   bool scan_chunk();
+  SourceError repair_index_after_edit(const EditCompletion &change);
+  bool edit_touches_oversized_line(std::uint64_t offset,
+                                   std::uint64_t remove_bytes) const;
   SourceError read_original(std::uint64_t byte_offset,
                             std::span<char> destination,
                             std::size_t *bytes_read,
                             std::int32_t *native_error);
-  void reset_index_after_edit();
   void begin_line(std::uint64_t byte_offset);
   bool finish_line(std::uint64_t byte_end_offset,
                    std::uint64_t next_byte_offset);

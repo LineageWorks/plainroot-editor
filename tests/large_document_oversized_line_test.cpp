@@ -143,6 +143,15 @@ bool run_source_contract(const std::filesystem::path& fixture,
                             "after"))
     return false;
 
+  if (!check(replace(source, 7 + long_line_bytes / 2, 0, "x", 1,
+                     &completion),
+             "request an edit inside the oversized row") ||
+      !check(completion.edit.result == EditResult::limit_exceeded &&
+                 completion.error == SourceError::result_too_large &&
+                 completion.edit.document_revision == 1,
+             "oversized row is preserved until a bounded edit contract exists"))
+    return false;
+
   if (!check(replace(source, 0, 6, "prior", 1, &completion),
              "replace a line before the oversized row"))
     return false;
