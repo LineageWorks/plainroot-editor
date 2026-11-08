@@ -277,6 +277,10 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     find_next();
     return;
   }
+  if (widget == find_cancel_search_button_) {
+    cancel_large_document_search();
+    return;
+  }
   if (widget == replace_current_button_) {
     replace_current();
     return;

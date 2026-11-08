@@ -6,7 +6,10 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
 #include <utility>
+#include <unistd.h>
 
 namespace {
 
@@ -155,6 +158,61 @@ bool run(const std::filesystem::path &path) {
                "reject an empty search query");
 }
 
+bool run_cancellation(const std::filesystem::path &path) {
+  constexpr std::uint64_t kDocumentBytes = 32 * 1024 * 1024;
+  const std::string block(64 * 1024, 'x');
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output) return check(false, "create cancellation fixture");
+    for (std::uint64_t written = 0; written < kDocumentBytes;
+         written += block.size()) {
+      if (!output.write(block.data(),
+                        static_cast<std::streamsize>(block.size())))
+        return check(false, "write cancellation fixture");
+    }
+  }
+
+  LargeDocumentSource source(path.string());
+  if (!check(source.start(), "start cancellation source")) return false;
+  std::uint64_t request_id = 0;
+  if (!check(source.request_find_next("not-present", 0, 1, 1, &request_id) ==
+                 RequestStatus::queued,
+             "queue cancellable full-document search"))
+    return false;
+
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  bool search_progressed = false;
+  while (std::chrono::steady_clock::now() < deadline) {
+    const auto progress = source.progress();
+    if (progress.search_active && progress.search_bytes_total == kDocumentBytes &&
+        progress.search_bytes_scanned >= 1024 * 1024) {
+      search_progressed = true;
+      break;
+    }
+    std::this_thread::sleep_for(1ms);
+  }
+  if (!check(search_progressed, "observe active search progress") ||
+      !check(source.cancel_find_next(request_id),
+             "cancel active full-document search"))
+    return false;
+
+  ViewCompletion completion;
+  if (!check(await_request(source, request_id, &completion),
+             "receive cancelled search completion") ||
+      !check(completion.kind == CompletionKind::find_next &&
+                 completion.error == SourceError::cancelled &&
+                 completion.search_bytes_scanned >= 1024 * 1024 &&
+                 completion.search_bytes_scanned < kDocumentBytes,
+             "cancelled search reports bounded partial progress"))
+    return false;
+
+  const auto progress = source.progress();
+  return check(!progress.search_active &&
+                   progress.search_bytes_scanned ==
+                       completion.search_bytes_scanned,
+               "search progress becomes inactive after cancellation");
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -162,7 +220,15 @@ int main(int argc, char **argv) {
     std::cerr << "usage: large-document-source-search-test BUILD_DIR\n";
     return 2;
   }
-  const auto path = std::filesystem::path(argv[1]) /
-                    "large-document-source-search.txt";
-  return run(path) ? 0 : 1;
+  const std::string suffix = std::to_string(::getpid());
+  const auto build_dir = std::filesystem::path(argv[1]);
+  const auto path = build_dir /
+                    ("large-document-source-search-" + suffix + ".txt");
+  const auto cancellation_path =
+      build_dir / ("large-document-source-search-cancel-" + suffix + ".txt");
+  const bool success = run(path) && run_cancellation(cancellation_path);
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
+  std::filesystem::remove(cancellation_path, ignored);
+  return success ? 0 : 1;
 }

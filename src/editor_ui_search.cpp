@@ -54,13 +54,17 @@ bool EditorUi::build_find_dialog(std::string* error) {
   replace_all_button_ = plainroot_ui_button_create_v1(
       context_, _("Replace All"), length(_("Replace All")), 0.0F,
       button_activated, this);
+  find_cancel_search_button_ = plainroot_ui_button_create_v1(
+      context_, _("Cancel Search"), length(_("Cancel Search")), 0.0F,
+      button_activated, this);
   find_close_button_ = plainroot_ui_button_create_v1(
       context_, _("Close"), length(_("Close")), 0.0F,
       button_activated, this);
   if (find_dialog_ == nullptr || title == nullptr || find_field_ == nullptr ||
       replace_field_ == nullptr || actions == nullptr ||
       find_next_button_ == nullptr || replace_current_button_ == nullptr ||
-      replace_all_button_ == nullptr || find_close_button_ == nullptr ||
+      replace_all_button_ == nullptr || find_cancel_search_button_ == nullptr ||
+      find_close_button_ == nullptr ||
       !append(find_dialog_, title, error) ||
       !append(find_dialog_, find_field_, error) ||
       !append(find_dialog_, replace_field_, error) ||
@@ -68,6 +72,7 @@ bool EditorUi::build_find_dialog(std::string* error) {
       !append(actions, find_next_button_, error) ||
       !append(actions, replace_current_button_, error) ||
       !append(actions, replace_all_button_, error) ||
+      !append(actions, find_cancel_search_button_, error) ||
       !append(actions, find_close_button_, error))
     return false;
   if (plainroot_ui_widget_set_accessible_name_v1(
@@ -81,7 +86,33 @@ bool EditorUi::build_find_dialog(std::string* error) {
   }
   (void)plainroot_ui_button_set_style_v1(
       find_close_button_, PLAINROOT_UI_BUTTON_STYLE_FLAT);
+  (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
   return true;
+}
+
+void EditorUi::find_modal_dismissed(void* user_data, std::uint32_t reason) {
+  (void)reason;
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self == nullptr) return;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  self->cancel_large_document_search();
+#endif
+}
+
+void EditorUi::cancel_large_document_search() {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  auto* session = active_large_document();
+  auto* opened = active_open_document_;
+  if (session != nullptr && opened != nullptr &&
+      session->cancel_find_next()) {
+    opened->large_search_cancel_requested = true;
+    (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 0);
+    set_status(_("Cancelling search..."));
+  } else if (session != nullptr) {
+    (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 0);
+  }
+#endif
 }
 
 void EditorUi::show_find_dialog() {
@@ -100,6 +131,18 @@ void EditorUi::show_find_dialog() {
                                            operation_pending ? 0 : 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_,
                                            large_document ? 0 : 1);
+  auto* large_session = active_large_document();
+  const bool search_pending =
+      large_document && large_session != nullptr &&
+      large_session->search_cancellable();
+  (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_,
+                                           search_pending ? 1 : 0);
+  (void)plainroot_ui_widget_set_enabled_v1(
+      find_cancel_search_button_,
+      search_pending && active_open_document_ != nullptr &&
+              !active_open_document_->large_search_cancel_requested
+          ? 1
+          : 0);
 #endif
   plainroot_ui_modal_options_v1 options{};
   options.struct_size = sizeof(options);
@@ -107,7 +150,7 @@ void EditorUi::show_find_dialog() {
   options.dismiss_on_backdrop = 1;
   options.width = 520.0F;
   if (plainroot_ui_context_show_modal_v1(
-          context_, find_dialog_, &options, nullptr, nullptr) !=
+          context_, find_dialog_, &options, find_modal_dismissed, this) !=
       PLAINROOT_UI_RESULT_OK)
     set_status(_("Unable to open find and replace."));
 }
@@ -144,6 +187,12 @@ void EditorUi::find_next() {
         set_status(_("Unable to display the document."));
       return;
     }
+    active_open_document_->large_search_progress_percent = 0;
+    active_open_document_->large_search_progress_shown = false;
+    active_open_document_->large_search_cancel_requested = false;
+    active_open_document_->large_search_result_loading = false;
+    (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 1);
+    (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 1);
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
     (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
     (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 0);
@@ -218,6 +267,12 @@ void EditorUi::replace_current() {
         set_status(_("The replacement could not be applied."));
       return;
     }
+    opened->large_search_progress_percent = 0;
+    opened->large_search_progress_shown = false;
+    opened->large_search_cancel_requested = false;
+    opened->large_search_result_loading = false;
+    (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 1);
+    (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 1);
     opened->large_replace_state = LargeReplaceState::finding;
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
     (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);

@@ -134,7 +134,8 @@ best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. The
 check-then-replace sequence still has a race with another writer. Find Next,
-Replace Current, and Revert are available in the preview. Replace All, crash
+Replace Current, and Revert are available in the preview. Large-file search
+reports progress and can be cancelled from its dialog. Replace All, crash
 recovery drafts, editing inside placeholder rows, and selection across hidden
 window boundaries remain unavailable.
 Build-time inclusion alone does not

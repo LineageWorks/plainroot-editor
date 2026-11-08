@@ -632,6 +632,26 @@ msgstr "יש להזין טקסט לחיפוש."
 msgid "No match found."
 msgstr "לא נמצאה התאמה."
 
+#: src/editor_ui_large_document.cpp
+msgid "Searching"
+msgstr "מתבצע חיפוש"
+
+#: src/editor_ui_search.cpp
+msgid "Cancel Search"
+msgstr "ביטול החיפוש"
+
+#: src/editor_ui_search.cpp
+msgid "Search cancelled."
+msgstr "החיפוש בוטל."
+
+#: src/editor_ui_search.cpp
+msgid "Cancelling search..."
+msgstr "החיפוש מתבטל..."
+
+#: src/editor_ui_large_document.cpp
+msgid "Loading search result..."
+msgstr "תוצאת החיפוש נטענת..."
+
 #: src/editor_ui_search.cpp:135
 msgid "Match selected."
 msgstr "ההתאמה נבחרה."

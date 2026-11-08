@@ -648,6 +648,26 @@ msgstr "Geben Sie einen Suchtext ein."
 msgid "No match found."
 msgstr "Keine Übereinstimmung gefunden."
 
+#: src/editor_ui_large_document.cpp
+msgid "Searching"
+msgstr "Suche"
+
+#: src/editor_ui_search.cpp
+msgid "Cancel Search"
+msgstr "Suche abbrechen"
+
+#: src/editor_ui_search.cpp
+msgid "Search cancelled."
+msgstr "Suche abgebrochen."
+
+#: src/editor_ui_search.cpp
+msgid "Cancelling search..."
+msgstr "Suche wird abgebrochen..."
+
+#: src/editor_ui_large_document.cpp
+msgid "Loading search result..."
+msgstr "Suchergebnis wird geladen..."
+
 #: src/editor_ui_search.cpp:135
 msgid "Match selected."
 msgstr "Übereinstimmung markiert."

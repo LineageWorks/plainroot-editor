@@ -109,7 +109,10 @@ struct SourceProgress final {
   std::uint64_t known_line_starts = 1;
   std::uint64_t indexed_line_starts = 1;
   std::uint64_t oversized_line_count = 0;
+  std::uint64_t search_bytes_scanned = 0;
+  std::uint64_t search_bytes_total = 0;
   std::size_t sparse_index_bytes = 0;
+  bool search_active = false;
   bool size_known = false;
   bool line_count_exact = false;
   bool index_complete = false;
@@ -148,6 +151,7 @@ public:
                                   std::uint64_t from_line,
                                   std::uint64_t document_revision,
                                   std::uint64_t *request_id);
+  bool cancel_find_next(std::uint64_t request_id);
   RequestStatus request_replace(std::uint64_t offset,
                                 std::uint64_t remove_bytes,
                                 std::string_view inserted,
@@ -263,8 +267,10 @@ private:
   std::uint8_t utf8_remaining_ = 0;
   std::uint64_t next_request_id_ = 1;
   std::size_t outstanding_requests_ = 0;
+  std::uint64_t active_find_request_id_ = 0;
   std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;
+  bool cancel_active_find_ = false;
   bool scan_failed_ = false;
   bool started_ = false;
   bool stop_requested_ = false;

@@ -317,9 +317,42 @@ void EditorUi::dispatch_large_document_completions() {
   for (const auto &opened : open_documents_) {
     auto *session = opened->large_document.get();
     if (session == nullptr) continue;
-    prototype::SessionUpdate update;
-    if (!session->take_update(&update)) continue;
     const bool is_active = opened.get() == active_open_document_;
+    prototype::SessionUpdate update;
+    if (!session->take_update(&update)) {
+      const auto progress = session->progress();
+      if (is_active && !opened->large_search_cancel_requested &&
+          session->search_cancellable() && progress.search_active &&
+          progress.search_bytes_total != 0) {
+        const long double fraction =
+            static_cast<long double>(progress.search_bytes_scanned) * 100.0L /
+            static_cast<long double>(progress.search_bytes_total);
+        const auto percent = static_cast<std::uint32_t>(
+            std::clamp(fraction, 0.0L, 100.0L));
+        if (!opened->large_search_progress_shown ||
+            opened->large_search_progress_percent != percent) {
+          opened->large_search_progress_percent = percent;
+          opened->large_search_progress_shown = true;
+          std::string status = _("Searching");
+          status.append(" ");
+          status.append(std::to_string(percent));
+          status.append("%");
+          set_status(status.c_str());
+        }
+      }
+      continue;
+    }
+
+    if (is_active && !session->search_cancellable()) {
+      (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
+      (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 0);
+      opened->large_search_progress_shown = false;
+      if (session->search_pending() &&
+          !opened->large_search_result_loading) {
+        opened->large_search_result_loading = true;
+        set_status(_("Loading search result..."));
+      }
+    }
 
     if (update.viewport_changed && is_active) {
       sync_large_document_text_area(
@@ -471,34 +504,47 @@ void EditorUi::dispatch_large_document_completions() {
       else
         set_status(_("Unable to display the document."));
     }
-    if (update.find_finished && is_active) {
-      sync_large_document_text_area(false);
-      if (opened->large_replace_state == LargeReplaceState::finding) {
-        if (update.find_found && !update.find_match_not_displayable &&
-            update.source_error == prototype::SourceError::none) {
-          const bool queued = replace_large_document_selection(
-              opened->large_replace_needle, opened->large_replace_text);
-          if (!queued) finish_large_document_replace(*opened, false);
+    if (update.find_finished) {
+      const bool cancelled =
+          update.source_error == prototype::SourceError::cancelled;
+      opened->large_search_progress_shown = false;
+      opened->large_search_cancel_requested = false;
+      opened->large_search_result_loading = false;
+      if (is_active) {
+        (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
+        (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 0);
+        sync_large_document_text_area(false);
+        if (opened->large_replace_state == LargeReplaceState::finding) {
+          if (update.find_found && !update.find_match_not_displayable &&
+              update.source_error == prototype::SourceError::none) {
+            const bool queued = replace_large_document_selection(
+                opened->large_replace_needle, opened->large_replace_text);
+            if (!queued) finish_large_document_replace(*opened, false);
+          } else {
+            restore_large_document_replace_controls(*opened);
+            if (cancelled)
+              set_status(_("Search cancelled."));
+            else if (!update.find_match_not_displayable &&
+                     update.source_error == prototype::SourceError::none)
+              set_status(_("No match found."));
+            else
+              set_status(_("Unable to display the document."));
+          }
         } else {
-          restore_large_document_replace_controls(*opened);
-          if (!update.find_match_not_displayable &&
-              update.source_error == prototype::SourceError::none)
+          (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
+          (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
+          (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
+          (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+          if (cancelled)
+            set_status(_("Search cancelled."));
+          else if (update.find_found)
+            set_status(_("Match selected."));
+          else if (!update.find_match_not_displayable &&
+                   update.source_error == prototype::SourceError::none)
             set_status(_("No match found."));
           else
             set_status(_("Unable to display the document."));
         }
-      } else {
-        (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
-        (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
-        (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
-        (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
-        if (update.find_found)
-          set_status(_("Match selected."));
-        else if (!update.find_match_not_displayable &&
-                 update.source_error == prototype::SourceError::none)
-          set_status(_("No match found."));
-        else
-          set_status(_("Unable to display the document."));
       }
     }
   }

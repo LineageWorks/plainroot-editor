@@ -636,6 +636,26 @@ msgstr "Введите текст для поиска."
 msgid "No match found."
 msgstr "Совпадений не найдено."
 
+#: src/editor_ui_large_document.cpp
+msgid "Searching"
+msgstr "Поиск"
+
+#: src/editor_ui_search.cpp
+msgid "Cancel Search"
+msgstr "Отменить поиск"
+
+#: src/editor_ui_search.cpp
+msgid "Search cancelled."
+msgstr "Поиск отменён."
+
+#: src/editor_ui_search.cpp
+msgid "Cancelling search..."
+msgstr "Отмена поиска..."
+
+#: src/editor_ui_large_document.cpp
+msgid "Loading search result..."
+msgstr "Загрузка результата поиска..."
+
 #: src/editor_ui_search.cpp:135
 msgid "Match selected."
 msgstr "Совпадение выделено."

@@ -54,6 +54,7 @@ class LargeDocumentSession final {
   bool take_update(SessionUpdate *update);
   void set_selection(Selection selection);
   RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
+  bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus replace_view(std::string_view next_text,
@@ -76,6 +77,7 @@ class LargeDocumentSession final {
   bool search_pending() const {
     return pending_find_id_ != 0 || pending_find_view_;
   }
+  bool search_cancellable() const { return pending_find_id_ != 0; }
   SourceProgress progress() const { return source_.progress(); }
 
  private:

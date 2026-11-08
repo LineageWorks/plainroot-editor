@@ -267,6 +267,13 @@ void LargeDocumentSource::worker_main() {
       if (request_ready) {
         request = std::move(requests_.front());
         requests_.pop_front();
+        if (request.kind == Request::Kind::find_next) {
+          active_find_request_id_ = request.request_id;
+          cancel_active_find_ = false;
+          progress_.search_active = true;
+          progress_.search_bytes_scanned = 0;
+          progress_.search_bytes_total = 0;
+        }
         have_request = true;
       } else if (!progress_.index_complete) {
         should_scan = true;
@@ -393,6 +400,21 @@ void LargeDocumentSource::worker_main() {
       } catch (...) {
         completion.lines.clear();
         completion.error = SourceError::out_of_memory;
+      }
+      if (request.kind == Request::Kind::find_next) {
+        std::lock_guard lock(mutex_);
+        if (cancel_active_find_) {
+          completion.error = SourceError::cancelled;
+          completion.match_found = false;
+          completion.match_start = 0;
+          completion.match_end = 0;
+          completion.match_line = 0;
+        }
+        if (active_find_request_id_ == request.request_id)
+          active_find_request_id_ = 0;
+        cancel_active_find_ = false;
+        progress_.search_active = false;
+        progress_.search_bytes_scanned = completion.search_bytes_scanned;
       }
       if (completion.error == SourceError::source_changed)
         publish_failure(SourceError::source_changed, completion.native_error);

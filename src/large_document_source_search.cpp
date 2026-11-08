@@ -42,6 +42,29 @@ SourceError LargeDocumentSource::find_next(const Request &request,
   if (needle.empty() || request.search_from > document_bytes)
     return SourceError::out_of_range;
 
+  const std::uint64_t forward_bytes = document_bytes - request.search_from;
+  std::uint64_t wrapped_end = 0;
+  if (request.search_from > 0) {
+    const std::uint64_t overlap = needle.size() - 1;
+    wrapped_end = overlap > forward_bytes
+                      ? document_bytes
+                      : request.search_from + overlap;
+  }
+  const std::uint64_t wrapped_bytes = wrapped_end;
+  const std::uint64_t search_total_bytes =
+      wrapped_bytes > std::numeric_limits<std::uint64_t>::max() - forward_bytes
+          ? std::numeric_limits<std::uint64_t>::max()
+          : forward_bytes + wrapped_bytes;
+  {
+    std::lock_guard lock(mutex_);
+    if (active_find_request_id_ != request.request_id || stop_requested_ ||
+        cancel_active_find_)
+      return SourceError::cancelled;
+    progress_.search_active = true;
+    progress_.search_bytes_scanned = 0;
+    progress_.search_bytes_total = search_total_bytes;
+  }
+
   std::vector<std::size_t> prefix;
   try {
     prefix.resize(needle.size());
@@ -56,6 +79,21 @@ SourceError LargeDocumentSource::find_next(const Request &request,
   }
 
   completion->search_bytes_scanned = 0;
+  std::uint64_t last_reported_bytes = 0;
+  const auto publish_progress = [&](bool force) {
+    constexpr std::uint64_t kProgressIntervalBytes = 1024 * 1024;
+    if (!force && completion->search_bytes_scanned - last_reported_bytes <
+                      kProgressIntervalBytes)
+      return;
+    {
+      std::lock_guard lock(mutex_);
+      if (active_find_request_id_ != request.request_id) return;
+      progress_.search_bytes_scanned = completion->search_bytes_scanned;
+      progress_.search_bytes_total = search_total_bytes;
+    }
+    last_reported_bytes = completion->search_bytes_scanned;
+    notify_wakeup();
+  };
   const auto scan_range = [&](std::uint64_t range_start,
                               std::uint64_t range_end,
                               std::uint64_t start_line,
@@ -68,7 +106,9 @@ SourceError LargeDocumentSource::find_next(const Request &request,
     while (byte_offset < range_end) {
       {
         std::lock_guard lock(mutex_);
-        if (stop_requested_) return SourceError::cancelled;
+        if (stop_requested_ || cancel_active_find_ ||
+            active_find_request_id_ != request.request_id)
+          return SourceError::cancelled;
       }
       const std::size_t requested = static_cast<std::size_t>(
           std::min<std::uint64_t>(buffer.size(), range_end - byte_offset));
@@ -101,14 +141,19 @@ SourceError LargeDocumentSource::find_next(const Request &request,
           completion->match_start = match_start;
           completion->match_end = match_end;
           completion->match_line = line_number;
+          publish_progress(true);
           return SourceError::none;
         }
         // Once a wrapped match starts at or after the cursor, no later match
         // can be part of the wrapped prefix.
-        if (wrapped) return SourceError::none;
+        if (wrapped) {
+          publish_progress(true);
+          return SourceError::none;
+        }
         matched = prefix[matched - 1];
       }
       byte_offset += bytes_read;
+      publish_progress(false);
     }
     return SourceError::none;
   };
@@ -117,15 +162,11 @@ SourceError LargeDocumentSource::find_next(const Request &request,
       request.search_from, document_bytes, request.search_from_line, false);
   if (forward_error != SourceError::none) return forward_error;
   if (!completion->match_found && request.search_from > 0) {
-    const std::uint64_t overlap = needle.size() - 1;
-    const std::uint64_t wrapped_end =
-        overlap > document_bytes - request.search_from
-            ? document_bytes
-            : request.search_from + overlap;
     const SourceError wrapped_error =
         scan_range(0, wrapped_end, 1, true);
     if (wrapped_error != SourceError::none) return wrapped_error;
   }
+  publish_progress(true);
   completion->document_revision = document_revision_;
   return SourceError::none;
 }

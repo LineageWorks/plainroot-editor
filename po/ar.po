@@ -632,6 +632,26 @@ msgstr "أدخل نصًا للبحث عنه."
 msgid "No match found."
 msgstr "لم يتم العثور على تطابق."
 
+#: src/editor_ui_large_document.cpp
+msgid "Searching"
+msgstr "جارٍ البحث"
+
+#: src/editor_ui_search.cpp
+msgid "Cancel Search"
+msgstr "إلغاء البحث"
+
+#: src/editor_ui_search.cpp
+msgid "Search cancelled."
+msgstr "تم إلغاء البحث."
+
+#: src/editor_ui_search.cpp
+msgid "Cancelling search..."
+msgstr "جارٍ إلغاء البحث..."
+
+#: src/editor_ui_large_document.cpp
+msgid "Loading search result..."
+msgstr "جارٍ تحميل نتيجة البحث..."
+
 #: src/editor_ui_search.cpp:135
 msgid "Match selected."
 msgstr "تم تحديد التطابق."

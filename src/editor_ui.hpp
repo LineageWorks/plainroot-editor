@@ -87,6 +87,10 @@ class EditorUi final {
     std::optional<std::chrono::steady_clock::time_point>
         profile_save_started_at;
     bool large_document_restore_focus_after_edit = false;
+    std::uint32_t large_search_progress_percent = 0;
+    bool large_search_progress_shown = false;
+    bool large_search_cancel_requested = false;
+    bool large_search_result_loading = false;
     std::string pending_large_save_path;
     LargeReplaceState large_replace_state = LargeReplaceState::none;
     std::string large_replace_needle;
@@ -121,6 +125,8 @@ class EditorUi final {
   enum class UnsavedChoice { none, save, discard, cancel };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
+  static void find_modal_dismissed(void* user_data, std::uint32_t reason);
+  void cancel_large_document_search();
   static void tree_event(void* user_data, plainroot_ui_widget* tree,
                          const plainroot_ui_tree_event_v1* event);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
@@ -377,6 +383,7 @@ class EditorUi final {
   plainroot_ui_widget* find_next_button_ = nullptr;
   plainroot_ui_widget* replace_current_button_ = nullptr;
   plainroot_ui_widget* replace_all_button_ = nullptr;
+  plainroot_ui_widget* find_cancel_search_button_ = nullptr;
   plainroot_ui_widget* find_close_button_ = nullptr;
 
   std::uint32_t text_direction_ = PLAINROOT_UI_TEXT_LTR;
