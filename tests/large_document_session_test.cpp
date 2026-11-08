@@ -48,7 +48,8 @@ bool write_viewport_budget_fixture(const std::filesystem::path &path,
   expected->clear();
   for (std::size_t line = 0;
        line < LargeDocumentSession::kViewportLines + 8; ++line) {
-    const std::string text(1024, static_cast<char>('a' + line));
+    const std::string text(LargeDocumentSession::kMaximumEditableLineBytes,
+                           static_cast<char>('a' + line));
     output.write(text.data(), static_cast<std::streamsize>(text.size()));
     expected->append(text);
     if (line + 1 < LargeDocumentSession::kViewportLines + 8) {
@@ -75,8 +76,9 @@ bool write_long_line_fixture(const std::filesystem::path &path,
                              std::string *long_line) {
   if (long_line == nullptr) return false;
   long_line->clear();
-  long_line->reserve(32 * 1024);
-  for (std::size_t index = 0; index < 32 * 1024; ++index)
+  long_line->reserve(LargeDocumentSession::kMaximumEditableLineBytes);
+  for (std::size_t index = 0;
+       index < LargeDocumentSession::kMaximumEditableLineBytes; ++index)
     long_line->push_back(static_cast<char>('A' + index % 26));
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.write(long_line->data(), static_cast<std::streamsize>(long_line->size()));
@@ -90,11 +92,12 @@ bool write_utf8_long_line_fixture(const std::filesystem::path &path,
                                   std::string *long_line) {
   if (long_line == nullptr) return false;
   *long_line = "x";
-  for (std::size_t index = 0; index < 4096; ++index)
+  for (std::size_t index = 0; index < 2048; ++index)
     long_line->append("\xf0\x9f\x8c\x8d");
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.write(long_line->data(),
                static_cast<std::streamsize>(long_line->size()));
+  output << "\nfollowing row\n";
   return output.good();
 }
 
@@ -238,6 +241,8 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-long-line-saved.txt";
   const auto utf8_long_line_path =
       build_dir / "large-document-session-utf8-long-line.txt";
+  const auto utf8_long_line_save_path =
+      build_dir / "large-document-session-utf8-long-line-saved.txt";
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
@@ -272,9 +277,10 @@ int main(int argc, char **argv) {
     const std::uint64_t oversized_row_start =
         std::string_view("first row\n").size();
     if (progress.indexed_line_starts < 2 || progress.index_complete ||
-        progress.bytes_scanned <= oversized_row_start ||
+        progress.bytes_scanned <=
+            oversized_row_start + LargeDocumentSource::kMaximumLineBytes ||
         progress.bytes_scanned >=
-            oversized_row_start + LargeDocumentSource::kMaximumLineBytes) {
+            oversized_row_start + early_oversized_bytes) {
       std::cerr << "did not catch indexing inside the oversized row\n";
       return 1;
     }
@@ -534,22 +540,61 @@ int main(int argc, char **argv) {
   }
 
   {
+    std::error_code stale_utf8_save_error;
+    std::filesystem::remove(utf8_long_line_save_path, stale_utf8_save_error);
+    if (stale_utf8_save_error) {
+      std::cerr << "could not clear stale UTF-8 placeholder save fixture\n";
+      return 1;
+    }
     LargeDocumentSession session(utf8_long_line_path.string(), nullptr,
                                  nullptr);
     if (!session.start() ||
         !wait_until(session, [&session] {
-          return session.viewport_text().find("\xe2\x80\xa6") !=
-                 std::string::npos;
+          return session.viewport_text().starts_with("\xe2\x80\xa6\n");
         }) ||
         !valid_utf8(session.viewport_text())) {
-      std::cerr << "long UTF-8 row produced an invalid visible slice\n";
+      std::cerr << "over-limit UTF-8 row did not become a valid placeholder\n";
       return 1;
     }
-    const std::size_t row_end = session.viewport_text().size();
-    if (!session.pan_line_window({row_end, row_end}, true, false) ||
-        !valid_utf8(session.viewport_text()) ||
-        session.selection().cursor != 243) {
-      std::cerr << "long UTF-8 row could not pan at codepoint boundaries\n";
+    const std::string placeholder_edit = "X\nfollowing row\n";
+    if (session.replace_view(placeholder_edit, {1, 1}) !=
+        plainroot::editor::prototype::RequestStatus::invalid_argument) {
+      std::cerr << "over-limit placeholder accepted an edit\n";
+      return 1;
+    }
+
+    std::string edited = session.viewport_text();
+    const auto following = edited.find("following");
+    if (following == std::string::npos) {
+      std::cerr << "over-limit placeholder hid the following row\n";
+      return 1;
+    }
+    edited.replace(following, 9, "changed");
+    if (session.replace_view(edited, {following + 7, following + 7}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with("\xe2\x80\xa6\nchanged");
+        }) ||
+        session.save_as(utf8_long_line_save_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "edit beside an over-limit placeholder was not saved\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    std::string saved_text;
+    const bool save_completed = wait_for_save(session, &saved);
+    const bool disk_read = read_text(utf8_long_line_save_path, &saved_text);
+    if (!save_completed || !saved.operation_succeeded || !disk_read ||
+        saved_text != utf8_long_line + "\nchanged row\n") {
+      std::cerr << "placeholder edit did not preserve the complete source row"
+                << " completed=" << save_completed
+                << " succeeded=" << saved.operation_succeeded
+                << " read=" << disk_read
+                << " actual_bytes=" << saved_text.size()
+                << " expected_bytes="
+                << (utf8_long_line.size() + std::string_view("\nchanged row\n").size())
+                << '\n';
       return 1;
     }
   }
@@ -566,42 +611,22 @@ int main(int argc, char **argv) {
         !wait_until(session, [&session, &long_line] {
           return std::count(session.viewport_text().begin(),
                             session.viewport_text().end(), '\n') == 15 &&
-                 session.viewport_text().starts_with(long_line.substr(0, 480));
+                 session.viewport_text().starts_with(long_line);
         }) ||
         session.viewport_text().size() >
             LargeDocumentSession::kMaximumViewportTextBytes) {
-      std::cerr << "long row did not receive a bounded editable window\n";
-      return 1;
-    }
-    if (!session.pan_line_window({480, 480}, true, false) ||
-        !session.viewport_text().starts_with(
-            "\xe2\x80\xa6" + long_line.substr(240, 480)) ||
-        session.selection().cursor != 243) {
-      std::cerr << "long-row horizontal window did not advance correctly\n";
-      return 1;
-    }
-
-    const std::size_t first_row_end = session.viewport_text().find('\n');
-    if (first_row_end == std::string::npos ||
-        !session.pan_line_window({first_row_end, first_row_end}, true, false) ||
-        !session.viewport_text().starts_with(
-            "\xe2\x80\xa6" + long_line.substr(480, 480)) ||
-        session.selection().cursor != 243) {
-      std::cerr << "caret crossed a long-row marker without panning\n";
+      std::cerr << "8 KiB logical line was not displayed in full\n";
       return 1;
     }
 
     std::string expected = long_line;
-    expected.insert(720, "Z");
+    expected.replace(720, 1, "Z");
     std::string edited = session.viewport_text();
-    const auto caret = session.selection().cursor;
-    edited.insert(caret, "Z");
-    if (session.replace_view(edited, {caret + 1, caret + 1}) !=
+    edited.replace(720, 1, "Z");
+    if (session.replace_view(edited, {721, 721}) !=
             plainroot::editor::prototype::RequestStatus::queued ||
         !wait_until(session, [&session, &expected] {
-          return session.dirty() &&
-                 session.viewport_text().starts_with(
-                     "\xe2\x80\xa6" + expected.substr(480, 480));
+          return session.dirty() && session.viewport_text().starts_with(expected);
         }) ||
         session.save_as(long_line_save_path.string()) !=
             plainroot::editor::prototype::RequestStatus::queued) {
@@ -657,30 +682,23 @@ int main(int argc, char **argv) {
           return std::count(session.viewport_text().begin(),
                             session.viewport_text().end(), '\n') == 15;
         }) ||
-        session.viewport_text().size() >
+        session.viewport_text().size() !=
             LargeDocumentSession::kMaximumViewportTextBytes) {
-      std::cerr << "viewport did not enforce its rendered text byte budget\n";
+      std::cerr << "viewport did not fill its exact bounded text budget\n";
       return 1;
     }
     const auto placeholder = session.viewport_text().find("\xe2\x80\xa6");
-    if (placeholder == std::string::npos) {
-      std::cerr << "text beyond the viewport budget lacks a placeholder\n";
-      return 1;
-    }
-    std::string placeholder_edit = session.viewport_text();
-    placeholder_edit.replace(placeholder, 3, "x");
-    if (session.replace_view(placeholder_edit, {placeholder + 1,
-                                                 placeholder + 1}) !=
-        plainroot::editor::prototype::RequestStatus::invalid_argument) {
-      std::cerr << "viewport-budget placeholder accepted an in-row edit\n";
+    if (placeholder != std::string::npos) {
+      std::cerr << "8 KiB rows became placeholders below the line limit\n";
       return 1;
     }
     if (session.navigate_to_line(9) !=
             plainroot::editor::prototype::RequestStatus::queued ||
         !wait_until(session, [&session] {
-          return session.viewport_text().starts_with(std::string(480, 'i'));
+          return session.viewport_text().starts_with(std::string(
+              LargeDocumentSession::kMaximumEditableLineBytes, 'i'));
         })) {
-      std::cerr << "budgeted row could not be reached by navigation\n";
+      std::cerr << "full-length row could not be reached by navigation\n";
       return 1;
     }
     std::string edited = session.viewport_text();
@@ -692,19 +710,20 @@ int main(int argc, char **argv) {
         }) ||
         session.save_as(viewport_budget_path.string()) !=
             plainroot::editor::prototype::RequestStatus::queued) {
-      std::cerr << "budgeted row could not be edited and saved\n";
+      std::cerr << "full-length row could not be edited and saved\n";
       return 1;
     }
     SessionUpdate saved;
     if (!wait_for_save(session, &saved) || !saved.operation_succeeded) {
-      std::cerr << "budgeted document save did not complete\n";
+      std::cerr << "full-length document save did not complete\n";
       return 1;
     }
-    viewport_budget_expected[8 * 1025] = 'I';
+    viewport_budget_expected[
+        8 * (LargeDocumentSession::kMaximumEditableLineBytes + 1)] = 'I';
     std::string actual;
     if (!read_text(viewport_budget_path, &actual) ||
         actual != viewport_budget_expected) {
-      std::cerr << "editing a budgeted row did not preserve hidden source bytes\n";
+      std::cerr << "editing a full-length row did not preserve source bytes\n";
       return 1;
     }
   }

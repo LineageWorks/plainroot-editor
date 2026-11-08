@@ -73,8 +73,6 @@ struct ViewLine final {
   std::uint64_t byte_length = 0;
   bool oversized = false;
   std::string utf8;
-  std::size_t viewport_byte_offset = 0;
-  std::size_t viewport_byte_length = 0;
 };
 
 struct ViewCompletion final {
@@ -120,7 +118,7 @@ struct SourceProgress final {
 class LargeDocumentSource final {
 public:
   static constexpr std::uint32_t kMaximumRequestLines = 64;
-  static constexpr std::size_t kMaximumLineBytes = 1024 * 1024;
+  static constexpr std::size_t kMaximumLineBytes = 8 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
 

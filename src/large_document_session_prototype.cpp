@@ -138,8 +138,7 @@ RequestStatus LargeDocumentSession::replace_view(
     return RequestStatus::invalid_argument;
   if (prefix == removed_end && prefix == inserted_end)
     return RequestStatus::queued;
-  if (edit_touches_oversized_placeholder(prefix, removed_end) ||
-      edit_touches_viewport_marker(prefix, removed_end))
+  if (edit_touches_oversized_placeholder(prefix, removed_end))
     return RequestStatus::invalid_argument;
 
   std::uint64_t document_begin = 0;

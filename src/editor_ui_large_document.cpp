@@ -100,26 +100,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
-  if (event->modifiers == 0 &&
-      (event->key == PLAINROOT_UI_KEY_LEFT ||
-       event->key == PLAINROOT_UI_KEY_RIGHT ||
-       event->key == PLAINROOT_UI_KEY_BACKSPACE ||
-       event->key == PLAINROOT_UI_KEY_DELETE)) {
-    std::size_t anchor = 0;
-    std::size_t cursor = 0;
-    if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
-        PLAINROOT_UI_RESULT_OK) {
-      const bool rtl = self->text_direction_ == PLAINROOT_UI_TEXT_RTL;
-      bool physical_right = event->key == PLAINROOT_UI_KEY_RIGHT;
-      if (event->key == PLAINROOT_UI_KEY_DELETE) physical_right = !rtl;
-      if (event->key == PLAINROOT_UI_KEY_BACKSPACE) physical_right = rtl;
-      if (session->pan_line_window({anchor, cursor}, physical_right, rtl)) {
-        self->sync_large_document_text_area();
-        *handled = 1;
-        return PLAINROOT_UI_RESULT_OK;
-      }
-    }
-  }
   std::int64_t delta = 0;
   if (event->key == PLAINROOT_UI_KEY_PAGE_UP)
     delta = -48;
