@@ -32,12 +32,18 @@ inline bool large_document_profile_enabled() {
 inline void log_large_document_profile(
     const char *operation, LargeDocumentProfileClock::time_point started,
     std::uint64_t line, std::uint64_t source_bytes, bool succeeded = true) {
+  const auto now = LargeDocumentProfileClock::now();
   const auto elapsed = std::chrono::duration<double, std::milli>(
-      LargeDocumentProfileClock::now() - started);
+      now - started);
+  const auto steady_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                             now.time_since_epoch())
+                             .count();
   std::fprintf(stderr,
                "plainroot-editor-large-profile op=%s elapsed_ms=%.3f "
+               "steady_ns=%llu "
                "line=%llu source_bytes=%llu success=%u\n",
                operation, elapsed.count(),
+               static_cast<unsigned long long>(steady_ns),
                static_cast<unsigned long long>(line),
                static_cast<unsigned long long>(source_bytes),
                succeeded ? 1U : 0U);

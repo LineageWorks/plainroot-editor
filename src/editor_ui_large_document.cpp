@@ -5,6 +5,7 @@
 #include <plainroot/ui/widgets.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <utility>
 
 namespace plainroot::editor {
@@ -366,6 +367,18 @@ void EditorUi::dispatch_large_document_completions() {
     if (update.viewport_changed && is_active) {
       sync_large_document_text_area(
           !update.viewport_matches_submitted_edit);
+      if (prototype::large_document_profile_enabled()) {
+        const auto &viewport = session->viewport_text();
+        const auto newline_count = static_cast<std::size_t>(
+            std::count(viewport.begin(), viewport.end(), '\n'));
+        const auto first_byte = viewport.empty()
+                                    ? 0U
+                                    : static_cast<unsigned char>(viewport[0]);
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile op=viewport-content "
+                     "bytes=%zu newlines=%zu first_byte=%u\n",
+                     viewport.size(), newline_count, first_byte);
+      }
       update_status_position();
       if (opened->profile_first_view_started_at.has_value()) {
         prototype::log_large_document_profile(

@@ -6,9 +6,12 @@
 #include <plainroot/ui/theme.h>
 
 #include <array>
+#include <chrono>
+#include <cstdlib>
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -22,6 +25,50 @@ class LoggingLifetime final {
 
 void usage() {
   std::puts(_("Usage: plainroot-editor [--font FONT_PATH] [FILE]"));
+}
+
+struct DeferredInitialOpen {
+  plainroot::editor::EditorUi *ui = nullptr;
+  plainroot_toolkit_application *application = nullptr;
+  std::string path;
+  std::thread worker;
+};
+
+void open_initial_path_on_application_thread(void *user_data) {
+  auto *deferred = static_cast<DeferredInitialOpen *>(user_data);
+  if (deferred != nullptr && deferred->ui != nullptr)
+    deferred->ui->open_initial_path(deferred->path);
+}
+
+void open_initial_path_after_renderer_ready(
+    void *user_data, plainroot_toolkit_window *) {
+  auto *deferred = static_cast<DeferredInitialOpen *>(user_data);
+  if (deferred == nullptr || deferred->ui == nullptr ||
+      deferred->application == nullptr)
+    return;
+  try {
+    deferred->worker = std::thread([deferred] {
+      // Let the first frame and any initial compositor size adjustment finish
+      // before measuring document-open work. This is enabled only by the
+      // explicit development profiling switch.
+      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      const auto result = plainroot_toolkit_application_post_v1(
+          deferred->application, open_initial_path_on_application_thread,
+          deferred, nullptr);
+      if (result != PLAINROOT_TOOLKIT_RESULT_OK)
+        std::fprintf(stderr,
+                     "plainroot-editor-profile: unable to post deferred open\n");
+    });
+  } catch (...) {
+    std::fprintf(stderr,
+                 "plainroot-editor-profile: unable to schedule deferred open\n");
+  }
+}
+
+bool profile_deferred_open_enabled() {
+  const char *value =
+      std::getenv("PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN");
+  return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
 
 bool register_shortcuts(plainroot_toolkit_window* window,
@@ -176,10 +223,24 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
-  ui.open_initial_path(initial_path);
+  DeferredInitialOpen deferred_open{&ui, application, initial_path, {}};
+  if (!initial_path.empty() && profile_deferred_open_enabled()) {
+    if (plainroot_toolkit_window_set_ready_callback_v1(
+            window, open_initial_path_after_renderer_ready,
+            &deferred_open) != PLAINROOT_TOOLKIT_RESULT_OK) {
+      std::fprintf(stderr, "%s\n", _("Unable to initialize the editor window."));
+      ui.shutdown_file_operations();
+      (void)plainroot_toolkit_window_destroy(window);
+      plainroot_toolkit_application_destroy(application);
+      return 1;
+    }
+  } else {
+    ui.open_initial_path(initial_path);
+  }
 
   const auto result = plainroot_toolkit_application_run_v1(
       application, error_buffer.data(), error_buffer.size());
+  if (deferred_open.worker.joinable()) deferred_open.worker.join();
   if (result != PLAINROOT_TOOLKIT_RESULT_OK) {
     (void)plainroot::core::logging::write(
         PLAINROOT_LOG_LEVEL_ERROR, "application", error_buffer.data());
