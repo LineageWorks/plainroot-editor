@@ -140,6 +140,11 @@ SourceError LargeDocumentSource::save_snapshot(
     const SourceError read_error = editable_->read(
         offset, chunk, &bytes_read, &native_error);
     if (read_error != SourceError::none || bytes_read == 0) {
+      if (read_error == SourceError::source_changed) {
+        completion->source_changed = true;
+        completion->save_result = PLAINROOT_CORE_FS_BUSY;
+        return read_error;
+      }
       completion->save_result =
           read_error == SourceError::out_of_memory
               ? PLAINROOT_CORE_FS_OUT_OF_MEMORY

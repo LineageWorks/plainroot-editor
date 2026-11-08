@@ -63,8 +63,10 @@ bool await_request(LargeDocumentSource &source, std::uint64_t request_id,
   return false;
 }
 
-bool run(const std::filesystem::path &build_dir) {
-  const auto test_dir = build_dir / "large-document-save-race";
+bool run_case(const std::filesystem::path &build_dir, bool mutate_source) {
+  const auto test_dir = build_dir /
+      (mutate_source ? "large-document-source-save-race"
+                     : "large-document-target-save-race");
   const auto source_path = test_dir / "source.txt";
   const auto target_path = test_dir / "target.txt";
   const auto injected_path =
@@ -103,7 +105,7 @@ bool run(const std::filesystem::path &build_dir) {
     return false;
 
   std::atomic<bool> stop_monitor{false};
-  std::atomic<bool> destination_replaced{false};
+  std::atomic<bool> external_change_applied{false};
   std::atomic<bool> monitor_failed{false};
   std::thread monitor([&] {
     const auto deadline = std::chrono::steady_clock::now() + 30s;
@@ -120,21 +122,31 @@ bool run(const std::filesystem::path &build_dir) {
           continue;
         }
 
-        {
-          std::ofstream replacement(injected_path,
-                                    std::ios::binary | std::ios::trunc);
-          replacement << "external destination update";
-          if (!replacement) {
+        if (mutate_source) {
+          std::ofstream source_update(source_path,
+                                      std::ios::binary | std::ios::app);
+          source_update << "external source update";
+          if (!source_update) {
+            monitor_failed.store(true, std::memory_order_relaxed);
+            return;
+          }
+        } else {
+          {
+            std::ofstream replacement(injected_path,
+                                      std::ios::binary | std::ios::trunc);
+            replacement << "external destination update";
+            if (!replacement) {
+              monitor_failed.store(true, std::memory_order_relaxed);
+              return;
+            }
+          }
+          std::filesystem::rename(injected_path, target_path, error);
+          if (error) {
             monitor_failed.store(true, std::memory_order_relaxed);
             return;
           }
         }
-        std::filesystem::rename(injected_path, target_path, error);
-        if (error) {
-          monitor_failed.store(true, std::memory_order_relaxed);
-          return;
-        }
-        destination_replaced.store(true, std::memory_order_relaxed);
+        external_change_applied.store(true, std::memory_order_relaxed);
         return;
       }
       std::this_thread::sleep_for(1ms);
@@ -153,21 +165,51 @@ bool run(const std::filesystem::path &build_dir) {
   std::ifstream target(target_path, std::ios::binary);
   const std::string target_contents{std::istreambuf_iterator<char>(target),
                                     std::istreambuf_iterator<char>()};
+  const auto source_size = std::filesystem::file_size(source_path,
+                                                       filesystem_error);
   source.stop();
   std::filesystem::remove_all(test_dir, filesystem_error);
 
+  if (mutate_source &&
+      (!saved.source_changed || saved.error != SourceError::source_changed ||
+       saved.save_committed || saved.save_result != PLAINROOT_CORE_FS_BUSY)) {
+    std::cerr << "source-race completion: error="
+              << static_cast<int>(saved.error)
+              << " source_changed=" << saved.source_changed
+              << " save_conflict=" << saved.save_conflict
+              << " committed=" << saved.save_committed
+              << " result=" << saved.save_result
+              << " native_error=" << saved.native_error << " source_size="
+              << source_size << '\n';
+  }
+
   bool ok = true;
   ok &= check(completed, "large Save As completes");
-  ok &= check(destination_replaced.load(std::memory_order_relaxed),
-              "external destination is replaced while the writer streams");
+  ok &= check(external_change_applied.load(std::memory_order_relaxed),
+              mutate_source
+                  ? "source is changed while the writer streams"
+                  : "destination is replaced while the writer streams");
   ok &= check(!monitor_failed.load(std::memory_order_relaxed),
-              "external destination update succeeds");
-  ok &= check(saved.error == SourceError::none && saved.save_conflict &&
-                  !saved.save_committed &&
+              "external file update succeeds");
+  ok &= check(!saved.save_committed &&
                   saved.save_result == PLAINROOT_CORE_FS_BUSY,
-              "save detects the updated destination and reports a conflict");
-  ok &= check(target_contents == "external destination update",
-              "save preserves the external destination contents");
+              "save does not commit after an external file update");
+  if (mutate_source) {
+    ok &= check(saved.source_changed && !saved.save_conflict &&
+                    saved.error == SourceError::source_changed,
+                "save reports that its opened source changed");
+    ok &= check(source_size == kDocumentBytes +
+                                  std::string_view("external source update").size(),
+                "save preserves the source file update");
+    ok &= check(target_contents == "initial destination",
+                "source conflict leaves the Save As target untouched");
+  } else {
+    ok &= check(!saved.source_changed && saved.save_conflict &&
+                    saved.error == SourceError::none,
+                "save reports a destination conflict");
+    ok &= check(target_contents == "external destination update",
+                "save preserves the external destination contents");
+  }
   return ok;
 }
 }  // namespace
@@ -177,7 +219,8 @@ int main(int argc, char **argv) {
     check(false, "expected the Meson build directory");
     return 1;
   }
-  if (!run(argv[1])) return 1;
-  std::cout << "large-document save race check passed\n";
+  const std::filesystem::path build_dir(argv[1]);
+  if (!run_case(build_dir, false) || !run_case(build_dir, true)) return 1;
+  std::cout << "large-document save race checks passed\n";
   return 0;
 }
