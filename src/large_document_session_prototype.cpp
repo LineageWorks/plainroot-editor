@@ -245,11 +245,13 @@ RequestStatus LargeDocumentSession::redo() {
   return result;
 }
 
-RequestStatus LargeDocumentSession::save_as(std::string_view path) {
+RequestStatus LargeDocumentSession::save_as(std::string_view path,
+                                            bool allow_overwrite) {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
-  const auto result = source_.request_save_as(path, revision_, &request_id);
+  const auto result = source_.request_save_as(path, revision_, allow_overwrite,
+                                               &request_id);
   if (result == RequestStatus::queued) pending_save_id_ = request_id;
   return result;
 }
@@ -333,6 +335,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       update->save_finished = true;
       update->save_result = completion.save_result;
       update->operation_succeeded = completion.save_committed;
+      update->save_conflict = completion.save_conflict;
+      update->source_changed = completion.source_changed;
       if (completion.save_committed) dirty_ = false;
     } else if (completion.request_id == pending_operation_id_) {
       pending_operation_id_ = 0;

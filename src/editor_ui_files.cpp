@@ -160,7 +160,14 @@ void EditorUi::save(bool save_as) {
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (current_document_is_large()) {
-    show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
+    if (!active_open_document_->pending_overwrite_path.empty()) {
+      save_large_document_to(
+          active_open_document_->pending_overwrite_path, true);
+    } else if (document_->has_path()) {
+      save_large_document_to(document_->path(), false);
+    } else {
+      show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
+    }
     return;
   }
 #endif
@@ -323,7 +330,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (current_document_is_large())
-    return overwrite_external && save_large_document_to(std::move(path));
+    return save_large_document_to(std::move(path), overwrite_external);
 #endif
   stop_file_watch();
   std::int32_t native_error = 0;

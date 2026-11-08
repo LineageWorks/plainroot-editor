@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 12:35+0200\n"
+"POT-Creation-Date: 2026-11-08 12:56+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,7 +18,7 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: src/editor_ui_actions.cpp:79 src/editor_ui_actions.cpp:88
-#: src/editor_ui_actions.cpp:100 src/editor_ui_large_document.cpp:219
+#: src/editor_ui_actions.cpp:100 src/editor_ui_large_document.cpp:188
 msgid "The document change could not be recorded."
 msgstr ""
 
@@ -29,7 +29,7 @@ msgstr ""
 #: src/editor_ui_actions.cpp:184 src/editor_ui_actions.cpp:286
 #: src/editor_ui_actions.cpp:421 src/editor_ui_files.cpp:80
 #: src/editor_ui_files.cpp:108 src/editor_ui_files.cpp:154
-#: src/editor_ui_files.cpp:312 src/editor_ui_menu.cpp:240
+#: src/editor_ui_files.cpp:319 src/editor_ui_menu.cpp:240
 #: src/editor_ui_menu.cpp:263 src/editor_ui_search.cpp:89
 #: src/editor_ui_search.cpp:111 src/editor_ui_search.cpp:140
 #: src/editor_ui_search.cpp:181
@@ -40,7 +40,7 @@ msgstr ""
 msgid "Nothing to undo."
 msgstr ""
 
-#: src/editor_ui_actions.cpp:202 src/editor_ui_large_document.cpp:221
+#: src/editor_ui_actions.cpp:202 src/editor_ui_large_document.cpp:190
 msgid "Edit undone."
 msgstr ""
 
@@ -48,7 +48,7 @@ msgstr ""
 msgid "Nothing to redo."
 msgstr ""
 
-#: src/editor_ui_actions.cpp:223 src/editor_ui_large_document.cpp:223
+#: src/editor_ui_actions.cpp:223 src/editor_ui_large_document.cpp:192
 msgid "Edit redone."
 msgstr ""
 
@@ -61,12 +61,12 @@ msgid "Changes reverted."
 msgstr ""
 
 #: src/editor_ui_actions.cpp:307 src/editor_ui_documents.cpp:70
-#: src/editor_ui_documents.cpp:121 src/editor_ui_documents.cpp:130
-#: src/editor_ui_folder.cpp:71 src/editor_ui_files.cpp:181
-#: src/editor_ui_files.cpp:194 src/editor_ui_files.cpp:214
-#: src/editor_ui_files.cpp:224 src/editor_ui_menu.cpp:225
-#: src/editor_ui_menu.cpp:229 src/editor_ui_large_document.cpp:191
-#: src/editor_ui_large_document.cpp:201
+#: src/editor_ui_documents.cpp:125 src/editor_ui_documents.cpp:134
+#: src/editor_ui_folder.cpp:71 src/editor_ui_files.cpp:188
+#: src/editor_ui_files.cpp:201 src/editor_ui_files.cpp:221
+#: src/editor_ui_files.cpp:231 src/editor_ui_menu.cpp:225
+#: src/editor_ui_menu.cpp:229 src/editor_ui_large_document.cpp:160
+#: src/editor_ui_large_document.cpp:170
 msgid "Please wait for the current file operation to finish."
 msgstr ""
 
@@ -117,33 +117,33 @@ msgstr ""
 msgid "Modified"
 msgstr ""
 
-#: src/editor_ui_actions.cpp:536 src/editor_ui_large_document.cpp:56
-#: src/editor_ui_large_document.cpp:60 src/editor_ui_large_document.cpp:148
-#: src/editor_ui_large_document.cpp:271
+#: src/editor_ui_actions.cpp:536 src/editor_ui_large_document.cpp:48
+#: src/editor_ui_large_document.cpp:52 src/editor_ui_large_document.cpp:140
+#: src/editor_ui_large_document.cpp:260
 msgid "Unable to display the document."
 msgstr ""
 
-#: src/editor_ui_documents.cpp:114
+#: src/editor_ui_documents.cpp:118
 msgid "Unable to create a new document."
 msgstr ""
 
-#: src/editor_ui_documents.cpp:177
+#: src/editor_ui_documents.cpp:181
 msgid "Document closed."
 msgstr ""
 
-#: src/editor_ui_documents.cpp:208 src/editor_ui_drafts.cpp:47
+#: src/editor_ui_documents.cpp:212 src/editor_ui_drafts.cpp:47
 #, c-format
 msgid "Untitled file %zu"
 msgstr ""
 
-#: src/editor_ui_documents.cpp:225 src/editor_ui_folder.cpp:356
+#: src/editor_ui_documents.cpp:229 src/editor_ui_folder.cpp:356
 #: src/editor_ui_folder.cpp:476 src/editor_ui_drafts.cpp:53
 #, c-format
 msgid "Close %s"
 msgstr ""
 
-#: src/editor_ui_documents.cpp:267 src/editor_ui_documents.cpp:283
-#: src/editor_ui_documents.cpp:288
+#: src/editor_ui_documents.cpp:271 src/editor_ui_documents.cpp:287
+#: src/editor_ui_documents.cpp:292
 msgid "Unable to update open documents."
 msgstr ""
 
@@ -168,8 +168,8 @@ msgid "Unable to recover this draft."
 msgstr ""
 
 #: src/editor_ui_async.cpp:201 src/editor_ui_chooser.cpp:204
-#: src/editor_ui_files.cpp:196 src/editor_ui_files.cpp:219
-#: src/editor_ui_large_document.cpp:80
+#: src/editor_ui_files.cpp:203 src/editor_ui_files.cpp:226
+#: src/editor_ui_large_document.cpp:72
 msgid "Unable to open another document."
 msgstr ""
 
@@ -177,7 +177,7 @@ msgstr ""
 msgid "Draft recovered."
 msgstr ""
 
-#: src/editor_ui_async.cpp:218 src/editor_ui_large_document.cpp:96
+#: src/editor_ui_async.cpp:218 src/editor_ui_large_document.cpp:88
 msgid "File opened."
 msgstr ""
 
@@ -404,88 +404,88 @@ msgstr ""
 msgid "Moved to the requested line."
 msgstr ""
 
-#: src/editor_ui_files.cpp:185 src/editor_ui_files.cpp:264
-#: src/editor_ui_files.cpp:316
+#: src/editor_ui_files.cpp:192 src/editor_ui_files.cpp:271
+#: src/editor_ui_files.cpp:323
 msgid "Enter a file path."
 msgstr ""
 
-#: src/editor_ui_files.cpp:287
+#: src/editor_ui_files.cpp:294
 msgid "Loading file…"
 msgstr ""
 
-#: src/editor_ui_files.cpp:321
+#: src/editor_ui_files.cpp:328
 msgid "That file is already open."
 msgstr ""
 
-#: src/editor_ui_files.cpp:336
+#: src/editor_ui_files.cpp:343 src/editor_ui_large_document.cpp:204
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr ""
 
-#: src/editor_ui_files.cpp:344 src/editor_ui_large_document.cpp:249
-#: src/editor_ui_large_document.cpp:257
+#: src/editor_ui_files.cpp:351 src/editor_ui_large_document.cpp:234
+#: src/editor_ui_large_document.cpp:242
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr ""
 
-#: src/editor_ui_files.cpp:360 src/editor_ui_large_document.cpp:247
+#: src/editor_ui_files.cpp:367 src/editor_ui_large_document.cpp:232
 msgid "File saved."
 msgstr ""
 
-#: src/editor_ui_files.cpp:370
+#: src/editor_ui_files.cpp:377
 msgid "This storage location is read-only. Changes were not saved."
 msgstr ""
 
-#: src/editor_ui_files.cpp:375
+#: src/editor_ui_files.cpp:382
 msgid "The storage location is busy. Try again."
 msgstr ""
 
-#: src/editor_ui_files.cpp:376
+#: src/editor_ui_files.cpp:383
 msgid "The storage location is busy. Your changes were not saved; try again."
 msgstr ""
 
-#: src/editor_ui_files.cpp:382
+#: src/editor_ui_files.cpp:389
 msgid "The storage device or network location is unavailable."
 msgstr ""
 
-#: src/editor_ui_files.cpp:383
+#: src/editor_ui_files.cpp:390
 msgid ""
 "The storage device or network location is unavailable. Your changes remain "
 "unsaved."
 msgstr ""
 
-#: src/editor_ui_files.cpp:389
+#: src/editor_ui_files.cpp:396
 msgid "File not found."
 msgstr ""
 
-#: src/editor_ui_files.cpp:392
+#: src/editor_ui_files.cpp:399
 msgid "Permission denied while accessing the file."
 msgstr ""
 
-#: src/editor_ui_files.cpp:395
+#: src/editor_ui_files.cpp:402
 msgid "This file is not valid UTF-8 text."
 msgstr ""
 
-#: src/editor_ui_files.cpp:398
+#: src/editor_ui_files.cpp:405
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr ""
 
-#: src/editor_ui_files.cpp:401
+#: src/editor_ui_files.cpp:408
 msgid "This file contains unsupported binary data."
 msgstr ""
 
-#: src/editor_ui_files.cpp:404
+#: src/editor_ui_files.cpp:411
 msgid "A directory cannot be opened as a text document."
 msgstr ""
 
-#: src/editor_ui_files.cpp:407
+#: src/editor_ui_files.cpp:414
 msgid "Saving through a symbolic link is not supported."
 msgstr ""
 
-#: src/editor_ui_files.cpp:410
+#: src/editor_ui_files.cpp:417
 msgid "Unable to open this file."
 msgstr ""
 
-#: src/editor_ui_files.cpp:411 src/editor_ui_large_document.cpp:196
-#: src/editor_ui_large_document.cpp:252
+#: src/editor_ui_files.cpp:418 src/editor_ui_large_document.cpp:165
+#: src/editor_ui_large_document.cpp:237
 msgid "Unable to save this file."
 msgstr ""
 
@@ -707,8 +707,6 @@ msgstr ""
 msgid "Unable to register editor shortcuts."
 msgstr ""
 
-#: src/editor_ui_large_document.cpp:187
-msgid ""
-"Large document preview cannot overwrite its source file yet. Use Save As "
-"with a different path."
+#: src/editor_ui_large_document.cpp:211 src/editor_ui_large_document.cpp:258
+msgid "The source file changed in place. Reopen it before saving."
 msgstr ""

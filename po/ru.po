@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-04 21:34+0200\n"
+"POT-Creation-Date: 2026-11-08 12:56+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -13,126 +13,133 @@ msgstr ""
 "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
 "n%10<=4 && (n%100<12 || n%100>14) ? 1 : 2);\n"
 
-#: src/editor_ui_actions.cpp:47 src/editor_ui_actions.cpp:54
+#: src/editor_ui_actions.cpp:79 src/editor_ui_actions.cpp:88
+#: src/editor_ui_actions.cpp:100 src/editor_ui_large_document.cpp:188
 msgid "The document change could not be recorded."
 msgstr "Не удалось сохранить изменение документа в истории."
 
-#: src/editor_ui_actions.cpp:76
+#: src/editor_ui_actions.cpp:122
 msgid "Unable to close the save decision dialog."
 msgstr "Не удалось закрыть диалог выбора действия с изменениями."
 
-#: src/editor_ui_actions.cpp:138 src/editor_ui_actions.cpp:220
-#: src/editor_ui_actions.cpp:322 src/editor_ui_files.cpp:80
-#: src/editor_ui_files.cpp:108 src/editor_ui_files.cpp:143
-#: src/editor_ui_files.cpp:287 src/editor_ui_menu.cpp:236
-#: src/editor_ui_menu.cpp:259 src/editor_ui_search.cpp:89
-#: src/editor_ui_search.cpp:105 src/editor_ui_search.cpp:134
-#: src/editor_ui_search.cpp:175
+#: src/editor_ui_actions.cpp:184 src/editor_ui_actions.cpp:286
+#: src/editor_ui_actions.cpp:421 src/editor_ui_files.cpp:80
+#: src/editor_ui_files.cpp:108 src/editor_ui_files.cpp:154
+#: src/editor_ui_files.cpp:319 src/editor_ui_menu.cpp:240
+#: src/editor_ui_menu.cpp:263 src/editor_ui_search.cpp:89
+#: src/editor_ui_search.cpp:111 src/editor_ui_search.cpp:140
+#: src/editor_ui_search.cpp:181
 msgid "No file is open."
 msgstr "Нет открытого файла."
 
-#: src/editor_ui_actions.cpp:146
-msgid "Edit undone."
-msgstr "Изменение отменено."
-
-#: src/editor_ui_actions.cpp:148
+#: src/editor_ui_actions.cpp:194 src/editor_ui_actions.cpp:204
 msgid "Nothing to undo."
 msgstr "Нет изменений для отмены."
 
-#: src/editor_ui_actions.cpp:157
-msgid "Edit redone."
-msgstr "Изменение повторено."
+#: src/editor_ui_actions.cpp:202 src/editor_ui_large_document.cpp:190
+msgid "Edit undone."
+msgstr "Изменение отменено."
 
-#: src/editor_ui_actions.cpp:159
+#: src/editor_ui_actions.cpp:215 src/editor_ui_actions.cpp:225
 msgid "Nothing to redo."
 msgstr "Нет изменений для повтора."
 
-#: src/editor_ui_actions.cpp:173
+#: src/editor_ui_actions.cpp:223 src/editor_ui_large_document.cpp:192
+msgid "Edit redone."
+msgstr "Изменение повторено."
+
+#: src/editor_ui_actions.cpp:239
 msgid "The document has no unsaved changes."
 msgstr "В документе нет несохранённых изменений."
 
-#: src/editor_ui_actions.cpp:179
+#: src/editor_ui_actions.cpp:245
 msgid "Changes reverted."
 msgstr "Изменения отменены."
 
-#: src/editor_ui_actions.cpp:262 src/editor_ui_actions.cpp:269
-#: src/editor_ui_async.cpp:129 src/editor_ui_drafts.cpp:174
-#: src/editor_ui_drafts.cpp:193 src/editor_ui_drafts.cpp:209
-#: src/editor_ui_drafts.cpp:224 src/editor_ui_drafts.cpp:231
+#: src/editor_ui_actions.cpp:307 src/editor_ui_documents.cpp:70
+#: src/editor_ui_documents.cpp:125 src/editor_ui_documents.cpp:134
+#: src/editor_ui_folder.cpp:71 src/editor_ui_files.cpp:188
+#: src/editor_ui_files.cpp:201 src/editor_ui_files.cpp:221
+#: src/editor_ui_files.cpp:231 src/editor_ui_menu.cpp:225
+#: src/editor_ui_menu.cpp:229 src/editor_ui_large_document.cpp:160
+#: src/editor_ui_large_document.cpp:170
+msgid "Please wait for the current file operation to finish."
+msgstr "Дождитесь завершения текущей операции с файлом."
+
+#: src/editor_ui_actions.cpp:355 src/editor_ui_actions.cpp:362
+#: src/editor_ui_async.cpp:132 src/editor_ui_drafts.cpp:177
+#: src/editor_ui_drafts.cpp:196 src/editor_ui_drafts.cpp:212
+#: src/editor_ui_drafts.cpp:227 src/editor_ui_drafts.cpp:234
 msgid "Unable to save the recovery draft."
 msgstr "Не удалось сохранить черновик восстановления."
 
-#: src/editor_ui_actions.cpp:287 src/main.cpp:135
+#: src/editor_ui_actions.cpp:380 src/main.cpp:135
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:295 src/editor_ui.cpp:101
+#: src/editor_ui_actions.cpp:388 src/editor_ui.cpp:101
 msgid "Untitled"
 msgstr "Без названия"
 
-#: src/editor_ui_actions.cpp:305 src/editor_ui_dirty.cpp:99
+#: src/editor_ui_actions.cpp:399 src/editor_ui_dirty.cpp:99
 msgid "Overwrite"
 msgstr "Перезаписать"
 
-#: src/editor_ui_actions.cpp:306 src/editor_ui_chooser.cpp:77
+#: src/editor_ui_actions.cpp:400 src/editor_ui_chooser.cpp:77
 #: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:98
 #: src/editor_ui_menu.cpp:34
 msgid "Save"
 msgstr "Сохранить"
 
-#: src/editor_ui_actions.cpp:326
+#: src/editor_ui_actions.cpp:425
 msgid "File changed on disk"
 msgstr "Файл изменён на диске"
 
-#: src/editor_ui_actions.cpp:330
+#: src/editor_ui_actions.cpp:429
 msgid "File change monitoring unavailable"
 msgstr "Не удаётся отслеживать изменения файла"
 
-#: src/editor_ui_actions.cpp:339
+#: src/editor_ui_actions.cpp:456 src/editor_ui_actions.cpp:471
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "Строка %zu, столбец %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:340
+#: src/editor_ui_actions.cpp:457 src/editor_ui_actions.cpp:472
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "Строка %zu, столбец %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:344
+#: src/editor_ui_actions.cpp:460 src/editor_ui_actions.cpp:476
 msgid "Modified"
 msgstr "Изменён"
 
-#: src/editor_ui_actions.cpp:383
+#: src/editor_ui_actions.cpp:536 src/editor_ui_large_document.cpp:48
+#: src/editor_ui_large_document.cpp:52 src/editor_ui_large_document.cpp:140
+#: src/editor_ui_large_document.cpp:260
 msgid "Unable to display the document."
 msgstr "Не удалось отобразить документ."
 
-#: src/editor_ui_documents.cpp:106
+#: src/editor_ui_documents.cpp:118
 msgid "Unable to create a new document."
 msgstr "Не удалось создать новый документ."
 
-#: src/editor_ui_documents.cpp:113 src/editor_ui_folder.cpp:71
-#: src/editor_ui_files.cpp:173 src/editor_ui_files.cpp:199
-#: src/editor_ui_menu.cpp:225
-msgid "Please wait for the current file operation to finish."
-msgstr "Дождитесь завершения текущей операции с файлом."
-
-#: src/editor_ui_documents.cpp:161
+#: src/editor_ui_documents.cpp:181
 msgid "Document closed."
 msgstr "Документ закрыт."
 
-#: src/editor_ui_documents.cpp:192 src/editor_ui_drafts.cpp:47
+#: src/editor_ui_documents.cpp:212 src/editor_ui_drafts.cpp:47
 #, c-format
 msgid "Untitled file %zu"
 msgstr "Файл без названия %zu"
 
-#: src/editor_ui_documents.cpp:204 src/editor_ui_folder.cpp:356
+#: src/editor_ui_documents.cpp:229 src/editor_ui_folder.cpp:356
 #: src/editor_ui_folder.cpp:476 src/editor_ui_drafts.cpp:53
 #, c-format
 msgid "Close %s"
 msgstr "Закрыть %s"
 
-#: src/editor_ui_documents.cpp:246 src/editor_ui_documents.cpp:262
-#: src/editor_ui_documents.cpp:267
+#: src/editor_ui_documents.cpp:271 src/editor_ui_documents.cpp:287
+#: src/editor_ui_documents.cpp:292
 msgid "Unable to update open documents."
 msgstr "Не удалось обновить список открытых документов."
 
@@ -148,24 +155,25 @@ msgstr "Не удалось подготовить кэш черновиков."
 msgid "Unable to read recoverable drafts."
 msgstr "Не удалось прочитать восстанавливаемые черновики."
 
-#: src/editor_ui_async.cpp:128
+#: src/editor_ui_async.cpp:131
 msgid "Unable to remove the saved recovery draft."
 msgstr "Не удалось удалить сохранённый черновик восстановления."
 
-#: src/editor_ui_async.cpp:168 src/editor_ui_drafts.cpp:258
+#: src/editor_ui_async.cpp:180 src/editor_ui_drafts.cpp:261
 msgid "Unable to recover this draft."
 msgstr "Не удалось восстановить этот черновик."
 
-#: src/editor_ui_async.cpp:189 src/editor_ui_chooser.cpp:204
-#: src/editor_ui_files.cpp:175 src/editor_ui_files.cpp:194
+#: src/editor_ui_async.cpp:201 src/editor_ui_chooser.cpp:204
+#: src/editor_ui_files.cpp:203 src/editor_ui_files.cpp:226
+#: src/editor_ui_large_document.cpp:72
 msgid "Unable to open another document."
 msgstr "Не удалось открыть ещё один документ."
 
-#: src/editor_ui_async.cpp:206
+#: src/editor_ui_async.cpp:218
 msgid "Draft recovered."
 msgstr "Черновик восстановлен."
 
-#: src/editor_ui_async.cpp:206
+#: src/editor_ui_async.cpp:218 src/editor_ui_large_document.cpp:88
 msgid "File opened."
 msgstr "Файл открыт."
 
@@ -386,56 +394,57 @@ msgstr "Не удалось прочитать введённое значени
 msgid "Enter a positive line number."
 msgstr "Введите положительный номер строки."
 
-#: src/editor_ui_files.cpp:130
+#: src/editor_ui_files.cpp:132 src/editor_ui_files.cpp:141
 msgid "That line is outside the document."
 msgstr "Эта строка находится за пределами документа."
 
-#: src/editor_ui_files.cpp:138
+#: src/editor_ui_files.cpp:135 src/editor_ui_files.cpp:149
 msgid "Moved to the requested line."
 msgstr "Переход к указанной строке выполнен."
 
-#: src/editor_ui_files.cpp:164 src/editor_ui_files.cpp:239
-#: src/editor_ui_files.cpp:291
+#: src/editor_ui_files.cpp:192 src/editor_ui_files.cpp:271
+#: src/editor_ui_files.cpp:323
 msgid "Enter a file path."
 msgstr "Введите путь к файлу."
 
-#: src/editor_ui_files.cpp:262
+#: src/editor_ui_files.cpp:294
 msgid "Loading file…"
 msgstr "Загрузка файла…"
 
-#: src/editor_ui_files.cpp:296
+#: src/editor_ui_files.cpp:328
 msgid "That file is already open."
 msgstr "Этот файл уже открыт."
 
-#: src/editor_ui_files.cpp:307
+#: src/editor_ui_files.cpp:343 src/editor_ui_large_document.cpp:204
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr "Файл на диске изменён. Нажмите «Перезаписать», чтобы заменить его."
 
-#: src/editor_ui_files.cpp:315
+#: src/editor_ui_files.cpp:351 src/editor_ui_large_document.cpp:234
+#: src/editor_ui_large_document.cpp:242
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr "Файл сохранён, но не удалось подтвердить запись данных на диск."
 
-#: src/editor_ui_files.cpp:331
+#: src/editor_ui_files.cpp:367 src/editor_ui_large_document.cpp:232
 msgid "File saved."
 msgstr "Файл сохранён."
 
-#: src/editor_ui_files.cpp:341
+#: src/editor_ui_files.cpp:377
 msgid "This storage location is read-only. Changes were not saved."
 msgstr "Это хранилище доступно только для чтения. Изменения не сохранены."
 
-#: src/editor_ui_files.cpp:346
+#: src/editor_ui_files.cpp:382
 msgid "The storage location is busy. Try again."
 msgstr "Место хранения занято. Повторите попытку."
 
-#: src/editor_ui_files.cpp:347
+#: src/editor_ui_files.cpp:383
 msgid "The storage location is busy. Your changes were not saved; try again."
 msgstr "Место хранения занято. Изменения не сохранены; повторите попытку."
 
-#: src/editor_ui_files.cpp:353
+#: src/editor_ui_files.cpp:389
 msgid "The storage device or network location is unavailable."
 msgstr "Устройство хранения или сетевое расположение недоступно."
 
-#: src/editor_ui_files.cpp:354
+#: src/editor_ui_files.cpp:390
 msgid ""
 "The storage device or network location is unavailable. Your changes remain "
 "unsaved."
@@ -443,39 +452,40 @@ msgstr ""
 "Устройство хранения или сетевое расположение недоступно. Изменения остаются "
 "несохранёнными."
 
-#: src/editor_ui_files.cpp:360
+#: src/editor_ui_files.cpp:396
 msgid "File not found."
 msgstr "Файл не найден."
 
-#: src/editor_ui_files.cpp:363
+#: src/editor_ui_files.cpp:399
 msgid "Permission denied while accessing the file."
 msgstr "Недостаточно прав для доступа к файлу."
 
-#: src/editor_ui_files.cpp:366
+#: src/editor_ui_files.cpp:402
 msgid "This file is not valid UTF-8 text."
 msgstr "Файл содержит текст в неверной кодировке UTF-8."
 
-#: src/editor_ui_files.cpp:369
+#: src/editor_ui_files.cpp:405
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "Файлы размером более 64 МиБ пока не поддерживаются."
 
-#: src/editor_ui_files.cpp:372
+#: src/editor_ui_files.cpp:408
 msgid "This file contains unsupported binary data."
 msgstr "Файл содержит неподдерживаемые двоичные данные."
 
-#: src/editor_ui_files.cpp:375
+#: src/editor_ui_files.cpp:411
 msgid "A directory cannot be opened as a text document."
 msgstr "Каталог нельзя открыть как текстовый документ."
 
-#: src/editor_ui_files.cpp:378
+#: src/editor_ui_files.cpp:414
 msgid "Saving through a symbolic link is not supported."
 msgstr "Сохранение через символическую ссылку не поддерживается."
 
-#: src/editor_ui_files.cpp:381
+#: src/editor_ui_files.cpp:417
 msgid "Unable to open this file."
 msgstr "Не удалось открыть этот файл."
 
-#: src/editor_ui_files.cpp:382
+#: src/editor_ui_files.cpp:418 src/editor_ui_large_document.cpp:165
+#: src/editor_ui_large_document.cpp:237
 msgid "Unable to save this file."
 msgstr "Не удалось сохранить этот файл."
 
@@ -570,11 +580,11 @@ msgstr "Не удалось открыть меню редактирования
 msgid "Unable to change line number display."
 msgstr "Не удалось изменить отображение номеров строк."
 
-#: src/editor_ui_menu.cpp:249
+#: src/editor_ui_menu.cpp:253
 msgid "New document."
 msgstr "Создан новый документ."
 
-#: src/editor_ui_menu.cpp:263
+#: src/editor_ui_menu.cpp:267
 msgid "This document has no associated file."
 msgstr "У документа нет связанного файла."
 
@@ -602,45 +612,51 @@ msgstr "Заменить всё"
 msgid "Unable to create the search controls."
 msgstr "Не удалось создать элементы поиска."
 
-#: src/editor_ui_search.cpp:100
+#: src/editor_ui_search.cpp:94
+msgid "Search and replace are not available in large document preview yet."
+msgstr ""
+"Поиск и замена пока недоступны в предварительном режиме для больших "
+"документов."
+
+#: src/editor_ui_search.cpp:106
 msgid "Unable to open find and replace."
 msgstr "Не удалось открыть поиск и замену."
 
-#: src/editor_ui_search.cpp:110
+#: src/editor_ui_search.cpp:116
 msgid "Unable to read the search text."
 msgstr "Не удалось прочитать текст для поиска."
 
-#: src/editor_ui_search.cpp:114 src/editor_ui_search.cpp:145
-#: src/editor_ui_search.cpp:186
+#: src/editor_ui_search.cpp:120 src/editor_ui_search.cpp:151
+#: src/editor_ui_search.cpp:192
 msgid "Enter text to find."
 msgstr "Введите текст для поиска."
 
-#: src/editor_ui_search.cpp:122 src/editor_ui_search.cpp:158
-#: src/editor_ui_search.cpp:196
+#: src/editor_ui_search.cpp:128 src/editor_ui_search.cpp:164
+#: src/editor_ui_search.cpp:202
 msgid "No match found."
 msgstr "Совпадений не найдено."
 
-#: src/editor_ui_search.cpp:129
+#: src/editor_ui_search.cpp:135
 msgid "Match selected."
 msgstr "Совпадение выделено."
 
-#: src/editor_ui_search.cpp:141 src/editor_ui_search.cpp:182
+#: src/editor_ui_search.cpp:147 src/editor_ui_search.cpp:188
 msgid "Unable to read the search fields."
 msgstr "Не удалось прочитать поля поиска."
 
-#: src/editor_ui_search.cpp:166
+#: src/editor_ui_search.cpp:172
 msgid "The replacement could not be applied."
 msgstr "Не удалось выполнить замену."
 
-#: src/editor_ui_search.cpp:170
+#: src/editor_ui_search.cpp:176
 msgid "Text replaced."
 msgstr "Текст заменён."
 
-#: src/editor_ui_search.cpp:192
+#: src/editor_ui_search.cpp:198
 msgid "The replacements could not be applied."
 msgstr "Не удалось выполнить замены."
 
-#: src/editor_ui_search.cpp:201
+#: src/editor_ui_search.cpp:207
 #, c-format
 msgid "Replaced %zu matches."
 msgstr "Заменено совпадений: %zu."
@@ -693,6 +709,10 @@ msgstr "Не удалось прочитать активную тему."
 msgid "Unable to register editor shortcuts."
 msgstr "Не удалось зарегистрировать сочетания клавиш редактора."
 
+#: src/editor_ui_large_document.cpp:211 src/editor_ui_large_document.cpp:258
+msgid "The source file changed in place. Reopen it before saving."
+msgstr "Исходный файл был изменён на месте. Откройте его заново перед сохранением."
+
 #~ msgid "View menu"
 #~ msgstr "Меню «Вид»"
 
@@ -741,10 +761,9 @@ msgstr "Не удалось зарегистрировать сочетания 
 #~ msgid "Go to line"
 #~ msgstr "Перейти к строке"
 
-#: src/editor_ui_large_document.cpp
-msgid "Large document preview cannot overwrite its source file yet. Use Save As with a different path."
-msgstr "Предварительный режим для больших документов пока не может перезаписывать исходный файл. Используйте «Сохранить как» и укажите другой путь."
-
-#: src/editor_ui_large_document.cpp
-msgid "Search and replace are not available in large document preview yet."
-msgstr "Поиск и замена пока недоступны в предварительном режиме для больших документов."
+#~ msgid ""
+#~ "Large document preview cannot overwrite its source file yet. Use Save As "
+#~ "with a different path."
+#~ msgstr ""
+#~ "Предварительный режим для больших документов пока не может перезаписывать "
+#~ "исходный файл. Используйте «Сохранить как» и укажите другой путь."

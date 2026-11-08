@@ -314,6 +314,8 @@ void LargeDocumentSource::worker_main() {
         completion.lines.clear();
         completion.error = SourceError::out_of_memory;
       }
+      if (completion.error == SourceError::source_changed)
+        publish_failure(SourceError::source_changed, completion.native_error);
       complete_request(std::move(completion));
     } else if (should_scan && !scan_chunk()) {
       return;
@@ -406,6 +408,8 @@ const char *source_error_name(SourceError error) {
     return "out-of-memory";
   case SourceError::out_of_range:
     return "out-of-range";
+  case SourceError::source_changed:
+    return "source-changed";
   case SourceError::index_budget_exceeded:
     return "index-budget-exceeded";
   case SourceError::stale_revision:

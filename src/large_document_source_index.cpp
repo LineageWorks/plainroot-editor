@@ -37,6 +37,21 @@ bool LargeDocumentSource::open_source() {
     return false;
   }
 
+  const StreamResult version_result =
+      reader_.file_version(original_file_version_, &native_error);
+  if (version_result != PLAINROOT_CORE_STREAM_OK ||
+      original_file_version_.size_bytes != info.size_bytes) {
+    publish_failure(version_result == PLAINROOT_CORE_STREAM_OK
+                        ? SourceError::source_changed
+                        : map_stream_error(version_result),
+                    native_error);
+    return false;
+  }
+  file_version_known_ = true;
+  saved_file_version_ = original_file_version_;
+  saved_file_version_known_ = true;
+  saved_path_ = path_;
+
   std::array<std::byte, 3> signature{};
   std::size_t signature_size = 0;
   while (signature_size < signature.size()) {
@@ -111,6 +126,13 @@ SourceError LargeDocumentSource::read_original(
   *bytes_read = 0;
   if (destination.empty() || byte_offset == original_document_bytes_)
     return SourceError::none;
+  if (file_version_known_) {
+    plainroot::core::stream::FileVersion current_file_version;
+    if (reader_.file_version(current_file_version, native_error) !=
+            PLAINROOT_CORE_STREAM_OK ||
+        current_file_version != original_file_version_)
+      return SourceError::source_changed;
+  }
   if (destination.size() > original_document_bytes_ - byte_offset)
     destination = destination.first(static_cast<std::size_t>(
         original_document_bytes_ - byte_offset));
@@ -140,6 +162,14 @@ bool LargeDocumentSource::scan_chunk() {
     return false;
   }
   if (scan_offset_ == editable_->size_bytes()) {
+    plainroot::core::stream::FileVersion current_file_version;
+    if (!file_version_known_ ||
+        reader_.file_version(current_file_version, nullptr) !=
+            PLAINROOT_CORE_STREAM_OK ||
+        current_file_version != original_file_version_) {
+      publish_failure(SourceError::source_changed, 0);
+      return false;
+    }
     if (utf8_remaining_ != 0) {
       publish_failure(SourceError::invalid_text, 0);
       return false;

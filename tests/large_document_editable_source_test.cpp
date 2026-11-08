@@ -96,7 +96,7 @@ bool submit_save_as(LargeDocumentSource &source, std::string_view path,
                     std::uint64_t expected_revision,
                     ViewCompletion *completion) {
   std::uint64_t request_id = 0;
-  return source.request_save_as(path, expected_revision, &request_id) ==
+  return source.request_save_as(path, expected_revision, false, &request_id) ==
              RequestStatus::queued &&
          await_request(source, request_id, completion);
 }

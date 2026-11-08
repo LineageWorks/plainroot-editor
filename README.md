@@ -117,21 +117,25 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PAT
 ```
 
 The preview renders a bounded 64-line viewport, supports edits with bounded
-undo/redo, and can stream Save As to a different path. It currently refuses to
-overwrite its source or its current save path because same-path conflict
-checking is not implemented. Search and replace, revert, crash recovery drafts,
-and editing within lines longer than 1 MiB are unavailable in this preview.
-Build-time inclusion alone does not enable the editor path; set
-`PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at runtime.
+undo/redo, and streams saves through `plainroot-core`'s atomic writer. A
+best-effort file-version stamp detects ordinary in-place edits and replaced
+save targets. A conflict requires an explicit overwrite confirmation; changes
+to the opened source object itself block saving until it is reopened. The
+check-then-replace sequence still has a race with another writer. Search and
+replace, revert, crash recovery drafts, and editing within lines longer than
+1 MiB are unavailable in this preview. Build-time inclusion alone does not
+enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
+runtime.
 
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
 the exact line count around each replacement, and supports bounded undo/redo.
 Its worker can also stream an edited snapshot to a Save As destination through
 core's atomic writer, preserving the original BOM and line-ending bytes. The
-standalone source probe rejects stale save revisions but does not check
-same-path external modifications. The opt-in editor preview uses the same
-source and session code; same-path save conflict handling remains unavailable.
+standalone source probe rejects stale save revisions. The opt-in editor
+preview uses the same source and session code and reports conflicts for
+changed save targets, but the metadata check is best-effort and is not an
+atomic compare-and-replace operation.
 `--edit-demo` inserts at
 the beginning and end, undoes and reapplies both changes, then requests the
 edited viewport. After an edit, the probe repairs the sparse index between

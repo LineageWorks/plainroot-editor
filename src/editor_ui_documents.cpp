@@ -82,10 +82,7 @@ bool EditorUi::activate_open_document(std::uint64_t id) {
   active_open_document_ = next;
   document_ = &next->document;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (next->large_document != nullptr)
-    start_file_watch(next->large_document->source_path());
-  else
-    start_file_watch(document_->path());
+  start_file_watch(document_->path());
 #else
   start_file_watch(document_->path());
 #endif

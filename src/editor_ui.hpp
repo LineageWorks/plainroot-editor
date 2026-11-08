@@ -218,7 +218,7 @@ class EditorUi final {
   bool start_large_document(std::string path, bool replace_active);
   void dispatch_large_document_completions();
   void sync_large_document_text_area();
-  bool save_large_document_to(std::string path);
+  bool save_large_document_to(std::string path, bool allow_overwrite);
   prototype::LargeDocumentSession *active_large_document() const;
 #endif
   void post_filesystem_dispatch();

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cstdlib>
-#include <filesystem>
 #include <string_view>
 #include <utility>
 
@@ -19,13 +18,6 @@ bool large_document_preview_enabled() {
   return setting != nullptr &&
          (std::string_view(setting) == "1" ||
           std::string_view(setting) == "true");
-}
-
-std::string normalized_file_path(std::string_view path) {
-  std::error_code error;
-  auto absolute = std::filesystem::absolute(std::filesystem::path(path), error);
-  if (error) return std::string(path);
-  return absolute.lexically_normal().string();
 }
 
 }  // namespace
@@ -158,44 +150,17 @@ void EditorUi::sync_large_document_text_area() {
                   : 0);
 }
 
-bool EditorUi::save_large_document_to(std::string path) {
+bool EditorUi::save_large_document_to(std::string path,
+                                      bool allow_overwrite) {
   auto *session = active_large_document();
   if (session == nullptr || document_ == nullptr ||
       active_open_document_ == nullptr || path.empty())
     return false;
-  bool same_source_path = normalized_file_path(path) ==
-                          normalized_file_path(document_->path());
-  same_source_path =
-      same_source_path ||
-      normalized_file_path(path) == normalized_file_path(session->source_path());
-  if (!same_source_path) {
-    std::error_code error;
-    if (std::filesystem::exists(path, error) && !error) {
-      for (const std::string &protected_path :
-           {document_->path(), session->source_path()}) {
-        std::error_code source_error;
-        if (!std::filesystem::exists(protected_path, source_error) ||
-            source_error)
-          continue;
-        same_source_path = std::filesystem::equivalent(
-            path, protected_path, error) && !error;
-        if (same_source_path) break;
-      }
-    }
-  }
-  if (same_source_path) {
-    set_status(_("Large document preview cannot overwrite its source file yet. Use Save As with a different path."));
-    return false;
-  }
-  if (active_open_document_->external_change_detected) {
-    set_status(_("File changed on disk"));
-    return false;
-  }
   if (session->save_pending() || session->operation_pending()) {
     set_status(_("Please wait for the current file operation to finish."));
     return false;
   }
-  const auto result = session->save_as(path);
+  const auto result = session->save_as(path, allow_overwrite);
   if (result != prototype::RequestStatus::queued) {
     set_status(_("Unable to save this file."));
     return false;
@@ -229,7 +194,25 @@ void EditorUi::dispatch_large_document_completions() {
       update_status_position();
       refresh_open_documents();
     }
-    if (update.save_finished) {
+    if (update.save_finished && update.save_conflict) {
+      const std::string conflict_path =
+          std::move(opened->pending_large_save_path);
+      opened->pending_large_save_path.clear();
+      opened->pending_overwrite_path = conflict_path;
+      if (is_active) {
+        update_title();
+        set_status(_("File changed on disk. Press Overwrite to replace it."));
+        sync_large_document_text_area();
+      }
+      if (resume_deferred_action_after_save_) clear_deferred_action();
+    } else if (update.save_finished && update.source_changed) {
+      opened->pending_large_save_path.clear();
+      if (is_active) {
+        (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+        set_status(_("The source file changed in place. Reopen it before saving."));
+      }
+      if (resume_deferred_action_after_save_) clear_deferred_action();
+    } else if (update.save_finished) {
       std::string saved_path =
           std::move(opened->pending_large_save_path);
       opened->pending_large_save_path.clear();
@@ -245,7 +228,7 @@ void EditorUi::dispatch_large_document_completions() {
           opened->pending_overwrite_path.clear();
           if (is_active) {
             document_ = &opened->document;
-            start_file_watch(session->source_path());
+            start_file_watch(opened->document.path());
           }
           if (update.save_result == PLAINROOT_CORE_FS_OK) {
             if (is_active) set_status(_("File saved."));
@@ -271,8 +254,13 @@ void EditorUi::dispatch_large_document_completions() {
           clear_deferred_action();
       }
     }
-    if (update.source_failed && is_active)
-      set_status(_("Unable to display the document."));
+    if (update.source_failed && is_active) {
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+      if (update.source_error == prototype::SourceError::source_changed)
+        set_status(_("The source file changed in place. Reopen it before saving."));
+      else
+        set_status(_("Unable to display the document."));
+    }
   }
 }
 

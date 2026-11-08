@@ -5,13 +5,24 @@
 #include <plainroot/core/filesystem_atomic_writer.hpp>
 
 #include <array>
+#include <filesystem>
 #include <utility>
 
 namespace plainroot::editor::prototype {
+namespace {
+
+std::string normalized_path(std::string_view path) {
+  std::error_code error;
+  const auto absolute = std::filesystem::absolute(
+      std::filesystem::path(path), error);
+  return error ? std::string(path) : absolute.lexically_normal().string();
+}
+
+}  // namespace
 
 RequestStatus LargeDocumentSource::request_save_as(
     std::string_view path, std::uint64_t expected_revision,
-    std::uint64_t *request_id) {
+    bool allow_overwrite, std::uint64_t *request_id) {
   if (request_id != nullptr) *request_id = 0;
   if (request_id == nullptr || path.empty() ||
       path.find('\0') != std::string_view::npos)
@@ -20,6 +31,7 @@ RequestStatus LargeDocumentSource::request_save_as(
   Request request;
   request.kind = Request::Kind::save_as;
   request.document_revision = expected_revision;
+  request.allow_overwrite = allow_overwrite;
   try {
     request.save_path.assign(path);
   } catch (...) {
@@ -36,6 +48,49 @@ SourceError LargeDocumentSource::save_snapshot(
     return SourceError::stale_revision;
 
   namespace fs = plainroot::core::filesystem;
+  plainroot::core::stream::FileVersion current_source_version;
+  if (!file_version_known_ ||
+      reader_.file_version(current_source_version) !=
+          PLAINROOT_CORE_STREAM_OK ||
+      current_source_version != original_file_version_) {
+    completion->source_changed = true;
+    completion->save_result = PLAINROOT_CORE_FS_BUSY;
+    return SourceError::source_changed;
+  }
+
+  plainroot::core::stream::Reader target_reader;
+  const auto target_open = plainroot::core::stream::Reader::open_file(
+      request.save_path, target_reader, &completion->native_error);
+  bool target_exists = false;
+  plainroot::core::stream::FileVersion target_version;
+  if (target_open == PLAINROOT_CORE_STREAM_OK) {
+    target_exists = true;
+    if (target_reader.file_version(target_version,
+                                   &completion->native_error) !=
+        PLAINROOT_CORE_STREAM_OK) {
+      completion->save_result = PLAINROOT_CORE_FS_IO_ERROR;
+      return SourceError::io_error;
+    }
+  } else if (target_open != PLAINROOT_CORE_STREAM_NOT_FOUND) {
+    completion->save_result =
+        target_open == PLAINROOT_CORE_STREAM_NOT_SUPPORTED
+            ? PLAINROOT_CORE_FS_NOT_SUPPORTED
+            : PLAINROOT_CORE_FS_IO_ERROR;
+    return detail::map_stream_error(target_open);
+  }
+
+  const bool same_saved_path = normalized_path(request.save_path) ==
+                               normalized_path(saved_path_);
+  const bool target_changed = same_saved_path
+      ? !target_exists || !saved_file_version_known_ ||
+            target_version != saved_file_version_
+      : target_exists;
+  if (target_changed && !request.allow_overwrite) {
+    completion->save_conflict = true;
+    completion->save_result = PLAINROOT_CORE_FS_BUSY;
+    return SourceError::none;
+  }
+
   fs::AtomicWriter writer;
   fs::WriteOptions options{};
   options.flags = PLAINROOT_CORE_FS_WRITE_PRESERVE_PERMISSIONS;
@@ -102,7 +157,28 @@ SourceError LargeDocumentSource::save_snapshot(
   completion->save_committed =
       result == PLAINROOT_CORE_FS_OK ||
       result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE;
-  if (completion->save_committed) return SourceError::none;
+  if (completion->save_committed) {
+    saved_path_ = request.save_path;
+    // Atomic replacement changes the old inode's ctime when its final
+    // pathname is removed. The reader intentionally stays attached to that
+    // inode because untouched piece-table ranges still refer to it, so move
+    // its comparison baseline forward after our own successful save.
+    plainroot::core::stream::FileVersion current_source_version;
+    file_version_known_ =
+        reader_.file_version(current_source_version, nullptr) ==
+        PLAINROOT_CORE_STREAM_OK;
+    if (file_version_known_)
+      original_file_version_ = current_source_version;
+
+    plainroot::core::stream::Reader committed_reader;
+    saved_file_version_known_ =
+        plainroot::core::stream::Reader::open_file(
+            saved_path_, committed_reader, nullptr) ==
+            PLAINROOT_CORE_STREAM_OK &&
+        committed_reader.file_version(saved_file_version_, nullptr) ==
+            PLAINROOT_CORE_STREAM_OK;
+    return SourceError::none;
+  }
   return result == PLAINROOT_CORE_FS_OUT_OF_MEMORY
              ? SourceError::out_of_memory
              : SourceError::io_error;

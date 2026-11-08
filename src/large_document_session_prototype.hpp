@@ -17,6 +17,8 @@ struct SessionUpdate final {
   bool operation_finished = false;
   bool operation_succeeded = false;
   bool save_finished = false;
+  bool save_conflict = false;
+  bool source_changed = false;
   bool source_failed = false;
   CompletionKind operation = CompletionKind::view;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
@@ -47,7 +49,8 @@ class LargeDocumentSession final {
                              Selection next_selection);
   RequestStatus undo();
   RequestStatus redo();
-  RequestStatus save_as(std::string_view path);
+  RequestStatus save_as(std::string_view path,
+                       bool allow_overwrite = false);
 
   const std::string &viewport_text() const { return viewport_text_; }
   bool viewport_ready() const { return !lines_.empty(); }

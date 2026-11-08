@@ -26,6 +26,7 @@ enum class SourceError {
   result_too_large,
   out_of_memory,
   out_of_range,
+  source_changed,
   index_budget_exceeded,
   stale_revision,
 };
@@ -86,6 +87,8 @@ struct ViewCompletion final {
   bool index_complete = false;
   bool range_complete = false;
   bool save_committed = false;
+  bool save_conflict = false;
+  bool source_changed = false;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -142,10 +145,11 @@ public:
                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
                             std::uint64_t *request_id);
-  /* Development-only Save As path. The caller chooses and confirms the
-   * destination; source-file conflict detection is not implemented here. */
+  /* The caller sets allow_overwrite only after an explicit user confirmation.
+   * The source rejects changed save targets by default. */
   RequestStatus request_save_as(std::string_view path,
                                 std::uint64_t expected_revision,
+                                bool allow_overwrite,
                                 std::uint64_t *request_id);
   bool take_completion(ViewCompletion *completion);
   bool wait_for_completion(std::chrono::milliseconds timeout);
@@ -171,6 +175,7 @@ private:
     Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
+    bool allow_overwrite = false;
     std::uint64_t first_line = 0;
     std::uint32_t line_count = 0;
     std::uint64_t offset = 0;
@@ -226,6 +231,11 @@ private:
   std::uint64_t current_line_start_ = 0;
   std::uint64_t original_byte_offset_ = 0;
   std::uint64_t original_document_bytes_ = 0;
+  plainroot::core::stream::FileVersion original_file_version_{};
+  plainroot::core::stream::FileVersion saved_file_version_{};
+  std::string saved_path_;
+  bool file_version_known_ = false;
+  bool saved_file_version_known_ = false;
   std::uint64_t next_line_number_ = 1;
   std::uint64_t carriage_return_offset_ = 0;
   std::uint32_t utf8_codepoint_ = 0;
