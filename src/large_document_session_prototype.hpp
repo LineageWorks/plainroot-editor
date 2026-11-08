@@ -55,6 +55,7 @@ class LargeDocumentSession final {
                              Selection next_selection);
   RequestStatus undo();
   RequestStatus redo();
+  RequestStatus revert();
   RequestStatus save_as(std::string_view path,
                        bool allow_overwrite = false);
 

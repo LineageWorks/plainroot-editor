@@ -65,7 +65,7 @@ enum class RequestStatus {
   source_failed,
 };
 
-enum class CompletionKind { view, edit, undo, redo, save_as };
+enum class CompletionKind { view, edit, undo, redo, revert, save_as };
 
 struct ViewLine final {
   std::uint64_t line_number = 0;
@@ -145,6 +145,8 @@ public:
                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
                             std::uint64_t *request_id);
+  RequestStatus request_revert(std::uint64_t expected_revision,
+                              std::uint64_t *request_id);
   /* The caller sets allow_overwrite only after an explicit user confirmation.
    * The source rejects changed save targets by default. */
   RequestStatus request_save_as(std::string_view path,
@@ -171,7 +173,7 @@ private:
   };
 
   struct Request final {
-    enum class Kind { view, replace, undo, redo, save_as };
+    enum class Kind { view, replace, undo, redo, revert, save_as };
     Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
@@ -191,6 +193,7 @@ private:
   SourceError repair_index_after_edit(const EditCompletion &change);
   SourceError restart_partial_index_after_edit(
       const EditCompletion &change, const SourceProgress &previous);
+  SourceError reset_index_after_revert();
   bool edit_touches_oversized_line(std::uint64_t offset,
                                    std::uint64_t remove_bytes) const;
   SourceError read_original(std::uint64_t byte_offset,

@@ -15,6 +15,60 @@ LargeDocumentPieceTable::LargeDocumentPieceTable(std::uint64_t original_bytes,
     : original_read_(std::move(read)), size_bytes_(original_bytes) {
   if (original_bytes != 0)
     pieces_.push_back({false, 0, original_bytes});
+  saved_pieces_ = pieces_;
+  saved_size_bytes_ = original_bytes;
+}
+
+bool LargeDocumentPieceTable::prepare_checkpoint() {
+  try {
+    prepared_saved_pieces_ = pieces_;
+  } catch (...) {
+    discard_checkpoint();
+    return false;
+  }
+  prepared_saved_added_bytes_ = added_.size();
+  return true;
+}
+
+void LargeDocumentPieceTable::commit_checkpoint() noexcept {
+  saved_pieces_.swap(prepared_saved_pieces_);
+  saved_added_bytes_ = prepared_saved_added_bytes_;
+  saved_size_bytes_ = size_bytes_;
+  saved_line_count_ = line_count_;
+  saved_line_count_exact_ = line_count_exact_;
+  discard_checkpoint();
+}
+
+void LargeDocumentPieceTable::discard_checkpoint() noexcept {
+  std::vector<Piece>().swap(prepared_saved_pieces_);
+  prepared_saved_added_bytes_ = 0;
+}
+
+EditCompletion LargeDocumentPieceTable::revert(
+    std::uint64_t expected_revision) {
+  if (expected_revision != revision_)
+    return completion(EditResult::stale_revision);
+  if (revision_ == std::numeric_limits<std::uint64_t>::max() ||
+      saved_added_bytes_ > added_.size())
+    return completion(EditResult::limit_exceeded);
+
+  std::vector<Piece> restored;
+  try {
+    restored = saved_pieces_;
+  } catch (...) {
+    return completion(EditResult::out_of_memory);
+  }
+
+  pieces_.swap(restored);
+  added_.resize(saved_added_bytes_);
+  std::vector<Edit>().swap(undo_);
+  std::vector<Edit>().swap(redo_);
+  history_bytes_ = 0;
+  size_bytes_ = saved_size_bytes_;
+  line_count_ = saved_line_count_;
+  line_count_exact_ = saved_line_count_exact_;
+  ++revision_;
+  return completion(EditResult::applied);
 }
 
 SourceError LargeDocumentPieceTable::read(std::uint64_t offset,

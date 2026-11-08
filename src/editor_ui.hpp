@@ -359,6 +359,7 @@ class EditorUi final {
   FileAction deferred_action_ = FileAction::none;
   UnsavedChoice unsaved_choice_ = UnsavedChoice::none;
   bool resume_deferred_action_after_save_ = false;
+  bool resume_deferred_action_after_revert_ = false;
   bool syncing_text_ = false;
 };
 

@@ -95,6 +95,18 @@ RequestStatus LargeDocumentSource::request_redo(
   return queue_request(std::move(request), request_id);
 }
 
+RequestStatus LargeDocumentSource::request_revert(
+    std::uint64_t expected_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr)
+    *request_id = 0;
+  if (request_id == nullptr)
+    return RequestStatus::invalid_argument;
+  Request request;
+  request.kind = Request::Kind::revert;
+  request.document_revision = expected_revision;
+  return queue_request(std::move(request), request_id);
+}
+
 RequestStatus LargeDocumentSource::queue_request(Request request,
                                                 std::uint64_t *request_id) {
   if (request_id == nullptr)
@@ -218,6 +230,8 @@ void LargeDocumentSource::worker_main() {
           request_ready = progress_.size_known && within_scanned_bytes &&
                           (end < progress_.bytes_scanned ||
                            progress_.line_count_exact);
+        } else if (front.kind == Request::Kind::revert) {
+          request_ready = true;
         } else {
           request_ready = progress_.line_count_exact;
         }
@@ -246,6 +260,9 @@ void LargeDocumentSource::worker_main() {
       case Request::Kind::redo:
         completion.kind = CompletionKind::redo;
         break;
+      case Request::Kind::revert:
+        completion.kind = CompletionKind::revert;
+        break;
       case Request::Kind::save_as:
         completion.kind = CompletionKind::save_as;
         break;
@@ -254,7 +271,21 @@ void LargeDocumentSource::worker_main() {
       completion.document_revision = request.document_revision;
       completion.first_line = request.first_line;
       try {
-        if (request.kind == Request::Kind::view) {
+        bool source_snapshot_valid = true;
+        if (request.kind == Request::Kind::revert) {
+          plainroot::core::stream::FileVersion current_version;
+          source_snapshot_valid =
+              file_version_known_ &&
+              reader_.file_version(current_version, &completion.native_error) ==
+                  PLAINROOT_CORE_STREAM_OK &&
+              current_version == original_file_version_;
+        }
+
+        if (!source_snapshot_valid) {
+          completion.edit.result = EditResult::io_error;
+          completion.edit.document_revision = document_revision_;
+          completion.error = SourceError::source_changed;
+        } else if (request.kind == Request::Kind::view) {
           completion.error = read_view(request, &completion);
         } else if (request.kind == Request::Kind::save_as) {
           if (request.document_revision != document_revision_) {
@@ -283,6 +314,8 @@ void LargeDocumentSource::worker_main() {
                 request.document_revision);
           } else if (request.kind == Request::Kind::undo) {
             completion.edit = editable_->undo(request.document_revision);
+          } else if (request.kind == Request::Kind::revert) {
+            completion.edit = editable_->revert(request.document_revision);
           } else {
             completion.edit = editable_->redo(request.document_revision);
           }
@@ -290,8 +323,9 @@ void LargeDocumentSource::worker_main() {
           switch (completion.edit.result) {
           case EditResult::applied:
             document_revision_ = completion.edit.document_revision;
-            completion.error =
-                repair_index_after_edit(completion.edit);
+            completion.error = request.kind == Request::Kind::revert
+                                   ? reset_index_after_revert()
+                                   : repair_index_after_edit(completion.edit);
             break;
           case EditResult::stale_revision:
             completion.error = SourceError::stale_revision;

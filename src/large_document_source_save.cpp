@@ -151,6 +151,11 @@ SourceError LargeDocumentSource::save_snapshot(
     offset += bytes_read;
   }
 
+  if (!editable_->prepare_checkpoint()) {
+    completion->save_result = PLAINROOT_CORE_FS_OUT_OF_MEMORY;
+    return SourceError::out_of_memory;
+  }
+
   result = writer.commit(&native_error);
   completion->save_result = result;
   completion->native_error = native_error;
@@ -158,6 +163,7 @@ SourceError LargeDocumentSource::save_snapshot(
       result == PLAINROOT_CORE_FS_OK ||
       result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE;
   if (completion->save_committed) {
+    editable_->commit_checkpoint();
     saved_path_ = request.save_path;
     // Atomic replacement changes the old inode's ctime when its final
     // pathname is removed. The reader intentionally stays attached to that
@@ -179,6 +185,7 @@ SourceError LargeDocumentSource::save_snapshot(
             PLAINROOT_CORE_STREAM_OK;
     return SourceError::none;
   }
+  editable_->discard_checkpoint();
   return result == PLAINROOT_CORE_FS_OUT_OF_MEMORY
              ? SourceError::out_of_memory
              : SourceError::io_error;

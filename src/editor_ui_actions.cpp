@@ -239,6 +239,17 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
       set_status(_("The document has no unsaved changes."));
       return;
     }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (auto *large = active_large_document(); large != nullptr) {
+      if (large->revert() == prototype::RequestStatus::queued) {
+        (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+        set_status(_("Please wait for the current file operation to finish."));
+      } else {
+        set_status(_("The document change could not be recorded."));
+      }
+      return;
+    }
+#endif
     discard_active_draft();
     document_->revert();
     sync_text_area();

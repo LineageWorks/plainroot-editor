@@ -178,6 +178,7 @@ bool EditorUi::save_large_document_to(std::string path,
 }
 
 void EditorUi::dispatch_large_document_completions() {
+  bool perform_action_after_revert = false;
   for (const auto &opened : open_documents_) {
     auto *session = opened->large_document.get();
     if (session == nullptr) continue;
@@ -199,10 +200,21 @@ void EditorUi::dispatch_large_document_completions() {
         set_status(_("The document change could not be recorded."));
         if (update.operation == prototype::CompletionKind::edit)
           sync_large_document_text_area();
-      } else if (update.operation == prototype::CompletionKind::undo)
+        if (update.operation == prototype::CompletionKind::revert &&
+            resume_deferred_action_after_revert_)
+          clear_deferred_action();
+      } else if (update.operation == prototype::CompletionKind::undo) {
         set_status(_("Edit undone."));
-      else if (update.operation == prototype::CompletionKind::redo)
+      } else if (update.operation == prototype::CompletionKind::redo) {
         set_status(_("Edit redone."));
+      } else if (update.operation == prototype::CompletionKind::revert) {
+        set_status(_("Changes reverted."));
+        discard_active_draft();
+        if (resume_deferred_action_after_revert_) {
+          resume_deferred_action_after_revert_ = false;
+          perform_action_after_revert = true;
+        }
+      }
       update_title();
       update_status_position();
       refresh_open_documents();
@@ -275,6 +287,8 @@ void EditorUi::dispatch_large_document_completions() {
         set_status(_("Unable to display the document."));
     }
   }
+  if (perform_action_after_revert)
+    perform_deferred_action();
 }
 
 }  // namespace plainroot::editor

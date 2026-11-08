@@ -17,6 +17,7 @@ using namespace std::chrono_literals;
 using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::SessionUpdate;
+using plainroot::editor::prototype::CompletionKind;
 
 bool wait_until(LargeDocumentSession &session,
                 const std::function<bool()> &predicate) {
@@ -186,6 +187,27 @@ bool wait_for_viewport(LargeDocumentSession &session, SessionUpdate *result) {
   return false;
 }
 
+bool wait_for_operation(LargeDocumentSession &session,
+                        CompletionKind operation, SessionUpdate *result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.operation_finished && update.operation == operation) {
+        *result = update;
+        return true;
+      }
+      if (update.source_failed) {
+        *result = update;
+        return false;
+      }
+    }
+    (void)session.wait_for_update(10ms);
+  }
+  return false;
+}
+
 bool write_oversized_fixture(const std::filesystem::path &path) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output) return false;
@@ -230,6 +252,8 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-oversized.txt";
   const auto source_change_path =
       build_dir / "large-document-session-source-change.txt";
+  const auto source_revert_path =
+      build_dir / "large-document-session-source-revert.txt";
   const auto viewport_budget_path =
       build_dir / "large-document-session-viewport-budget.txt";
   const auto response_budget_path =
@@ -243,6 +267,7 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-utf8-long-line.txt";
   const auto utf8_long_line_save_path =
       build_dir / "large-document-session-utf8-long-line-saved.txt";
+  const auto revert_path = build_dir / "large-document-session-revert.txt";
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
@@ -250,15 +275,103 @@ int main(int argc, char **argv) {
   if (!write_normal_fixture(normal_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
+      !write_normal_fixture(source_revert_path) ||
       !write_viewport_budget_fixture(viewport_budget_path,
                                      &viewport_budget_expected) ||
       !write_response_budget_fixture(response_budget_path) ||
+      !write_normal_fixture(revert_path) ||
       !write_early_oversized_fixture(early_oversized_path,
                                      &early_oversized_bytes) ||
       !write_long_line_fixture(long_line_path, &long_line) ||
       !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line)) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
+  }
+
+  {
+    LargeDocumentSession session(revert_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.viewport_text().starts_with("row 000 contents\n");
+        })) {
+      std::cerr << "revert session did not load its initial viewport\n";
+      return 1;
+    }
+
+    std::string edited = session.viewport_text();
+    edited.replace(0, 7, "EDIT 00");
+    if (session.replace_view(edited, {7, 7}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with("EDIT 00 contents\n");
+        }) ||
+        session.revert() !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-document revert was not accepted after an edit\n";
+      return 1;
+    }
+    SessionUpdate reverted;
+    if (!wait_for_operation(session, CompletionKind::revert, &reverted) ||
+        !reverted.operation_succeeded ||
+        !wait_until(session, [&session] {
+          return !session.dirty() &&
+                 session.viewport_text().starts_with("row 000 contents\n");
+        })) {
+      std::cerr << "large-document revert did not restore the opened bytes\n";
+      return 1;
+    }
+
+    edited = session.viewport_text();
+    edited.replace(0, 7, "SAVED 0");
+    if (session.replace_view(edited, {7, 7}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with("SAVED 0 contents\n");
+        }) ||
+        session.save_as(revert_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-document checkpoint save was not accepted\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    if (!wait_for_save(session, &saved) || !saved.operation_succeeded ||
+        session.dirty()) {
+      std::cerr << "large-document checkpoint save did not complete\n";
+      return 1;
+    }
+
+    edited = session.viewport_text();
+    const auto contents = edited.find("contents");
+    if (contents == std::string::npos) {
+      std::cerr << "saved checkpoint viewport lost its text\n";
+      return 1;
+    }
+    edited.replace(contents, 8, "CHANGED!");
+    if (session.replace_view(edited, {contents + 8, contents + 8}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().find("CHANGED!") != std::string::npos;
+        }) ||
+        session.revert() !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_operation(session, CompletionKind::revert, &reverted) ||
+        !reverted.operation_succeeded ||
+        !wait_until(session, [&session] {
+          return !session.dirty() &&
+                 session.viewport_text().starts_with("SAVED 0 contents\n");
+        })) {
+      std::cerr << "large-document revert did not restore the last save\n";
+      return 1;
+    }
+    std::string disk_text;
+    if (!read_text(revert_path, &disk_text) ||
+        disk_text.find("SAVED 0 contents\n") != 0) {
+      std::cerr << "reverting changed the saved file on disk\n";
+      return 1;
+    }
   }
 
   {
@@ -491,10 +604,70 @@ int main(int argc, char **argv) {
   }
 
   {
+    LargeDocumentSession session(source_revert_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_text().starts_with("row 000 contents\n");
+        })) {
+      std::cerr << "source-revert fixture was not indexed\n";
+      return 1;
+    }
+    std::string edited = session.viewport_text();
+    edited.replace(0, 7, "EDIT 00");
+    if (session.replace_view(edited, {7, 7}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with("EDIT 00 contents\n");
+        })) {
+      std::cerr << "source-revert fixture could not be edited\n";
+      return 1;
+    }
+    {
+      std::fstream external_edit(source_revert_path,
+                                 std::ios::in | std::ios::out | std::ios::binary);
+      external_edit.put('X');
+      if (!external_edit) {
+        std::cerr << "could not modify source-revert fixture in place\n";
+        return 1;
+      }
+    }
+    if (session.revert() !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "source-change revert was not queued\n";
+      return 1;
+    }
+    SessionUpdate revert_update;
+    if (!wait_for_operation(session, CompletionKind::revert, &revert_update) ||
+        revert_update.operation_succeeded ||
+        revert_update.source_error !=
+            plainroot::editor::prototype::SourceError::source_changed ||
+        !session.dirty()) {
+      std::cerr << "revert discarded edits after an in-place source change\n";
+      return 1;
+    }
+  }
+
+  {
     LargeDocumentSession session(source_change_path.string(), nullptr, nullptr);
     if (!session.start() ||
-        !wait_until(session, [&session] { return session.progress().index_complete; })) {
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_text().starts_with("row 000 contents\n");
+        })) {
       std::cerr << "source-change fixture was not indexed\n";
+      return 1;
+    }
+    std::string edited = session.viewport_text();
+    edited.replace(0, 7, "EDIT 00");
+    if (session.replace_view(edited, {7, 7}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with("EDIT 00 contents\n");
+        })) {
+      std::cerr << "source-change fixture could not be edited\n";
       return 1;
     }
     std::string external_before;
@@ -535,6 +708,12 @@ int main(int argc, char **argv) {
                 << " bytes=" << changed_source.size()
                 << " unchanged=" << (changed_source == external_before)
                 << '\n';
+      return 1;
+    }
+    if (session.revert() !=
+            plainroot::editor::prototype::RequestStatus::source_failed ||
+        !session.dirty()) {
+      std::cerr << "failed source session lost its dirty state on revert\n";
       return 1;
     }
   }
@@ -776,6 +955,7 @@ int main(int argc, char **argv) {
   std::filesystem::remove(normal_path, ignored);
   std::filesystem::remove(oversized_path, ignored);
   std::filesystem::remove(source_change_path, ignored);
+  std::filesystem::remove(source_revert_path, ignored);
   std::filesystem::remove(viewport_budget_path, ignored);
   std::filesystem::remove(response_budget_path, ignored);
   std::filesystem::remove(early_oversized_path, ignored);

@@ -125,7 +125,16 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
   if (choice == UnsavedChoice::discard) {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     if (current_document_is_large()) {
-      perform_deferred_action();
+      auto *large = active_large_document();
+      if (large != nullptr &&
+          large->revert() == prototype::RequestStatus::queued) {
+        resume_deferred_action_after_revert_ = true;
+        (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+        set_status(_("Please wait for the current file operation to finish."));
+      } else {
+        clear_deferred_action();
+        set_status(_("The document change could not be recorded."));
+      }
       return;
     }
 #endif
@@ -190,6 +199,7 @@ void EditorUi::clear_deferred_action() {
   deferred_open_document_id_ = 0;
   unsaved_choice_ = UnsavedChoice::none;
   resume_deferred_action_after_save_ = false;
+  resume_deferred_action_after_revert_ = false;
 }
 
 } // namespace plainroot::editor

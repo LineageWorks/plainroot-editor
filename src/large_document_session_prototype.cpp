@@ -186,6 +186,16 @@ RequestStatus LargeDocumentSession::redo() {
   return result;
 }
 
+RequestStatus LargeDocumentSession::revert() {
+  if (pending_operation_id_ != 0 || pending_save_id_ != 0)
+    return RequestStatus::queue_full;
+  std::uint64_t request_id = 0;
+  const auto result = source_.request_revert(revision_, &request_id);
+  if (result == RequestStatus::queued)
+    pending_operation_id_ = request_id;
+  return result;
+}
+
 RequestStatus LargeDocumentSession::save_as(std::string_view path,
                                             bool allow_overwrite) {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0)
@@ -267,7 +277,18 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           completion.error == SourceError::none;
       if (update->operation_succeeded) {
         revision_ = completion.edit.document_revision;
-        dirty_ = true;
+        if (completion.kind == CompletionKind::revert) {
+          dirty_ = false;
+          selection_ = {};
+          desired_first_line_ = 1;
+          viewport_first_line_ = 0;
+          lines_.clear();
+          viewport_text_.clear();
+          pending_edit_view_text_.clear();
+          pending_edit_view_match_ = false;
+        } else {
+          dirty_ = true;
+        }
         if (completion.kind == CompletionKind::edit)
           selection_ = pending_selection_;
         viewport_first_line_ = 0;

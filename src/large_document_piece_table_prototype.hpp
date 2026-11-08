@@ -12,6 +12,8 @@
 
 namespace plainroot::editor::prototype {
 
+class LargeDocumentSource;
+
 /* Private, worker-owned piece table. Original bytes remain in the opened file;
  * inserted bytes live in a bounded append-only arena. History stores piece
  * references, not duplicate text. */
@@ -48,11 +50,18 @@ public:
   std::size_t redo_count() const { return redo_.size(); }
 
 private:
+  friend class LargeDocumentSource;
+
   struct Piece final {
     bool added = false;
     std::uint64_t offset = 0;
     std::uint64_t length = 0;
   };
+
+  bool prepare_checkpoint();
+  void commit_checkpoint() noexcept;
+  void discard_checkpoint() noexcept;
+  EditCompletion revert(std::uint64_t expected_revision);
 
   struct Edit final {
     std::uint64_t offset = 0;
@@ -94,12 +103,19 @@ private:
   OriginalRead original_read_;
   std::vector<char> added_;
   std::vector<Piece> pieces_;
+  std::vector<Piece> saved_pieces_;
+  std::vector<Piece> prepared_saved_pieces_;
   std::vector<Edit> undo_;
   std::vector<Edit> redo_;
   std::uint64_t size_bytes_ = 0;
   std::uint64_t line_count_ = 1;
   std::uint64_t revision_ = 1;
   std::size_t history_bytes_ = 0;
+  std::size_t saved_added_bytes_ = 0;
+  std::size_t prepared_saved_added_bytes_ = 0;
+  std::uint64_t saved_size_bytes_ = 0;
+  std::uint64_t saved_line_count_ = 1;
+  bool saved_line_count_exact_ = false;
   bool line_count_exact_ = false;
 };
 
