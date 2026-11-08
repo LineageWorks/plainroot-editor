@@ -5,21 +5,12 @@
 #include <plainroot/ui/widgets.h>
 
 #include <algorithm>
-#include <cstdlib>
-#include <string_view>
 #include <utility>
 
 namespace plainroot::editor {
 namespace {
 
 #define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
-
-bool large_document_preview_enabled() {
-  const char *setting = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
-  return setting != nullptr &&
-         (std::string_view(setting) == "1" ||
-          std::string_view(setting) == "true");
-}
 
 }  // namespace
 
@@ -30,7 +21,7 @@ prototype::LargeDocumentSession *EditorUi::active_large_document() const {
 }
 
 bool EditorUi::start_large_document(std::string path, bool replace_active) {
-  if (!large_document_preview_enabled()) return false;
+  if (!prototype::large_document_preview_enabled()) return false;
 
   Document loaded_document;
   std::int32_t native_error = 0;

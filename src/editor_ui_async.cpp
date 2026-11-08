@@ -1,4 +1,7 @@
 #include "editor_ui.hpp"
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include "large_document_profile.hpp"
+#endif
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/core/log.hpp>
@@ -130,6 +133,76 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
         message == "Unable to remove a saved editor draft."
             ? _("Unable to remove the saved recovery draft.")
             : _("Unable to save the recovery draft."));
+  }
+}
+
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+void EditorUi::complete_open_stat(
+    plainroot::core::filesystem::AsyncRequest& request,
+    plainroot_core_fs_result_v1 result, std::int32_t native_error) {
+  (void)native_error;
+  if (shutting_down_filesystem_.load()) {
+    open_request_ = {};
+    return;
+  }
+
+  plainroot::core::filesystem::Metadata metadata;
+  if (result == PLAINROOT_CORE_FS_OK &&
+      request.metadata(metadata) == PLAINROOT_CORE_FS_OK &&
+      metadata.kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE &&
+      metadata.size_bytes >=
+          prototype::kLargeDocumentPreviewThresholdBytes &&
+      prototype::large_document_preview_enabled()) {
+    const std::string path = pending_open_path_;
+    const bool replace_active = pending_open_replaces_active_;
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(
+          text_area_, document_ != nullptr ? 1 : 0);
+    open_request_ = {};
+    if (start_large_document(path, replace_active)) {
+      open_pending_ = false;
+      pending_open_path_.clear();
+      pending_open_is_draft_ = false;
+      pending_open_draft_id_.clear();
+      pending_open_replaces_active_ = false;
+      if (restoring_session_) restore_has_opened_document_ = true;
+      update_sidebar_selection();
+      open_next_queued_path();
+      return;
+    }
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+  } else {
+    open_request_ = {};
+  }
+
+  submit_open_read();
+}
+#endif
+
+void EditorUi::submit_open_read() {
+  const auto result = filesystem_executor_.read_utf8(
+      pending_open_path_, open_request_, {},
+      [this](plainroot::core::filesystem::AsyncRequest& request,
+             plainroot_core_fs_result_v1 completion_result,
+             std::int32_t native_error) {
+        complete_open(request, completion_result, native_error);
+      });
+  if (result != PLAINROOT_CORE_FS_OK) {
+    open_pending_ = false;
+    pending_open_path_.clear();
+    pending_open_is_draft_ = false;
+    pending_open_draft_id_.clear();
+    pending_open_replaces_active_ = false;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    profile_pending_large_open_started_at_.reset();
+#endif
+    update_sidebar_selection();
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(
+          text_area_, document_ != nullptr ? 1 : 0);
+    report_file_error(result, "open", 0);
+    open_next_queued_path();
   }
 }
 

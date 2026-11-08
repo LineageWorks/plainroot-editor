@@ -105,8 +105,12 @@ just --set locale system run-editor ~/Documents/notes.txt
 
 An opt-in large-document preview and source probe are available for development.
 The preview is disabled by default and does not change the editor's 64 MiB
-document path. Enable the development sources at build time, then set the
-runtime flag when launching the editor. Set
+document path. With the prototype enabled, opening a regular file first checks
+its size asynchronously. Files at least 8 MiB are routed to the file-backed
+preview before the whole-document reader runs; smaller files continue through
+the normal path. The threshold is provisional, and the preview remains opt-in.
+Enable the development sources at build time, then set the runtime flag when
+launching the editor. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1` to emit open, navigation, edit, and
 save timing samples to stderr while profiling the preview:
 

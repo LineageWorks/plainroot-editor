@@ -306,26 +306,33 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   set_status(_("Loading file…"));
-  const auto result = filesystem_executor_.read_utf8(
-      pending_open_path_, open_request_, {},
-      [this](plainroot::core::filesystem::AsyncRequest& request,
-             plainroot_core_fs_result_v1 completion_result,
-             std::int32_t native_error) {
-        complete_open(request, completion_result, native_error);
-      });
-  if (result != PLAINROOT_CORE_FS_OK) {
-    open_pending_ = false;
-    pending_open_path_.clear();
-    pending_open_is_draft_ = false;
-    pending_open_draft_id_.clear();
-    pending_open_replaces_active_ = false;
-    update_sidebar_selection();
-    if (text_area_ != nullptr)
-      (void)plainroot_ui_widget_set_enabled_v1(
-          text_area_, document_ != nullptr ? 1 : 0);
-    report_file_error(result, "open", 0);
-    open_next_queued_path();
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (!recovery_draft && prototype::large_document_preview_enabled()) {
+    const auto result = filesystem_executor_.stat(
+        pending_open_path_, open_request_, true,
+        [this](plainroot::core::filesystem::AsyncRequest& request,
+               plainroot_core_fs_result_v1 completion_result,
+               std::int32_t native_error) {
+          complete_open_stat(request, completion_result, native_error);
+        });
+    if (result != PLAINROOT_CORE_FS_OK) {
+      open_pending_ = false;
+      pending_open_path_.clear();
+      pending_open_is_draft_ = false;
+      pending_open_draft_id_.clear();
+      pending_open_replaces_active_ = false;
+      profile_pending_large_open_started_at_.reset();
+      update_sidebar_selection();
+      if (text_area_ != nullptr)
+        (void)plainroot_ui_widget_set_enabled_v1(
+            text_area_, document_ != nullptr ? 1 : 0);
+      report_file_error(result, "open", 0);
+      open_next_queued_path();
+    }
+    return;
   }
+#endif
+  submit_open_read();
 }
 
 bool EditorUi::save_to(std::string path, bool overwrite_external) {

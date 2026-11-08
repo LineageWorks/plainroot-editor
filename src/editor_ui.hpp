@@ -233,7 +233,11 @@ class EditorUi final {
   void complete_open(
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
+  void submit_open_read();
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  void complete_open_stat(
+      plainroot::core::filesystem::AsyncRequest& request,
+      plainroot_core_fs_result_v1 result, std::int32_t native_error);
   static plainroot_ui_result_v1 large_document_input(
       void *user_data, plainroot_ui_widget *widget,
       const plainroot_ui_event_v1 *event, uint8_t *handled);

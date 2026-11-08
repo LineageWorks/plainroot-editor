@@ -10,6 +10,16 @@ namespace plainroot::editor::prototype {
 
 using LargeDocumentProfileClock = std::chrono::steady_clock;
 
+inline bool large_document_preview_enabled() {
+  const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
+  if (value == nullptr) return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
+inline constexpr std::uint64_t kLargeDocumentPreviewThresholdBytes =
+    8ULL * 1024ULL * 1024ULL;
+
 inline bool large_document_profile_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE");
   if (value == nullptr) return false;
