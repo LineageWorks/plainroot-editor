@@ -100,6 +100,11 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+      PLAINROOT_UI_RESULT_OK)
+    session->set_selection({anchor, cursor});
   std::int64_t delta = 0;
   if (event->key == PLAINROOT_UI_KEY_PAGE_UP)
     delta = -48;
@@ -123,6 +128,11 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+      PLAINROOT_UI_RESULT_OK)
+    session->set_selection({anchor, cursor});
   const auto result = session->navigate_lines(delta_y > 0.0F ? 3 : -3);
   if (result == prototype::RequestStatus::queued) *handled = 1;
   return PLAINROOT_UI_RESULT_OK;

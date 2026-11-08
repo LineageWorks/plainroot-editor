@@ -16,6 +16,18 @@ bool LargeDocumentSession::start() {
 
 void LargeDocumentSession::stop() { source_.stop(); }
 
+void LargeDocumentSession::set_selection(Selection selection) {
+  selection.anchor = std::min(selection.anchor, viewport_text_.size());
+  selection.cursor = std::min(selection.cursor, viewport_text_.size());
+  selection_ = selection;
+}
+
+void LargeDocumentSession::remember_document_selection_for_view_change() {
+  pending_document_selection_valid_ =
+      map_view_offset(selection_.anchor, &pending_document_anchor_) &&
+      map_view_offset(selection_.cursor, &pending_document_cursor_);
+}
+
 bool LargeDocumentSession::wait_for_update(
     std::chrono::milliseconds timeout) {
   return source_.wait_for_completion(timeout);
@@ -64,8 +76,12 @@ RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
   }
   if (next == desired_first_line_ && pending_view_id_ == 0)
     return RequestStatus::queued;
+  remember_document_selection_for_view_change();
   desired_first_line_ = next;
-  return request_view();
+  const auto result = request_view();
+  if (result != RequestStatus::queued && pending_view_id_ == 0)
+    pending_document_selection_valid_ = false;
+  return result;
 }
 
 RequestStatus LargeDocumentSession::navigate_to_line(
@@ -82,6 +98,8 @@ RequestStatus LargeDocumentSession::navigate_to_line(
             : 1;
     desired_first_line_ = std::min(desired_first_line_, maximum_first);
   }
+  selection_ = {};
+  pending_document_selection_valid_ = false;
   return request_view();
 }
 
@@ -136,8 +154,10 @@ RequestStatus LargeDocumentSession::replace_view(
   if (!compute_edit(viewport_text_, next_text, &prefix, &removed_end,
                     &inserted_end))
     return RequestStatus::invalid_argument;
-  if (prefix == removed_end && prefix == inserted_end)
+  if (prefix == removed_end && prefix == inserted_end) {
+    set_selection(next_selection);
     return RequestStatus::queued;
+  }
   if (edit_touches_oversized_placeholder(prefix, removed_end))
     return RequestStatus::invalid_argument;
 
@@ -286,11 +306,13 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           viewport_text_.clear();
           pending_edit_view_text_.clear();
           pending_edit_view_match_ = false;
+          pending_document_selection_valid_ = false;
         } else {
           dirty_ = true;
         }
         if (completion.kind == CompletionKind::edit)
           selection_ = pending_selection_;
+        pending_document_selection_valid_ = false;
         viewport_first_line_ = 0;
         (void)request_view();
       } else {

@@ -182,8 +182,29 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
     if (!build_text(&next_lines, &next_text)) return false;
     lines_.swap(next_lines);
     viewport_text_.swap(next_text);
-    selection_.anchor = std::min(selection_.anchor, viewport_text_.size());
-    selection_.cursor = std::min(selection_.cursor, viewport_text_.size());
+    if (pending_document_selection_valid_) {
+      const auto map_or_clamp = [this](std::uint64_t document_offset) {
+        std::size_t view_offset = 0;
+        if (map_document_offset(document_offset, &view_offset))
+          return view_offset;
+        std::uint64_t first_document_offset = 0;
+        std::uint64_t last_document_offset = 0;
+        if (!lines_.empty())
+          first_document_offset = lines_.front().document_byte_offset;
+        (void)map_view_offset(viewport_text_.size(), &last_document_offset);
+        return document_offset > last_document_offset
+                   ? viewport_text_.size()
+                   : (document_offset < first_document_offset
+                          ? std::size_t{0}
+                          : std::min(viewport_text_.size(), view_offset));
+      };
+      selection_.anchor = map_or_clamp(pending_document_anchor_);
+      selection_.cursor = map_or_clamp(pending_document_cursor_);
+      pending_document_selection_valid_ = false;
+    } else {
+      selection_.anchor = std::min(selection_.anchor, viewport_text_.size());
+      selection_.cursor = std::min(selection_.cursor, viewport_text_.size());
+    }
     return true;
   } catch (...) {
     return false;

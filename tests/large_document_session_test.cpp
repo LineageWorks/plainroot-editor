@@ -289,6 +289,38 @@ int main(int argc, char **argv) {
   }
 
   {
+    LargeDocumentSession session(normal_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] { return session.viewport_ready(); })) {
+      std::cerr << "navigation session did not load its first viewport\n";
+      return 1;
+    }
+
+    constexpr std::size_t row_bytes =
+        std::string_view("row 000 contents").size();
+    const std::size_t document_cursor = 4 * (row_bytes + 1) + 2;
+    session.set_selection({document_cursor, document_cursor});
+    SessionUpdate navigated;
+    if (session.navigate_lines(3) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &navigated) ||
+        session.first_line() != 4 ||
+        session.selection().anchor != row_bytes + 1 + 2 ||
+        session.selection().cursor != row_bytes + 1 + 2) {
+      std::cerr << "navigation session did not load the scrolled viewport\n";
+      return 1;
+    }
+    if (session.navigate_to_line(20) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &navigated) ||
+        session.first_line() != 20 || session.selection().anchor != 0 ||
+        session.selection().cursor != 0) {
+      std::cerr << "go-to-line did not place the cursor at the viewport start\n";
+      return 1;
+    }
+  }
+
+  {
     LargeDocumentSession session(revert_path.string(), nullptr, nullptr);
     if (!session.start() ||
         !wait_until(session, [&session] {

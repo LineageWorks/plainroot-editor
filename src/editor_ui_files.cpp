@@ -127,6 +127,11 @@ void EditorUi::accept_prompt() {
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (auto *large = active_large_document(); large != nullptr) {
+    std::size_t anchor = 0;
+    std::size_t cursor = 0;
+    if (plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor) ==
+        PLAINROOT_UI_RESULT_OK)
+      large->set_selection({anchor, cursor});
     if (large->navigate_to_line(requested_line) !=
         prototype::RequestStatus::queued) {
       set_status(_("That line is outside the document."));
