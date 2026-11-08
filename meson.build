@@ -199,6 +199,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-session-test',
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
+      'src/large_document_session_search.cpp',
       'src/large_document_session_view.cpp',
       'tests/large_document_session_test.cpp',
     ],
@@ -211,6 +212,22 @@ if get_option('build_large_document_prototype')
     large_document_session_test,
     args: [meson.current_build_dir()],
     timeout: 30,
+  )
+
+  large_document_save_race_test = executable(
+    'plainroot-editor-large-document-save-race-test',
+    large_document_source_files + [
+      'tests/large_document_save_race_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document save detects target replacement during streaming',
+    large_document_save_race_test,
+    args: [meson.current_build_dir()],
+    timeout: 60,
   )
 endif
 

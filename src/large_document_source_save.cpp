@@ -11,6 +11,27 @@
 namespace plainroot::editor::prototype {
 namespace {
 
+plainroot_core_stream_result_v1 observe_file_version(
+    std::string_view path, bool *exists,
+    plainroot::core::stream::FileVersion *version,
+    std::int32_t *native_error) {
+  if (exists == nullptr || version == nullptr)
+    return PLAINROOT_CORE_STREAM_INVALID_ARGUMENT;
+
+  plainroot::core::stream::Reader reader;
+  const auto opened = plainroot::core::stream::Reader::open_file(
+      path, reader, native_error);
+  if (opened == PLAINROOT_CORE_STREAM_NOT_FOUND) {
+    *exists = false;
+    *version = {};
+    return opened;
+  }
+  if (opened != PLAINROOT_CORE_STREAM_OK) return opened;
+
+  *exists = true;
+  return reader.file_version(*version, native_error);
+}
+
 std::string normalized_path(std::string_view path) {
   std::error_code error;
   const auto absolute = std::filesystem::absolute(
@@ -58,20 +79,13 @@ SourceError LargeDocumentSource::save_snapshot(
     return SourceError::source_changed;
   }
 
-  plainroot::core::stream::Reader target_reader;
-  const auto target_open = plainroot::core::stream::Reader::open_file(
-      request.save_path, target_reader, &completion->native_error);
   bool target_exists = false;
   plainroot::core::stream::FileVersion target_version;
-  if (target_open == PLAINROOT_CORE_STREAM_OK) {
-    target_exists = true;
-    if (target_reader.file_version(target_version,
-                                   &completion->native_error) !=
-        PLAINROOT_CORE_STREAM_OK) {
-      completion->save_result = PLAINROOT_CORE_FS_IO_ERROR;
-      return SourceError::io_error;
-    }
-  } else if (target_open != PLAINROOT_CORE_STREAM_NOT_FOUND) {
+  const auto target_open = observe_file_version(
+      request.save_path, &target_exists, &target_version,
+      &completion->native_error);
+  if (target_open != PLAINROOT_CORE_STREAM_OK &&
+      target_open != PLAINROOT_CORE_STREAM_NOT_FOUND) {
     completion->save_result =
         target_open == PLAINROOT_CORE_STREAM_NOT_SUPPORTED
             ? PLAINROOT_CORE_FS_NOT_SUPPORTED
@@ -149,6 +163,43 @@ SourceError LargeDocumentSource::save_snapshot(
                  : SourceError::io_error;
     }
     offset += bytes_read;
+  }
+
+  // The target and opened source may change while a large document is being
+  // streamed to the temporary file. Recheck both at the end of the write so
+  // we do not commit a snapshot after an intervening external edit. A small
+  // compare-to-rename race remains because POSIX rename has no conditional
+  // replace operation keyed to this file version.
+  plainroot::core::stream::FileVersion latest_source_version;
+  if (reader_.file_version(latest_source_version,
+                           &completion->native_error) !=
+          PLAINROOT_CORE_STREAM_OK ||
+      latest_source_version != original_file_version_) {
+    completion->source_changed = true;
+    completion->save_result = PLAINROOT_CORE_FS_BUSY;
+    return SourceError::source_changed;
+  }
+
+  bool latest_target_exists = false;
+  plainroot::core::stream::FileVersion latest_target_version;
+  const auto latest_target_open = observe_file_version(
+      request.save_path, &latest_target_exists, &latest_target_version,
+      &completion->native_error);
+  if (latest_target_open != PLAINROOT_CORE_STREAM_OK &&
+      latest_target_open != PLAINROOT_CORE_STREAM_NOT_FOUND) {
+    completion->save_result =
+        latest_target_open == PLAINROOT_CORE_STREAM_NOT_SUPPORTED
+            ? PLAINROOT_CORE_FS_NOT_SUPPORTED
+            : PLAINROOT_CORE_FS_IO_ERROR;
+    return detail::map_stream_error(latest_target_open);
+  }
+  const bool target_still_matches =
+      latest_target_exists == target_exists &&
+      (!target_exists || latest_target_version == target_version);
+  if (!target_still_matches) {
+    completion->save_conflict = true;
+    completion->save_result = PLAINROOT_CORE_FS_BUSY;
+    return SourceError::none;
   }
 
   if (!editable_->prepare_checkpoint()) {
