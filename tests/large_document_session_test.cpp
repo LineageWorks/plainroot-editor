@@ -38,6 +38,37 @@ bool write_normal_fixture(const std::filesystem::path &path) {
   return output.good();
 }
 
+bool write_viewport_budget_fixture(const std::filesystem::path &path,
+                                  std::string *expected) {
+  if (expected == nullptr) return false;
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) return false;
+  expected->clear();
+  for (std::size_t line = 0;
+       line < LargeDocumentSession::kViewportLines + 8; ++line) {
+    const std::string text(1024, static_cast<char>('a' + line));
+    output.write(text.data(), static_cast<std::streamsize>(text.size()));
+    expected->append(text);
+    if (line + 1 < LargeDocumentSession::kViewportLines + 8) {
+      output.put('\n');
+      expected->push_back('\n');
+    }
+  }
+  return output.good();
+}
+
+bool write_response_budget_fixture(const std::filesystem::path &path) {
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) return false;
+  const std::string row(512 * 1024, 'q');
+  for (std::size_t line = 0; line < LargeDocumentSession::kViewportLines;
+       ++line) {
+    output.write(row.data(), static_cast<std::streamsize>(row.size()));
+    if (line + 1 < LargeDocumentSession::kViewportLines) output.put('\n');
+  }
+  return output.good();
+}
+
 bool write_text(const std::filesystem::path &path, std::string_view text) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -94,9 +125,17 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-oversized.txt";
   const auto source_change_path =
       build_dir / "large-document-session-source-change.txt";
+  const auto viewport_budget_path =
+      build_dir / "large-document-session-viewport-budget.txt";
+  const auto response_budget_path =
+      build_dir / "large-document-session-response-budget.txt";
+  std::string viewport_budget_expected;
   if (!write_normal_fixture(normal_path) ||
       !write_oversized_fixture(oversized_path) ||
-      !write_normal_fixture(source_change_path)) {
+      !write_normal_fixture(source_change_path) ||
+      !write_viewport_budget_fixture(viewport_budget_path,
+                                     &viewport_budget_expected) ||
+      !write_response_budget_fixture(response_budget_path)) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
   }
@@ -107,9 +146,9 @@ int main(int argc, char **argv) {
     if (!session.start() ||
         !wait_until(session, [&session] {
           return std::count(session.viewport_text().begin(),
-                            session.viewport_text().end(), '\n') == 63;
+                            session.viewport_text().end(), '\n') == 15;
         })) {
-      std::cerr << "session did not assemble the 64-row viewport\n";
+      std::cerr << "session did not assemble the 16-row viewport\n";
       return 1;
     }
     const std::string before = session.viewport_text();
@@ -266,6 +305,82 @@ int main(int argc, char **argv) {
   }
 
   {
+    LargeDocumentSession session(response_budget_path.string(), nullptr,
+                                 nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return std::count(session.viewport_text().begin(),
+                            session.viewport_text().end(), '\n') == 15;
+        }) ||
+        session.viewport_text().size() >
+            LargeDocumentSession::kMaximumViewportTextBytes ||
+        session.viewport_text().find("\xe2\x80\xa6") == std::string::npos) {
+      std::cerr << "source response overflow did not degrade to bounded rows\n";
+      return 1;
+    }
+  }
+
+  {
+    LargeDocumentSession session(viewport_budget_path.string(), nullptr,
+                                 nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return std::count(session.viewport_text().begin(),
+                            session.viewport_text().end(), '\n') == 15;
+        }) ||
+        session.viewport_text().size() >
+            LargeDocumentSession::kMaximumViewportTextBytes) {
+      std::cerr << "viewport did not enforce its rendered text byte budget\n";
+      return 1;
+    }
+    const auto placeholder = session.viewport_text().find("\xe2\x80\xa6");
+    if (placeholder == std::string::npos) {
+      std::cerr << "text beyond the viewport budget lacks a placeholder\n";
+      return 1;
+    }
+    std::string placeholder_edit = session.viewport_text();
+    placeholder_edit.replace(placeholder, 3, "x");
+    if (session.replace_view(placeholder_edit, {placeholder + 1,
+                                                 placeholder + 1}) !=
+        plainroot::editor::prototype::RequestStatus::invalid_argument) {
+      std::cerr << "viewport-budget placeholder accepted an in-row edit\n";
+      return 1;
+    }
+    if (session.navigate_to_line(9) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.viewport_text().starts_with(std::string(1024, 'i'));
+        })) {
+      std::cerr << "budgeted row could not be reached by navigation\n";
+      return 1;
+    }
+    std::string edited = session.viewport_text();
+    edited[0] = 'I';
+    if (session.replace_view(edited, {1, 1}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session] {
+          return session.dirty() && session.viewport_text().starts_with('I');
+        }) ||
+        session.save_as(viewport_budget_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "budgeted row could not be edited and saved\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    if (!wait_for_save(session, &saved) || !saved.operation_succeeded) {
+      std::cerr << "budgeted document save did not complete\n";
+      return 1;
+    }
+    viewport_budget_expected[8 * 1025] = 'I';
+    std::string actual;
+    if (!read_text(viewport_budget_path, &actual) ||
+        actual != viewport_budget_expected) {
+      std::cerr << "editing a budgeted row did not preserve hidden source bytes\n";
+      return 1;
+    }
+  }
+
+  {
     LargeDocumentSession session(oversized_path.string(), nullptr, nullptr);
     if (!session.start() ||
         !wait_until(session, [&session] {
@@ -313,6 +428,8 @@ int main(int argc, char **argv) {
   std::filesystem::remove(normal_path, ignored);
   std::filesystem::remove(oversized_path, ignored);
   std::filesystem::remove(source_change_path, ignored);
+  std::filesystem::remove(viewport_budget_path, ignored);
+  std::filesystem::remove(response_budget_path, ignored);
   if (passed)
     std::cout << "large-document viewport session contract passed\n";
   return passed ? 0 : 1;

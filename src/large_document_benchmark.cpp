@@ -16,7 +16,7 @@ namespace plainroot::editor::prototype {
 namespace {
 using Clock = std::chrono::steady_clock;
 constexpr auto kTimeout = std::chrono::minutes(5);
-constexpr std::uint32_t kPageLines = LargeDocumentSource::kMaximumRequestLines;
+constexpr std::uint32_t kPageLines = 16;
 
 double elapsed_ms(Clock::time_point started) {
   return std::chrono::duration<double, std::milli>(Clock::now() - started)

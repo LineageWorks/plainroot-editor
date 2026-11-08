@@ -265,16 +265,37 @@ bool LargeDocumentSession::update_viewport(const ViewCompletion &completion,
     if (append) next_lines = lines_;
     next_lines.insert(next_lines.end(), completion.lines.begin(),
                       completion.lines.end());
-    std::string next_text;
-    std::size_t reserve = 0;
-    for (const auto &line : next_lines) {
-      const std::size_t line_size = line.oversized ? 3 : line.utf8.size();
-      if (line_size > std::numeric_limits<std::size_t>::max() - reserve)
+    std::size_t display_bytes = 0;
+    for (std::size_t index = 0; index < next_lines.size(); ++index) {
+      auto &line = next_lines[index];
+      const std::size_t separator_bytes = index == 0 ? 0 : 1;
+      const std::size_t remaining_rows = next_lines.size() - index - 1;
+      const std::size_t future_placeholder_bytes = remaining_rows * 4;
+      const std::size_t text_bytes = line.oversized ? 3 : line.utf8.size();
+      const bool text_fits =
+          display_bytes <= kMaximumViewportTextBytes &&
+          separator_bytes <= kMaximumViewportTextBytes - display_bytes &&
+          text_bytes <= kMaximumViewportTextBytes - display_bytes -
+                            separator_bytes &&
+          future_placeholder_bytes <=
+              kMaximumViewportTextBytes - display_bytes - separator_bytes -
+                  text_bytes;
+      if (!text_fits && !line.oversized) {
+        line.oversized = true;
+        line.utf8.clear();
+      }
+      const std::size_t retained_bytes = line.oversized ? 3 : line.utf8.size();
+      if (display_bytes > kMaximumViewportTextBytes ||
+          separator_bytes > kMaximumViewportTextBytes - display_bytes ||
+          retained_bytes > kMaximumViewportTextBytes - display_bytes -
+                               separator_bytes) {
         return false;
-      reserve += line_size;
+      }
+      display_bytes += separator_bytes + retained_bytes;
     }
-    if (next_lines.size() > 1) reserve += next_lines.size() - 1;
-    next_text.reserve(reserve);
+
+    std::string next_text;
+    next_text.reserve(display_bytes);
     for (std::size_t index = 0; index < next_lines.size(); ++index) {
       if (index != 0) next_text.push_back('\n');
       const auto &line = next_lines[index];

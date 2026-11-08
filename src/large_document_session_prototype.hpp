@@ -32,7 +32,8 @@ struct SessionUpdate final {
 class LargeDocumentSession final {
  public:
   using Wakeup = LargeDocumentSource::Wakeup;
-  static constexpr std::uint32_t kViewportLines = 64;
+  static constexpr std::uint32_t kViewportLines = 16;
+  static constexpr std::size_t kMaximumViewportTextBytes = 8 * 1024;
 
   LargeDocumentSession(std::string path, Wakeup wakeup, void *wakeup_data);
   ~LargeDocumentSession() = default;

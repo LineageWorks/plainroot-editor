@@ -91,8 +91,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       for (const auto &line : completion->lines)
         current_bytes += line.utf8.size();
       if (text.size() > kMaximumResultBytes - current_bytes) {
-        completion->lines.clear();
-        return SourceError::result_too_large;
+        text.clear();
+        oversized = true;
       }
       completion->lines.push_back(
           {line_number, byte_offset, line_byte_length, oversized,

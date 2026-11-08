@@ -116,14 +116,16 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PAT
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ```
 
-The preview renders a bounded 64-line viewport, supports edits with bounded
-undo/redo, and streams saves through `plainroot-core`'s atomic writer. A
+The preview renders at most 16 rows and 8 KiB of viewport text. Rows beyond
+that layout budget show placeholders and can become editable when navigation
+moves them into the available budget. It supports bounded undo/redo and streams
+saves through `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. The
 check-then-replace sequence still has a race with another writer. Search and
-replace, revert, crash recovery drafts, and editing within lines longer than
-1 MiB are unavailable in this preview. Build-time inclusion alone does not
+replace, revert, crash recovery drafts, and editing inside placeholder rows are
+unavailable in this preview. Build-time inclusion alone does not
 enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
 runtime.
 
