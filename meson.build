@@ -19,32 +19,62 @@ i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 
 subdir('po')
 
+editor_sources = [
+  'src/main.cpp',
+  'src/document.cpp',
+  'src/document_io.cpp',
+  'src/draft_store.cpp',
+  'src/session_store.cpp',
+  'src/editor_ui.cpp',
+  'src/editor_ui_adaptive.cpp',
+  'src/editor_ui_welcome.cpp',
+  'src/editor_ui_documents.cpp',
+  'src/editor_ui_actions.cpp',
+  'src/editor_ui_menu.cpp',
+  'src/editor_ui_chooser.cpp',
+  'src/editor_ui_folder.cpp',
+  'src/editor_ui_files.cpp',
+  'src/editor_ui_dirty.cpp',
+  'src/editor_ui_drafts.cpp',
+  'src/editor_ui_async.cpp',
+  'src/editor_ui_session.cpp',
+  'src/editor_ui_watch.cpp',
+  'src/editor_ui_search.cpp',
+]
+editor_dependencies = [toolkit_dep, ui_dep, core_dep, i18n_dep]
+editor_cpp_args = []
+
+large_document_source_files = []
+if get_option('build_large_document_prototype')
+  if not core_dep.version().version_compare('>=0.9.0')
+    error('The large-document save prototype requires plainroot-core >= 0.9.0')
+  endif
+
+  prototype_threads_dep = dependency('threads')
+  large_document_source_files = [
+    'src/large_document_source_prototype.cpp',
+    'src/large_document_source_index.cpp',
+    'src/large_document_source_reindex.cpp',
+    'src/large_document_source_reindex_partial.cpp',
+    'src/large_document_source_save.cpp',
+    'src/large_document_source_view.cpp',
+    'src/large_document_piece_table_prototype.cpp',
+    'src/large_document_history_prototype.cpp',
+  ]
+  editor_sources += large_document_source_files + [
+    'src/large_document_session_prototype.cpp',
+    'src/editor_ui_large_document.cpp',
+  ]
+  editor_dependencies += [prototype_threads_dep]
+  editor_cpp_args += ['-DPLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED=1']
+endif
+
 executable(
   'plainroot-editor',
-  [
-    'src/main.cpp',
-    'src/document.cpp',
-    'src/document_io.cpp',
-    'src/draft_store.cpp',
-    'src/session_store.cpp',
-    'src/editor_ui.cpp',
-    'src/editor_ui_adaptive.cpp',
-    'src/editor_ui_welcome.cpp',
-    'src/editor_ui_documents.cpp',
-    'src/editor_ui_actions.cpp',
-    'src/editor_ui_menu.cpp',
-    'src/editor_ui_chooser.cpp',
-    'src/editor_ui_folder.cpp',
-    'src/editor_ui_files.cpp',
-    'src/editor_ui_dirty.cpp',
-    'src/editor_ui_drafts.cpp',
-    'src/editor_ui_async.cpp',
-    'src/editor_ui_session.cpp',
-    'src/editor_ui_watch.cpp',
-    'src/editor_ui_search.cpp',
-  ],
+  editor_sources,
   include_directories: include_directories('src'),
-  dependencies: [toolkit_dep, ui_dep, core_dep, i18n_dep],
+  dependencies: editor_dependencies,
+  cpp_args: editor_cpp_args,
   install: true,
 )
 
@@ -81,21 +111,6 @@ document_mount_lease_probe = executable(
 )
 
 if get_option('build_large_document_prototype')
-  if not core_dep.version().version_compare('>=0.9.0')
-    error('The large-document save prototype requires plainroot-core >= 0.9.0')
-  endif
-
-  prototype_threads_dep = dependency('threads')
-  large_document_source_files = [
-    'src/large_document_source_prototype.cpp',
-    'src/large_document_source_index.cpp',
-    'src/large_document_source_reindex.cpp',
-    'src/large_document_source_reindex_partial.cpp',
-    'src/large_document_source_save.cpp',
-    'src/large_document_source_view.cpp',
-    'src/large_document_piece_table_prototype.cpp',
-    'src/large_document_history_prototype.cpp',
-  ]
   executable(
     'plainroot-editor-large-document-probe',
     large_document_source_files + [
@@ -154,6 +169,23 @@ if get_option('build_large_document_prototype')
     large_document_partial_index_test,
     args: [meson.current_build_dir()],
     timeout: 90,
+  )
+
+  large_document_session_test = executable(
+    'plainroot-editor-large-document-session-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'tests/large_document_session_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document bounded editor viewport and source mapping',
+    large_document_session_test,
+    args: [meson.current_build_dir()],
+    timeout: 30,
   )
 endif
 

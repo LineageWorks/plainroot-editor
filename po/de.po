@@ -756,3 +756,11 @@ msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 
 #~ msgid "Go to line"
 #~ msgstr "Zu Zeile springen"
+
+#: src/editor_ui_large_document.cpp
+msgid "Large document preview cannot overwrite its source file yet. Use Save As with a different path."
+msgstr "Die Vorschau für große Dokumente kann die Quelldatei noch nicht überschreiben. Verwenden Sie „Speichern unter“ mit einem anderen Pfad."
+
+#: src/editor_ui_large_document.cpp
+msgid "Search and replace are not available in large document preview yet."
+msgstr "Suchen und Ersetzen sind in der Vorschau großer Dokumente noch nicht verfügbar."

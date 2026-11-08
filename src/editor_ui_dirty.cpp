@@ -78,8 +78,8 @@ void EditorUi::begin_deferred_action(FileAction action) {
     return;
   const bool untitled_has_content =
       action == FileAction::close_open_document && !document_->has_path() &&
-      !document_->text().empty();
-  if (!document_->dirty() && !untitled_has_content) {
+      current_document_has_content();
+  if (!current_document_dirty() && !untitled_has_content) {
     if (action == FileAction::close_open_document) {
       const auto id = deferred_open_document_id_;
       deferred_open_document_id_ = 0;
@@ -123,6 +123,12 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     return;
 
   if (choice == UnsavedChoice::discard) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (current_document_is_large()) {
+      perform_deferred_action();
+      return;
+    }
+#endif
     discard_active_draft();
     document_->revert();
     sync_text_area();
@@ -133,6 +139,19 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     clear_deferred_action();
     return;
   }
+
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) {
+    resume_deferred_action_after_save_ = true;
+    show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
+    if (pending_file_chooser_mode_ !=
+        PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE) {
+      resume_deferred_action_after_save_ = false;
+      clear_deferred_action();
+    }
+    return;
+  }
+#endif
 
   if (!document_->has_path()) {
     resume_deferred_action_after_save_ = true;

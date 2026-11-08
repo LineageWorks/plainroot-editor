@@ -19,6 +19,38 @@ std::uint32_t length(const char* text) {
 
 }  // namespace
 
+bool EditorUi::current_document_is_large() const {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  return active_large_document() != nullptr;
+#else
+  return false;
+#endif
+}
+
+bool EditorUi::current_large_document_busy() const {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (const auto *large = active_large_document(); large != nullptr)
+    return large->operation_pending() || large->save_pending();
+#endif
+  return false;
+}
+
+bool EditorUi::current_document_dirty() const {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (const auto *large = active_large_document(); large != nullptr)
+    return large->dirty();
+#endif
+  return document_ != nullptr && document_->dirty();
+}
+
+bool EditorUi::current_document_has_content() const {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (const auto *large = active_large_document(); large != nullptr)
+    return large->progress().source_size_bytes != 0;
+#endif
+  return document_ != nullptr && !document_->text().empty();
+}
+
 void EditorUi::button_activated(void* user_data, plainroot_ui_widget* widget) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self != nullptr) self->activate_button(widget);
@@ -48,6 +80,20 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
     return;
   }
   const std::string_view next_text(utf8, utf8_length);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (auto *large = self->active_large_document(); large != nullptr) {
+    const auto result = large->replace_view(next_text, {anchor, cursor});
+    if (result != prototype::RequestStatus::queued) {
+      self->sync_text_area();
+      self->set_status(_("The document change could not be recorded."));
+      return;
+    }
+    if (large->operation_pending()) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+    }
+    return;
+  }
+#endif
   const bool was_dirty = self->document_->dirty();
   const bool content_changed = self->document_->text() != next_text;
   if (!self->document_->accept_widget_edit(next_text, {anchor, cursor})) {
@@ -139,6 +185,16 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (widget == undo_button_) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (auto *large = active_large_document(); large != nullptr) {
+      const auto result = large->undo();
+      if (result == prototype::RequestStatus::queued)
+        (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+      else
+        set_status(_("Nothing to undo."));
+      return;
+    }
+#endif
     Selection selection;
     if (document_->undo(&selection)) {
       document_->set_selection(selection);
@@ -150,6 +206,16 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (widget == redo_button_) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (auto *large = active_large_document(); large != nullptr) {
+      const auto result = large->redo();
+      if (result == prototype::RequestStatus::queued)
+        (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+      else
+        set_status(_("Nothing to redo."));
+      return;
+    }
+#endif
     Selection selection;
     if (document_->redo(&selection)) {
       document_->set_selection(selection);
@@ -169,7 +235,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (widget == revert_button_) {
-    if (!document_->dirty()) {
+    if (!current_document_dirty()) {
       set_status(_("The document has no unsaved changes."));
       return;
     }
@@ -229,10 +295,30 @@ int EditorUi::close_requested(void* user_data,
                               plainroot_toolkit_window*) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self == nullptr) return 1;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  const auto pending_large_operation = std::find_if(
+      self->open_documents_.begin(), self->open_documents_.end(),
+      [](const auto &document) {
+        return document->large_document != nullptr &&
+               (document->large_document->operation_pending() ||
+                document->large_document->save_pending());
+      });
+  if (pending_large_operation != self->open_documents_.end()) {
+    self->set_status(_("Please wait for the current file operation to finish."));
+    return 0;
+  }
+#endif
   const auto untracked_draft = std::find_if(
       self->open_documents_.begin(), self->open_documents_.end(),
       [](const auto& document) {
-        return !document->document.has_path() && document->document.dirty() &&
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+        const bool dirty = document->large_document != nullptr
+                               ? document->large_document->dirty()
+                               : document->document.dirty();
+#else
+        const bool dirty = document->document.dirty();
+#endif
+        return !document->document.has_path() && dirty &&
                document->draft_id.empty();
       });
   if (untracked_draft != self->open_documents_.end()) {
@@ -244,7 +330,14 @@ int EditorUi::close_requested(void* user_data,
   const auto dirty_file = std::find_if(
       self->open_documents_.begin(), self->open_documents_.end(),
       [](const auto& document) {
-        return document->document.has_path() && document->document.dirty();
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+        const bool dirty = document->large_document != nullptr
+                               ? document->large_document->dirty()
+                               : document->document.dirty();
+#else
+        const bool dirty = document->document.dirty();
+#endif
+        return document->document.has_path() && dirty;
       });
   if (dirty_file != self->open_documents_.end()) {
     const auto id = (*dirty_file)->id;
@@ -294,12 +387,13 @@ void EditorUi::update_title() {
     } else {
       title += _("Untitled");
     }
-    if (document_->dirty()) title += " *";
+    if (current_document_dirty()) title += " *";
   }
   (void)plainroot_toolkit_app_bar_set_title_v1(
       app_bar_, title.c_str(), static_cast<std::uint32_t>(title.size()));
   const bool has_document = document_ != nullptr &&
                             active_open_document_ != nullptr;
+  const bool standard_document = has_document && !current_document_is_large();
   const char* save_label =
       has_document && !active_open_document_->pending_overwrite_path.empty()
           ? _("Overwrite")
@@ -311,8 +405,13 @@ void EditorUi::update_title() {
                      file_menu_save_as_item_, file_menu_close_item_,
                      undo_button_, redo_button_, find_button_,
                      go_to_line_button_, revert_button_}) {
-    if (item != nullptr)
-      (void)plainroot_ui_widget_set_enabled_v1(item, has_document ? 1 : 0);
+    if (item != nullptr) {
+      const bool supported =
+          item == find_button_ || item == revert_button_
+              ? standard_document
+              : has_document;
+      (void)plainroot_ui_widget_set_enabled_v1(item, supported ? 1 : 0);
+    }
   }
 }
 
@@ -331,6 +430,39 @@ void EditorUi::update_status_position() {
     return;
   }
 
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (active_large_document() != nullptr) {
+    const auto *large = active_large_document();
+    const auto &visible = large->viewport_text();
+    const std::size_t cursor =
+        std::min(large->selection().cursor, visible.size());
+    std::size_t line = static_cast<std::size_t>(large->first_line());
+    std::size_t line_start = 0;
+    for (std::size_t index = 0; index < cursor; ++index) {
+      if (visible[index] == '\n') {
+        ++line;
+        line_start = index + 1;
+      }
+    }
+    std::size_t column = 1;
+    for (std::size_t index = line_start; index < cursor; ++index)
+      if ((static_cast<unsigned char>(visible[index]) & 0xc0U) != 0x80U)
+        ++column;
+    const bool ascii = std::all_of(
+        visible.begin(), visible.end(), [](unsigned char value) {
+          return value < 0x80U;
+        });
+    char position[128]{};
+    const char *format = ascii ? _("Line %zu, column %zu · ASCII")
+                               : _("Line %zu, column %zu · UTF-8");
+    std::snprintf(position, sizeof(position), format, line, column);
+    std::string status(position);
+    if (current_document_dirty()) status += std::string(" · ") + _("Modified");
+    set_status(status.c_str());
+    return;
+  }
+#endif
+
   std::size_t line = 1;
   std::size_t column = 1;
   document_->line_column(document_->selection().cursor, &line, &column);
@@ -341,7 +473,7 @@ void EditorUi::update_status_position() {
   std::snprintf(position, sizeof(position), format, line, column);
 
   std::string status(position);
-  if (document_->dirty()) status += std::string(" · ") + _("Modified");
+  if (current_document_dirty()) status += std::string(" · ") + _("Modified");
   set_status(status.c_str());
 }
 
@@ -349,6 +481,10 @@ void EditorUi::sync_text_area() {
   if (text_area_ == nullptr) return;
   syncing_text_ = true;
   if (document_ == nullptr) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    (void)plainroot_ui_widget_set_input_callbacks_v1(
+        text_area_, nullptr, nullptr, nullptr, nullptr);
+#endif
     (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
     (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 1);
     (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
@@ -365,6 +501,23 @@ void EditorUi::sync_text_area() {
   }
   (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 0);
   (void)plainroot_ui_widget_set_visible_v1(text_area_, 1);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (active_large_document() != nullptr) {
+    (void)plainroot_ui_widget_set_input_callbacks_v1(
+        text_area_, large_document_input, nullptr, large_document_scroll, this);
+    sync_large_document_text_area();
+    syncing_text_ = false;
+    update_title();
+    update_status_position();
+    update_sidebar_selection();
+    update_active_draft();
+    refresh_open_documents();
+    persist_session_state();
+    return;
+  }
+  (void)plainroot_ui_widget_set_input_callbacks_v1(
+      text_area_, nullptr, nullptr, nullptr, nullptr);
+#endif
   const auto& text = document_->text();
   const auto text_result = plainroot_ui_widget_set_text_v1(
       text_area_, text.data(), static_cast<std::uint32_t>(text.size()));

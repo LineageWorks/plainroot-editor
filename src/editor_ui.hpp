@@ -4,11 +4,17 @@
 #include "draft_store.hpp"
 #include "open_path_queue.hpp"
 #include "session_store.hpp"
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include "large_document_session_prototype.hpp"
+#endif
 
 #include <plainroot/core/filesystem_async.hpp>
 #include <plainroot/toolkit/toolkit.h>
 #include <plainroot/ui/style.h>
 #include <plainroot/ui/tree.h>
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include <plainroot/ui/widgets.h>
+#endif
 
 #include <atomic>
 #include <cstddef>
@@ -63,6 +69,10 @@ class EditorUi final {
   struct OpenDocument final {
     std::uint64_t id = 0;
     Document document;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    std::unique_ptr<prototype::LargeDocumentSession> large_document;
+    std::string pending_large_save_path;
+#endif
     std::string draft_id;
     std::string pending_overwrite_path;
     bool external_change_detected = false;
@@ -132,6 +142,10 @@ class EditorUi final {
   void update_status_position();
   void focus_welcome_action();
   void sync_text_area();
+  bool current_document_dirty() const;
+  bool current_document_has_content() const;
+  bool current_document_is_large() const;
+  bool current_large_document_busy() const;
 
   void show_go_to_line_prompt();
   void accept_prompt();
@@ -194,6 +208,19 @@ class EditorUi final {
   void complete_open(
       plainroot::core::filesystem::AsyncRequest& request,
       plainroot_core_fs_result_v1 result, std::int32_t native_error);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  static plainroot_ui_result_v1 large_document_input(
+      void *user_data, plainroot_ui_widget *widget,
+      const plainroot_ui_event_v1 *event, uint8_t *handled);
+  static plainroot_ui_result_v1 large_document_scroll(
+      void *user_data, plainroot_ui_widget *widget, float delta_x,
+      float delta_y, uint8_t *handled);
+  bool start_large_document(std::string path, bool replace_active);
+  void dispatch_large_document_completions();
+  void sync_large_document_text_area();
+  bool save_large_document_to(std::string path);
+  prototype::LargeDocumentSession *active_large_document() const;
+#endif
   void post_filesystem_dispatch();
   static void filesystem_wakeup(void* user_data);
   static void dispatch_filesystem_completions(void* user_data);

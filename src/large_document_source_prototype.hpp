@@ -64,6 +64,8 @@ enum class RequestStatus {
   source_failed,
 };
 
+enum class CompletionKind { view, edit, undo, redo, save_as };
+
 struct ViewLine final {
   std::uint64_t line_number = 0;
   std::uint64_t document_byte_offset = 0;
@@ -73,6 +75,7 @@ struct ViewLine final {
 };
 
 struct ViewCompletion final {
+  CompletionKind kind = CompletionKind::view;
   std::uint64_t request_id = 0;
   std::uint64_t document_revision = 0;
   std::uint64_t first_line = 0;
@@ -90,6 +93,7 @@ struct ViewCompletion final {
 };
 
 struct SourceProgress final {
+  std::uint64_t document_revision = 1;
   std::uint64_t bytes_scanned = 0;
   std::uint64_t last_edit_reindex_bytes = 0;
   std::uint64_t source_size_bytes = 0;
@@ -110,12 +114,15 @@ struct SourceProgress final {
  * requested bounded byte budget. */
 class LargeDocumentSource final {
 public:
-  static constexpr std::uint32_t kMaximumRequestLines = 16;
+  static constexpr std::uint32_t kMaximumRequestLines = 64;
   static constexpr std::size_t kMaximumLineBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
 
-  explicit LargeDocumentSource(std::string path);
+  using Wakeup = void (*)(void *user_data);
+
+  explicit LargeDocumentSource(std::string path, Wakeup wakeup = nullptr,
+                               void *wakeup_data = nullptr);
   ~LargeDocumentSource();
 
   LargeDocumentSource(const LargeDocumentSource &) = delete;
@@ -201,8 +208,11 @@ private:
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
   void publish_failure(SourceError error, std::int32_t native_error);
   void complete_request(ViewCompletion completion);
+  void notify_wakeup();
 
   const std::string path_;
+  Wakeup wakeup_ = nullptr;
+  void *wakeup_data_ = nullptr;
   mutable std::mutex mutex_;
   std::condition_variable condition_;
   std::deque<Request> requests_;

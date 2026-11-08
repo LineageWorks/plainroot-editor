@@ -229,6 +229,12 @@ void EditorUi::handle_file_chooser_result(
     // the user's overwrite confirmation for an existing destination.
     const bool saved = save_to(std::move(path), true);
     if (resume_after_save) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+      if (saved && active_large_document() != nullptr) {
+        // The streaming write completes asynchronously. The completion path
+        // resumes the deferred close, reload, or exit after durable commit.
+      } else
+#endif
       if (saved)
         perform_deferred_action();
       else

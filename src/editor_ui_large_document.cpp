@@ -1,0 +1,279 @@
+#include "editor_ui.hpp"
+
+#include <plainroot/i18n/i18n.h>
+#include <plainroot/ui/widgets.h>
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <string_view>
+#include <utility>
+
+namespace plainroot::editor {
+namespace {
+
+#define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
+
+bool large_document_preview_enabled() {
+  const char *setting = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
+  return setting != nullptr &&
+         (std::string_view(setting) == "1" ||
+          std::string_view(setting) == "true");
+}
+
+std::string normalized_file_path(std::string_view path) {
+  std::error_code error;
+  auto absolute = std::filesystem::absolute(std::filesystem::path(path), error);
+  if (error) return std::string(path);
+  return absolute.lexically_normal().string();
+}
+
+}  // namespace
+
+prototype::LargeDocumentSession *EditorUi::active_large_document() const {
+  return active_open_document_ == nullptr
+             ? nullptr
+             : active_open_document_->large_document.get();
+}
+
+bool EditorUi::start_large_document(std::string path, bool replace_active) {
+  if (!large_document_preview_enabled()) return false;
+
+  Document loaded_document;
+  std::int32_t native_error = 0;
+  const auto document_result =
+      loaded_document.open_loaded_utf8(path, {}, &native_error);
+  if (document_result != PLAINROOT_CORE_FS_OK) {
+    report_file_error(document_result, "open", native_error);
+    return true;
+  }
+
+  std::unique_ptr<prototype::LargeDocumentSession> session;
+  try {
+    session = std::make_unique<prototype::LargeDocumentSession>(
+        path, filesystem_wakeup, this);
+  } catch (...) {
+    set_status(_("Unable to display the document."));
+    return true;
+  }
+  if (!session->start()) {
+    set_status(_("Unable to display the document."));
+    return true;
+  }
+
+  OpenDocument *destination = nullptr;
+  try {
+    if (replace_active && active_open_document_ != nullptr) {
+      destination = active_open_document_;
+      discard_active_draft();
+      destination->document = std::move(loaded_document);
+      destination->large_document = std::move(session);
+    } else {
+      auto opened = std::make_unique<OpenDocument>();
+      opened->id = next_open_document_id_++;
+      opened->document = std::move(loaded_document);
+      opened->large_document = std::move(session);
+      destination = opened.get();
+      open_documents_.push_back(std::move(opened));
+    }
+  } catch (...) {
+    set_status(_("Unable to open another document."));
+    return true;
+  }
+
+  destination->pending_overwrite_path.clear();
+  destination->pending_large_save_path.clear();
+  destination->external_change_detected = false;
+  destination->draft_id.clear();
+  active_open_document_ = destination;
+  document_ = &destination->document;
+  stop_file_watch();
+  start_file_watch(document_->path());
+  sync_text_area();
+  if (text_area_ != nullptr)
+    (void)plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  set_status(_("File opened."));
+  return true;
+}
+
+plainroot_ui_result_v1 EditorUi::large_document_input(
+    void *user_data, plainroot_ui_widget *widget,
+    const plainroot_ui_event_v1 *event, uint8_t *handled) {
+  auto *self = static_cast<EditorUi *>(user_data);
+  if (handled != nullptr) *handled = 0;
+  if (self == nullptr || widget != self->text_area_ || event == nullptr ||
+      handled == nullptr || event->type != PLAINROOT_UI_EVENT_KEY_DOWN ||
+      (event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0)
+    return PLAINROOT_UI_RESULT_OK;
+  auto *session = self->active_large_document();
+  if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  std::int64_t delta = 0;
+  if (event->key == PLAINROOT_UI_KEY_PAGE_UP)
+    delta = -48;
+  else if (event->key == PLAINROOT_UI_KEY_PAGE_DOWN)
+    delta = 48;
+  else
+    return PLAINROOT_UI_RESULT_OK;
+  const auto result = session->navigate_lines(delta);
+  if (result == prototype::RequestStatus::queued) *handled = 1;
+  return PLAINROOT_UI_RESULT_OK;
+}
+
+plainroot_ui_result_v1 EditorUi::large_document_scroll(
+    void *user_data, plainroot_ui_widget *widget, float delta_x,
+    float delta_y, uint8_t *handled) {
+  (void)delta_x;
+  auto *self = static_cast<EditorUi *>(user_data);
+  if (handled != nullptr) *handled = 0;
+  if (self == nullptr || widget != self->text_area_ || handled == nullptr ||
+      delta_y == 0.0F)
+    return PLAINROOT_UI_RESULT_OK;
+  auto *session = self->active_large_document();
+  if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  const auto result = session->navigate_lines(delta_y > 0.0F ? 3 : -3);
+  if (result == prototype::RequestStatus::queued) *handled = 1;
+  return PLAINROOT_UI_RESULT_OK;
+}
+
+void EditorUi::sync_large_document_text_area() {
+  auto *session = active_large_document();
+  if (session == nullptr || text_area_ == nullptr) return;
+  const auto &text = session->viewport_text();
+  const auto text_result = plainroot_ui_widget_set_text_v1(
+      text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
+  if (text_result != PLAINROOT_UI_RESULT_OK) {
+    (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    set_status(_("Unable to display the document."));
+    return;
+  }
+  const Selection selection = session->selection();
+  (void)plainroot_ui_text_area_set_selection_v1(
+      text_area_, selection.anchor, selection.cursor);
+  (void)plainroot_ui_widget_set_enabled_v1(
+      text_area_, session->viewport_ready() &&
+                      !session->operation_pending() && !session->save_pending()
+                  ? 1
+                  : 0);
+}
+
+bool EditorUi::save_large_document_to(std::string path) {
+  auto *session = active_large_document();
+  if (session == nullptr || document_ == nullptr ||
+      active_open_document_ == nullptr || path.empty())
+    return false;
+  bool same_source_path = normalized_file_path(path) ==
+                          normalized_file_path(document_->path());
+  same_source_path =
+      same_source_path ||
+      normalized_file_path(path) == normalized_file_path(session->source_path());
+  if (!same_source_path) {
+    std::error_code error;
+    if (std::filesystem::exists(path, error) && !error) {
+      for (const std::string &protected_path :
+           {document_->path(), session->source_path()}) {
+        std::error_code source_error;
+        if (!std::filesystem::exists(protected_path, source_error) ||
+            source_error)
+          continue;
+        same_source_path = std::filesystem::equivalent(
+            path, protected_path, error) && !error;
+        if (same_source_path) break;
+      }
+    }
+  }
+  if (same_source_path) {
+    set_status(_("Large document preview cannot overwrite its source file yet. Use Save As with a different path."));
+    return false;
+  }
+  if (active_open_document_->external_change_detected) {
+    set_status(_("File changed on disk"));
+    return false;
+  }
+  if (session->save_pending() || session->operation_pending()) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return false;
+  }
+  const auto result = session->save_as(path);
+  if (result != prototype::RequestStatus::queued) {
+    set_status(_("Unable to save this file."));
+    return false;
+  }
+  active_open_document_->pending_large_save_path = std::move(path);
+  (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+  set_status(_("Please wait for the current file operation to finish."));
+  return true;
+}
+
+void EditorUi::dispatch_large_document_completions() {
+  for (const auto &opened : open_documents_) {
+    auto *session = opened->large_document.get();
+    if (session == nullptr) continue;
+    prototype::SessionUpdate update;
+    if (!session->take_update(&update)) continue;
+    const bool is_active = opened.get() == active_open_document_;
+
+    if (update.viewport_changed && is_active) {
+      sync_text_area();
+      update_status_position();
+    }
+    if (update.operation_finished && is_active) {
+      if (!update.operation_succeeded)
+        set_status(_("The document change could not be recorded."));
+      else if (update.operation == prototype::CompletionKind::undo)
+        set_status(_("Edit undone."));
+      else if (update.operation == prototype::CompletionKind::redo)
+        set_status(_("Edit redone."));
+      update_title();
+      update_status_position();
+      refresh_open_documents();
+    }
+    if (update.save_finished) {
+      std::string saved_path =
+          std::move(opened->pending_large_save_path);
+      opened->pending_large_save_path.clear();
+      bool saved_path_ready = false;
+      if (update.operation_succeeded) {
+        Document saved_document;
+        const auto result = saved_document.open_loaded_utf8(saved_path, {});
+        if (result == PLAINROOT_CORE_FS_OK) {
+          saved_path_ready = true;
+          if (is_active) stop_file_watch();
+          opened->document = std::move(saved_document);
+          opened->external_change_detected = false;
+          opened->pending_overwrite_path.clear();
+          if (is_active) {
+            document_ = &opened->document;
+            start_file_watch(session->source_path());
+          }
+          if (update.save_result == PLAINROOT_CORE_FS_OK) {
+            if (is_active) set_status(_("File saved."));
+          } else if (is_active) {
+            set_status(_("File was saved, but disk durability could not be confirmed."));
+          }
+        } else {
+          if (is_active) set_status(_("Unable to save this file."));
+        }
+      } else if (update.save_result ==
+                 PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE) {
+        if (is_active)
+          set_status(_("File was saved, but disk durability could not be confirmed."));
+      } else {
+        if (is_active) report_file_error(update.save_result, "save", 0);
+      }
+      if (is_active) sync_text_area();
+      if (resume_deferred_action_after_save_) {
+        if (update.save_result == PLAINROOT_CORE_FS_OK &&
+            update.operation_succeeded && saved_path_ready && is_active)
+          perform_deferred_action();
+        else
+          clear_deferred_action();
+      }
+    }
+    if (update.source_failed && is_active)
+      set_status(_("Unable to display the document."));
+  }
+}
+
+}  // namespace plainroot::editor

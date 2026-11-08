@@ -89,6 +89,12 @@ void EditorUi::show_find_dialog() {
     set_status(_("No file is open."));
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) {
+    set_status(_("Search and replace are not available in large document preview yet."));
+    return;
+  }
+#endif
   plainroot_ui_modal_options_v1 options{};
   options.struct_size = sizeof(options);
   options.dismiss_on_escape = 1;

@@ -221,6 +221,10 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
 }
 
 void EditorUi::activate_file_action(FileAction action) {
+  if (current_large_document_busy()) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
   if (open_pending_ && action != FileAction::exit) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
@@ -236,7 +240,7 @@ void EditorUi::activate_file_action(FileAction action) {
     set_status(_("No file is open."));
     return;
   }
-  if (action == FileAction::reload_from_disk && document_->dirty()) {
+  if (action == FileAction::reload_from_disk && current_document_dirty()) {
     begin_deferred_action(action);
     return;
   }

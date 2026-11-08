@@ -90,6 +90,7 @@ bool LargeDocumentSource::open_source() {
   {
     std::lock_guard lock(mutex_);
     progress_.source_size_bytes = original_document_bytes_;
+    progress_.document_revision = document_revision_;
     progress_.size_known = true;
     progress_.bytes_scanned = 0;
     progress_.known_line_starts = 1;

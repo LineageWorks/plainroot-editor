@@ -2,5 +2,5 @@ option(
   'build_large_document_prototype',
   type: 'boolean',
   value: false,
-  description: 'Build the non-installed large-document source prototype',
+  description: 'Build opt-in large-document preview and development tools',
 )

@@ -121,6 +121,9 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
   self->filesystem_dispatch_posted_.store(false);
   if (self->shutting_down_filesystem_.load()) return;
   (void)self->filesystem_executor_.dispatch();
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  self->dispatch_large_document_completions();
+#endif
   if (const auto error = self->draft_store_.take_error(); error.has_value()) {
     const std::string_view message(*error);
     self->set_status(
@@ -165,6 +168,14 @@ void EditorUi::complete_open(
   }
 
   if (result != PLAINROOT_CORE_FS_OK) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (!is_draft && result == PLAINROOT_CORE_FS_TOO_LARGE &&
+        start_large_document(path, replace_active)) {
+      open_request_ = {};
+      open_next_queued_path();
+      return;
+    }
+#endif
     if (is_draft)
       set_status(_("Unable to recover this draft."));
     else

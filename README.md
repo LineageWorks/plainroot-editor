@@ -34,10 +34,10 @@ editing and preview are planned for a later phase.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
-- The production editor accepts files up to 64 MiB. Larger-file editing is
-  under development behind an opt-in source prototype and is not enabled in the
-  application until virtual UI integration, conflict handling, and workload
-  validation pass.
+- The default editor accepts files up to 64 MiB. An experimental, opt-in large
+  document preview is available in development builds; it does not change the
+  default file-size limit. The proposed 256 MiB acceptance profile and memory
+  and responsiveness targets have not passed workload validation.
 
 The text area owns interactive cursor movement and selection. Line numbers are
 available from Edit → View and are hidden by default. The C++ document
@@ -103,23 +103,36 @@ Open a document directly with:
 just --set locale system run-editor ~/Documents/notes.txt
 ```
 
-An opt-in, non-installed large-document probe is available for development.
-It does not change the editor's 64 MiB document path:
+An opt-in large-document preview and source probe are available for development.
+The preview is disabled by default and does not change the editor's 64 MiB
+document path. Enable the development sources at build time, then set the
+runtime flag when launching the editor:
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
-ninja -C build/plainroot-editor plainroot-editor-large-document-probe
+ninja -C build/plainroot-editor plainroot-editor plainroot-editor-large-document-probe
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PATH
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ```
+
+The preview renders a bounded 64-line viewport, supports edits with bounded
+undo/redo, and can stream Save As to a different path. It currently refuses to
+overwrite its source or its current save path because same-path conflict
+checking is not implemented. Search and replace, revert, crash recovery drafts,
+and editing within lines longer than 1 MiB are unavailable in this preview.
+Build-time inclusion alone does not enable the editor path; set
+`PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at runtime.
 
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
 the exact line count around each replacement, and supports bounded undo/redo.
 Its worker can also stream an edited snapshot to a Save As destination through
 core's atomic writer, preserving the original BOM and line-ending bytes. The
-prototype rejects stale save revisions, but does not yet check same-path
-external modifications or connect to the editor UI. `--edit-demo` inserts at
+standalone source probe rejects stale save revisions but does not check
+same-path external modifications. The opt-in editor preview uses the same
+source and session code; same-path save conflict handling remains unavailable.
+`--edit-demo` inserts at
 the beginning and end, undoes and reapplies both changes, then requests the
 edited viewport. After an edit, the probe repairs the sparse index between
 nearby anchors and rebases unaffected suffix metadata instead of rescanning the

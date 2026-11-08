@@ -9,8 +9,9 @@ namespace plainroot::editor::prototype {
 using detail::add_would_overflow;
 using detail::kMaximumOutstandingRequests;
 
-LargeDocumentSource::LargeDocumentSource(std::string path)
-    : path_(std::move(path)) {}
+LargeDocumentSource::LargeDocumentSource(std::string path, Wakeup wakeup,
+                                         void *wakeup_data)
+    : path_(std::move(path)), wakeup_(wakeup), wakeup_data_(wakeup_data) {}
 
 LargeDocumentSource::~LargeDocumentSource() { stop(); }
 
@@ -224,6 +225,23 @@ void LargeDocumentSource::worker_main() {
 
     if (have_request) {
       ViewCompletion completion;
+      switch (request.kind) {
+      case Request::Kind::view:
+        completion.kind = CompletionKind::view;
+        break;
+      case Request::Kind::replace:
+        completion.kind = CompletionKind::edit;
+        break;
+      case Request::Kind::undo:
+        completion.kind = CompletionKind::undo;
+        break;
+      case Request::Kind::redo:
+        completion.kind = CompletionKind::redo;
+        break;
+      case Request::Kind::save_as:
+        completion.kind = CompletionKind::save_as;
+        break;
+      }
       completion.request_id = request.request_id;
       completion.document_revision = request.document_revision;
       completion.first_line = request.first_line;
@@ -287,6 +305,10 @@ void LargeDocumentSource::worker_main() {
             completion.error = SourceError::io_error;
             break;
           }
+          {
+            std::lock_guard lock(mutex_);
+            progress_.document_revision = document_revision_;
+          }
         }
       } catch (...) {
         completion.lines.clear();
@@ -336,27 +358,36 @@ void LargeDocumentSource::publish_failure(SourceError error,
     }
   }
   condition_.notify_all();
+  notify_wakeup();
 }
 
 void LargeDocumentSource::complete_request(ViewCompletion completion) {
-  std::lock_guard lock(mutex_);
-  if (stop_requested_)
-    return;
-  try {
-    completions_.push_back(std::move(completion));
-  } catch (...) {
-    progress_.failed = true;
-    progress_.error = SourceError::out_of_memory;
-    worker_done_ = true;
-    if (outstanding_requests_ > 0)
-      --outstanding_requests_;
-    while (!requests_.empty()) {
-      requests_.pop_front();
+  {
+    std::lock_guard lock(mutex_);
+    if (stop_requested_)
+      return;
+    try {
+      completions_.push_back(std::move(completion));
+    } catch (...) {
+      progress_.failed = true;
+      progress_.error = SourceError::out_of_memory;
+      worker_done_ = true;
       if (outstanding_requests_ > 0)
         --outstanding_requests_;
+      while (!requests_.empty()) {
+        requests_.pop_front();
+        if (outstanding_requests_ > 0)
+          --outstanding_requests_;
+      }
     }
   }
   condition_.notify_all();
+  notify_wakeup();
+}
+
+void LargeDocumentSource::notify_wakeup() {
+  if (wakeup_ != nullptr)
+    wakeup_(wakeup_data_);
 }
 
 const char *source_error_name(SourceError error) {

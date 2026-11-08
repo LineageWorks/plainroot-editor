@@ -1,0 +1,92 @@
+#pragma once
+
+#include "document.hpp"
+#include "large_document_source_prototype.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <chrono>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace plainroot::editor::prototype {
+
+struct SessionUpdate final {
+  bool viewport_changed = false;
+  bool operation_finished = false;
+  bool operation_succeeded = false;
+  bool save_finished = false;
+  bool source_failed = false;
+  CompletionKind operation = CompletionKind::view;
+  plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
+  SourceError source_error = SourceError::none;
+  EditResult edit_result = EditResult::io_error;
+};
+
+/* UI-thread adapter for a bounded text-area viewport over the worker-owned
+ * large-document source. It maps UTF-8 edits in the visible text back to
+ * 64-bit document byte ranges and serializes edits with source revisions. */
+class LargeDocumentSession final {
+ public:
+  using Wakeup = LargeDocumentSource::Wakeup;
+  static constexpr std::uint32_t kViewportLines = 64;
+
+  LargeDocumentSession(std::string path, Wakeup wakeup, void *wakeup_data);
+  ~LargeDocumentSession() = default;
+  LargeDocumentSession(const LargeDocumentSession &) = delete;
+  LargeDocumentSession &operator=(const LargeDocumentSession &) = delete;
+
+  bool start();
+  void stop();
+  bool wait_for_update(std::chrono::milliseconds timeout);
+  bool take_update(SessionUpdate *update);
+  RequestStatus navigate_lines(std::int64_t delta);
+  RequestStatus navigate_to_line(std::uint64_t one_based_line);
+  RequestStatus replace_view(std::string_view next_text,
+                             Selection next_selection);
+  RequestStatus undo();
+  RequestStatus redo();
+  RequestStatus save_as(std::string_view path);
+
+  const std::string &viewport_text() const { return viewport_text_; }
+  bool viewport_ready() const { return !lines_.empty(); }
+  Selection selection() const { return selection_; }
+  std::uint64_t first_line() const { return desired_first_line_; }
+  std::uint64_t revision() const { return revision_; }
+  const std::string &source_path() const { return source_path_; }
+  bool dirty() const { return dirty_; }
+  bool operation_pending() const { return pending_operation_id_ != 0; }
+  bool save_pending() const { return pending_save_id_ != 0; }
+  SourceProgress progress() const { return source_.progress(); }
+
+ private:
+  RequestStatus request_view();
+  bool update_viewport(const ViewCompletion &completion, bool append);
+  bool map_view_offset(std::size_t view_offset,
+                       std::uint64_t *document_offset) const;
+  bool edit_touches_oversized_placeholder(std::size_t begin,
+                                          std::size_t end) const;
+  static bool compute_edit(std::string_view before,
+                           std::string_view after, std::size_t *prefix,
+                           std::size_t *removed_end,
+                           std::size_t *inserted_end);
+
+  std::string source_path_;
+  LargeDocumentSource source_;
+  std::vector<ViewLine> lines_;
+  std::string viewport_text_;
+  std::uint64_t revision_ = 1;
+  std::uint64_t desired_first_line_ = 1;
+  std::uint64_t viewport_first_line_ = 0;
+  std::uint64_t pending_view_id_ = 0;
+  std::uint64_t pending_view_anchor_line_ = 0;
+  std::uint64_t pending_operation_id_ = 0;
+  std::uint64_t pending_save_id_ = 0;
+  Selection selection_{};
+  Selection pending_selection_{};
+  bool pending_view_append_ = false;
+  bool dirty_ = false;
+};
+
+}  // namespace plainroot::editor::prototype

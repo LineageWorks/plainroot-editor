@@ -12,3 +12,4 @@ src/editor_ui_drafts.cpp
 src/editor_ui_menu.cpp
 src/editor_ui_search.cpp
 src/main.cpp
+src/editor_ui_large_document.cpp

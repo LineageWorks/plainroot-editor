@@ -63,6 +63,14 @@ bool EditorUi::activate_open_document(std::uint64_t id) {
   auto* next = find_open_document(id);
   if (next == nullptr) return false;
   if (next == active_open_document_) return true;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (const auto *large = active_large_document();
+      large != nullptr &&
+      (large->operation_pending() || large->save_pending())) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return false;
+  }
+#endif
 
   if (document_ != nullptr && !document_->has_path() &&
       active_open_document_ != nullptr &&
@@ -73,7 +81,14 @@ bool EditorUi::activate_open_document(std::uint64_t id) {
   stop_file_watch();
   active_open_document_ = next;
   document_ = &next->document;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (next->large_document != nullptr)
+    start_file_watch(next->large_document->source_path());
+  else
+    start_file_watch(document_->path());
+#else
   start_file_watch(document_->path());
+#endif
   sync_text_area();
   if (text_area_ != nullptr)
     (void)plainroot_ui_widget_accessibility_perform_action_v1(
@@ -115,15 +130,23 @@ void EditorUi::request_close_open_document(std::uint64_t id) {
   }
   auto* state = find_open_document(id);
   if (state == nullptr) return;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (state->large_document != nullptr &&
+      (state->large_document->operation_pending() ||
+       state->large_document->save_pending())) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
+#endif
   if (state != active_open_document_ && !activate_open_document(id)) return;
   if (document_ == nullptr || active_open_document_ == nullptr) return;
 
-  if (!document_->has_path() && document_->text().empty()) {
+  if (!document_->has_path() && !current_document_has_content()) {
     discard_active_draft();
     close_open_document(id);
     return;
   }
-  if (document_->dirty() || !document_->has_path()) {
+  if (current_document_dirty() || !document_->has_path()) {
     deferred_open_document_id_ = id;
     begin_deferred_action(FileAction::close_open_document);
     return;
@@ -194,7 +217,12 @@ void EditorUi::refresh_open_documents() {
         label = untitled;
         accessible_name = label;
       }
-      if (state->document.dirty()) label += " *";
+      bool dirty = state->document.dirty();
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+      if (state->large_document != nullptr)
+        dirty = state->large_document->dirty();
+#endif
+      if (dirty) label += " *";
 
       auto* row = plainroot_ui_list_item_create_v1(context_, 0.0F);
       auto* select = plainroot_ui_button_create_v1(

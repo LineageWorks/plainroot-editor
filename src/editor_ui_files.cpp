@@ -125,6 +125,17 @@ void EditorUi::accept_prompt() {
     set_status(_("Enter a positive line number."));
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (auto *large = active_large_document(); large != nullptr) {
+    if (large->navigate_to_line(requested_line) !=
+        prototype::RequestStatus::queued) {
+      set_status(_("That line is outside the document."));
+      return;
+    }
+    set_status(_("Moved to the requested line."));
+    return;
+  }
+#endif
   std::size_t offset = 0;
   if (!document_->line_start(requested_line, &offset)) {
     set_status(_("That line is outside the document."));
@@ -147,6 +158,12 @@ void EditorUi::save(bool save_as) {
     show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) {
+    show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
+    return;
+  }
+#endif
   if (!active_open_document_->pending_overwrite_path.empty()) {
     const std::string path = active_open_document_->pending_overwrite_path;
     save_to(path, true);
@@ -160,6 +177,10 @@ void EditorUi::save(bool save_as) {
 }
 
 void EditorUi::submit_open_path(std::string path, bool replace_active) {
+  if (current_large_document_busy()) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
   if (path.empty()) {
     set_status(_("Enter a file path."));
     return;
@@ -189,6 +210,10 @@ void EditorUi::submit_open_path(std::string path, bool replace_active) {
 }
 
 void EditorUi::submit_open_paths(std::vector<std::string> paths) {
+  if (current_large_document_busy()) {
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
   if (!detail::assign_open_paths(queued_open_paths_, std::move(paths),
                                  open_pending_)) {
     set_status(_("Unable to open another document."));
@@ -296,6 +321,10 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
     set_status(_("That file is already open."));
     return false;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large())
+    return overwrite_external && save_large_document_to(std::move(path));
+#endif
   stop_file_watch();
   std::int32_t native_error = 0;
   const auto result = document_->save(path, overwrite_external, &native_error);

@@ -162,6 +162,9 @@ void EditorUi::update_sidebar_visibility() {
 
 void EditorUi::update_active_draft(bool create_if_empty) {
   if (document_ == nullptr) return;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) return;
+#endif
   if (document_->has_path()) {
     discard_active_draft();
     return;
