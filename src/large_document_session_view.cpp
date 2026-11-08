@@ -182,7 +182,7 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
     if (!build_text(&next_lines, &next_text)) return false;
     lines_.swap(next_lines);
     viewport_text_.swap(next_text);
-    if (pending_document_selection_valid_) {
+    if (pending_document_selection_valid_ && !pending_find_view_) {
       const auto map_or_clamp = [this](std::uint64_t document_offset) {
         std::size_t view_offset = 0;
         if (map_document_offset(document_offset, &view_offset))
@@ -201,7 +201,7 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
       selection_.anchor = map_or_clamp(pending_document_anchor_);
       selection_.cursor = map_or_clamp(pending_document_cursor_);
       pending_document_selection_valid_ = false;
-    } else {
+    } else if (!pending_find_view_) {
       selection_.anchor = std::min(selection_.anchor, viewport_text_.size());
       selection_.cursor = std::min(selection_.cursor, viewport_text_.size());
     }

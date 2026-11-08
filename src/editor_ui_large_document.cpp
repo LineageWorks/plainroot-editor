@@ -160,7 +160,8 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       text_area_, selection.anchor, selection.cursor);
   (void)plainroot_ui_widget_set_enabled_v1(
       text_area_, session->viewport_ready() &&
-                      !session->operation_pending() && !session->save_pending()
+                      !session->operation_pending() && !session->save_pending() &&
+                      !session->search_pending()
                   ? 1
                   : 0);
   syncing_text_ = previous_syncing_text;
@@ -293,6 +294,17 @@ void EditorUi::dispatch_large_document_completions() {
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
       if (update.source_error == prototype::SourceError::source_changed)
         set_status(_("The source file changed in place. Reopen it before saving."));
+      else
+        set_status(_("Unable to display the document."));
+    }
+    if (update.find_finished && is_active) {
+      (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
+      sync_large_document_text_area(false);
+      if (update.find_found)
+        set_status(_("Match selected."));
+      else if (!update.find_match_not_displayable &&
+               update.source_error == prototype::SourceError::none)
+        set_status(_("No match found."));
       else
         set_status(_("Unable to display the document."));
     }

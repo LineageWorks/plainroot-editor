@@ -187,6 +187,26 @@ bool wait_for_viewport(LargeDocumentSession &session, SessionUpdate *result) {
   return false;
 }
 
+bool wait_for_find(LargeDocumentSession &session, SessionUpdate *result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.find_finished) {
+        *result = update;
+        return true;
+      }
+      if (update.source_failed) {
+        *result = update;
+        return false;
+      }
+    }
+    (void)session.wait_for_update(10ms);
+  }
+  return false;
+}
+
 bool wait_for_operation(LargeDocumentSession &session,
                         CompletionKind operation, SessionUpdate *result) {
   if (result == nullptr) return false;
@@ -248,6 +268,7 @@ int main(int argc, char **argv) {
   }
   const std::filesystem::path build_dir(argv[1]);
   const auto normal_path = build_dir / "large-document-session.txt";
+  const auto search_path = build_dir / "large-document-session-search.txt";
   const auto oversized_path =
       build_dir / "large-document-session-oversized.txt";
   const auto source_change_path =
@@ -273,6 +294,7 @@ int main(int argc, char **argv) {
   std::string utf8_long_line;
   std::uint64_t early_oversized_bytes = 0;
   if (!write_normal_fixture(normal_path) ||
+      !write_normal_fixture(search_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
       !write_normal_fixture(source_revert_path) ||
@@ -286,6 +308,46 @@ int main(int argc, char **argv) {
       !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line)) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
+  }
+
+  {
+    LargeDocumentSession session(search_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return std::count(session.viewport_text().begin(),
+                            session.viewport_text().end(), '\n') == 15;
+        }) ||
+        session.find_next("contents", 0) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !session.search_pending()) {
+      std::cerr << "large-document asynchronous find was not queued\n";
+      return 1;
+    }
+    SessionUpdate found;
+    if (!wait_for_find(session, &found) || !found.find_found ||
+        found.find_match_not_displayable || session.search_pending()) {
+      std::cerr << "large-document find did not finish with a selectable match\n";
+      return 1;
+    }
+    const auto selection = session.selection();
+    if (selection.cursor - selection.anchor != std::string_view("contents").size() ||
+        std::string_view(session.viewport_text()).substr(
+            selection.anchor, selection.cursor - selection.anchor) !=
+            "contents") {
+      std::cerr << "large-document find did not select its visible match\n";
+      return 1;
+    }
+    const auto selection_before_miss = session.selection();
+    if (session.find_next("not present", selection.cursor) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_find(session, &found) || found.find_found ||
+        found.find_match_not_displayable ||
+        found.source_error != plainroot::editor::prototype::SourceError::none ||
+        session.selection().anchor != selection_before_miss.anchor ||
+        session.selection().cursor != selection_before_miss.cursor) {
+      std::cerr << "large-document no-match completion was not reported cleanly\n";
+      return 1;
+    }
   }
 
   {

@@ -22,6 +22,9 @@ struct SessionUpdate final {
   bool save_conflict = false;
   bool source_changed = false;
   bool source_failed = false;
+  bool find_finished = false;
+  bool find_found = false;
+  bool find_match_not_displayable = false;
   CompletionKind operation = CompletionKind::view;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError source_error = SourceError::none;
@@ -50,6 +53,7 @@ class LargeDocumentSession final {
   bool wait_for_update(std::chrono::milliseconds timeout);
   bool take_update(SessionUpdate *update);
   void set_selection(Selection selection);
+  RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus replace_view(std::string_view next_text,
@@ -69,6 +73,9 @@ class LargeDocumentSession final {
   bool dirty() const { return dirty_; }
   bool operation_pending() const { return pending_operation_id_ != 0; }
   bool save_pending() const { return pending_save_id_ != 0; }
+  bool search_pending() const {
+    return pending_find_id_ != 0 || pending_find_view_;
+  }
   SourceProgress progress() const { return source_.progress(); }
 
  private:
@@ -98,14 +105,17 @@ class LargeDocumentSession final {
   std::uint64_t pending_view_anchor_line_ = 0;
   std::uint64_t pending_operation_id_ = 0;
   std::uint64_t pending_save_id_ = 0;
+  std::uint64_t pending_find_id_ = 0;
   Selection selection_{};
   Selection pending_selection_{};
   std::string pending_edit_view_text_;
   bool pending_view_append_ = false;
   bool pending_edit_view_match_ = false;
+  bool pending_find_view_ = false;
   bool pending_document_selection_valid_ = false;
   std::uint64_t pending_document_anchor_ = 0;
   std::uint64_t pending_document_cursor_ = 0;
+  std::uint64_t pending_find_line_ = 0;
   bool dirty_ = false;
 };
 

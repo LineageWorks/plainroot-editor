@@ -51,6 +51,30 @@ RequestStatus LargeDocumentSource::request_lines(
   return queue_request(std::move(request), request_id);
 }
 
+RequestStatus LargeDocumentSource::request_find_next(
+    std::string_view needle, std::uint64_t from_offset,
+    std::uint64_t document_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr) *request_id = 0;
+  if (request_id == nullptr || needle.empty() ||
+      needle.size() > kMaximumSearchBytes || needle.find('\0') !=
+                                                   std::string_view::npos ||
+      needle.find('\n') != std::string_view::npos ||
+      needle.find('\r') != std::string_view::npos ||
+      !LargeDocumentPieceTable::valid_utf8(needle))
+    return RequestStatus::invalid_argument;
+
+  Request request;
+  request.kind = Request::Kind::find_next;
+  request.document_revision = document_revision;
+  request.search_from = from_offset;
+  try {
+    request.search_text.assign(needle);
+  } catch (...) {
+    return RequestStatus::out_of_memory;
+  }
+  return queue_request(std::move(request), request_id);
+}
+
 RequestStatus LargeDocumentSource::request_replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
     std::uint64_t expected_revision, std::uint64_t *request_id) {
@@ -230,6 +254,8 @@ void LargeDocumentSource::worker_main() {
           request_ready = progress_.size_known && within_scanned_bytes &&
                           (end < progress_.bytes_scanned ||
                            progress_.line_count_exact);
+        } else if (front.kind == Request::Kind::find_next) {
+          request_ready = progress_.size_known;
         } else if (front.kind == Request::Kind::revert) {
           request_ready = true;
         } else {
@@ -250,6 +276,9 @@ void LargeDocumentSource::worker_main() {
       switch (request.kind) {
       case Request::Kind::view:
         completion.kind = CompletionKind::view;
+        break;
+      case Request::Kind::find_next:
+        completion.kind = CompletionKind::find_next;
         break;
       case Request::Kind::replace:
         completion.kind = CompletionKind::edit;
@@ -287,6 +316,13 @@ void LargeDocumentSource::worker_main() {
           completion.error = SourceError::source_changed;
         } else if (request.kind == Request::Kind::view) {
           completion.error = read_view(request, &completion);
+        } else if (request.kind == Request::Kind::find_next) {
+          if (request.document_revision != document_revision_) {
+            completion.document_revision = document_revision_;
+            completion.error = SourceError::stale_revision;
+          } else {
+            completion.error = find_next(request, &completion);
+          }
         } else if (request.kind == Request::Kind::save_as) {
           if (request.document_revision != document_revision_) {
             completion.document_revision = document_revision_;
@@ -456,6 +492,8 @@ const char *source_error_name(SourceError error) {
     return "index-budget-exceeded";
   case SourceError::stale_revision:
     return "stale-revision";
+  case SourceError::cancelled:
+    return "cancelled";
   }
   return "unknown";
 }

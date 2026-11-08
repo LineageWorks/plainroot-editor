@@ -90,10 +90,16 @@ void EditorUi::show_find_dialog() {
     return;
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (current_document_is_large()) {
-    set_status(_("Search and replace are not available in large document preview yet."));
-    return;
-  }
+  const bool large_document = current_document_is_large();
+  const bool operation_pending = current_large_document_busy();
+  (void)plainroot_ui_widget_set_enabled_v1(find_next_button_,
+                                           operation_pending ? 0 : 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_field_,
+                                           large_document ? 0 : 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_,
+                                           large_document ? 0 : 1);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_,
+                                           large_document ? 0 : 1);
 #endif
   plainroot_ui_modal_options_v1 options{};
   options.struct_size = sizeof(options);
@@ -123,6 +129,27 @@ void EditorUi::find_next() {
   std::size_t anchor = 0;
   std::size_t cursor = 0;
   (void)plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (auto *large = active_large_document(); large != nullptr) {
+    if (large->search_pending() || large->operation_pending() ||
+        large->save_pending()) {
+      set_status(_("Please wait for the current file operation to finish."));
+      return;
+    }
+    const auto result = large->find_next(needle, cursor);
+    if (result != prototype::RequestStatus::queued) {
+      if (result == prototype::RequestStatus::queue_full)
+        set_status(_("Please wait for the current file operation to finish."));
+      else
+        set_status(_("Unable to display the document."));
+      return;
+    }
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
+    set_status(_("Please wait for the current file operation to finish."));
+    return;
+  }
+#endif
   Match match;
   if (!document_->find_next(needle, cursor, &match)) {
     set_status(_("No match found."));
@@ -140,6 +167,12 @@ void EditorUi::replace_current() {
     set_status(_("No file is open."));
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) {
+    set_status(_("The replacement could not be applied."));
+    return;
+  }
+#endif
   std::string needle;
   std::string replacement;
   if (!read_field(find_field_, &needle) ||
@@ -181,6 +214,12 @@ void EditorUi::replace_all() {
     set_status(_("No file is open."));
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (current_document_is_large()) {
+    set_status(_("The replacements could not be applied."));
+    return;
+  }
+#endif
   std::string needle;
   std::string replacement;
   if (!read_field(find_field_, &needle) ||

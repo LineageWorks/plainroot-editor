@@ -30,7 +30,8 @@ bool EditorUi::current_document_is_large() const {
 bool EditorUi::current_large_document_busy() const {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (const auto *large = active_large_document(); large != nullptr)
-    return large->operation_pending() || large->save_pending();
+    return large->operation_pending() || large->save_pending() ||
+           large->search_pending();
 #endif
   return false;
 }
@@ -418,9 +419,7 @@ void EditorUi::update_title() {
                      go_to_line_button_, revert_button_}) {
     if (item != nullptr) {
       const bool supported =
-          item == find_button_ || item == revert_button_
-              ? standard_document
-              : has_document;
+          item == revert_button_ ? standard_document : has_document;
       (void)plainroot_ui_widget_set_enabled_v1(item, supported ? 1 : 0);
     }
   }

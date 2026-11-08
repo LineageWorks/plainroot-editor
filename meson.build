@@ -58,6 +58,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_reindex_partial.cpp',
     'src/large_document_source_revert.cpp',
     'src/large_document_source_save.cpp',
+    'src/large_document_source_search.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_piece_table_prototype.cpp',
     'src/large_document_history_prototype.cpp',
@@ -172,6 +173,22 @@ if get_option('build_large_document_prototype')
     large_document_partial_index_test,
     args: [meson.current_build_dir()],
     timeout: 90,
+  )
+
+  large_document_search_test = executable(
+    'plainroot-editor-large-document-search-test',
+    large_document_source_files + [
+      'tests/large_document_source_search_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document bounded asynchronous search',
+    large_document_search_test,
+    args: [meson.current_build_dir()],
+    timeout: 30,
   )
 
   large_document_session_test = executable(

@@ -28,6 +28,25 @@ void LargeDocumentSession::remember_document_selection_for_view_change() {
       map_view_offset(selection_.cursor, &pending_document_cursor_);
 }
 
+RequestStatus LargeDocumentSession::find_next(std::string_view needle,
+                                              std::size_t from_view_offset) {
+  if (pending_find_id_ != 0 || pending_find_view_ ||
+      pending_operation_id_ != 0 || pending_view_id_ != 0 ||
+      pending_save_id_ != 0)
+    return RequestStatus::queue_full;
+  std::uint64_t document_offset = 0;
+  if (!map_view_offset(from_view_offset, &document_offset))
+    return RequestStatus::invalid_argument;
+  std::uint64_t request_id = 0;
+  const RequestStatus result = source_.request_find_next(
+      needle, document_offset, revision_, &request_id);
+  if (result == RequestStatus::queued) {
+    pending_find_id_ = request_id;
+    pending_document_selection_valid_ = false;
+  }
+  return result;
+}
+
 bool LargeDocumentSession::wait_for_update(
     std::chrono::milliseconds timeout) {
   return source_.wait_for_completion(timeout);
@@ -146,6 +165,7 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_ ||
       lines_.empty() || next_text.size() > LargeDocumentSource::kMaximumEditBytes)
     return RequestStatus::invalid_argument;
   std::size_t prefix = 0;
@@ -189,7 +209,8 @@ RequestStatus LargeDocumentSession::replace_view(
 }
 
 RequestStatus LargeDocumentSession::undo() {
-  if (pending_operation_id_ != 0 || pending_save_id_ != 0)
+  if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_undo(revision_, &request_id);
@@ -198,7 +219,8 @@ RequestStatus LargeDocumentSession::undo() {
 }
 
 RequestStatus LargeDocumentSession::redo() {
-  if (pending_operation_id_ != 0 || pending_save_id_ != 0)
+  if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_redo(revision_, &request_id);
@@ -207,7 +229,8 @@ RequestStatus LargeDocumentSession::redo() {
 }
 
 RequestStatus LargeDocumentSession::revert() {
-  if (pending_operation_id_ != 0 || pending_save_id_ != 0)
+  if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_revert(revision_, &request_id);
@@ -218,7 +241,8 @@ RequestStatus LargeDocumentSession::revert() {
 
 RequestStatus LargeDocumentSession::save_as(std::string_view path,
                                             bool allow_overwrite) {
-  if (pending_operation_id_ != 0 || pending_save_id_ != 0)
+  if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_save_as(path, revision_, allow_overwrite,
@@ -254,6 +278,35 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           pending_edit_view_text_.clear();
           pending_edit_view_match_ = false;
         }
+        if (pending_find_view_) {
+          const bool match_line_visible = std::any_of(
+              lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+                return line.line_number == pending_find_line_;
+              });
+          if (match_line_visible) {
+            std::size_t anchor = 0;
+            std::size_t cursor = 0;
+            if (map_document_offset(pending_document_anchor_, &anchor) &&
+                map_document_offset(pending_document_cursor_, &cursor)) {
+              selection_ = {anchor, cursor};
+              pending_document_selection_valid_ = false;
+              update->find_finished = true;
+              update->find_found = true;
+            } else {
+              update->find_finished = true;
+              update->find_match_not_displayable = true;
+              update->source_error = SourceError::result_too_large;
+              pending_document_selection_valid_ = false;
+            }
+            pending_find_view_ = false;
+          } else if (completion.range_complete || completion.index_complete) {
+            update->find_finished = true;
+            update->find_match_not_displayable = true;
+            update->source_error = SourceError::out_of_range;
+            pending_find_view_ = false;
+            pending_document_selection_valid_ = false;
+          }
+        }
         if (lines_.size() < kViewportLines && !completion.range_complete &&
             !completion.index_complete)
           (void)request_view();
@@ -273,11 +326,48 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         pending_edit_view_match_ = false;
         update->viewport_failed = true;
       } else if (completion.error != SourceError::stale_revision) {
+        if (pending_find_view_) {
+          update->find_finished = true;
+          pending_find_view_ = false;
+          pending_document_selection_valid_ = false;
+        }
         update->viewport_failed = true;
       }
       if (desired_first_line_ != requested_anchor &&
           pending_view_id_ == 0 && pending_operation_id_ == 0)
         (void)request_view();
+    } else if (completion.kind == CompletionKind::find_next &&
+               completion.request_id == pending_find_id_) {
+      pending_find_id_ = 0;
+      if (completion.error != SourceError::none) {
+        update->find_finished = true;
+      } else if (!completion.match_found) {
+        update->find_finished = true;
+      } else {
+        pending_document_anchor_ = completion.match_start;
+        pending_document_cursor_ = completion.match_end;
+        pending_find_line_ = completion.match_line;
+        selection_ = {};
+        pending_document_selection_valid_ = true;
+        pending_find_view_ = true;
+        desired_first_line_ = completion.match_line > 5
+                                  ? completion.match_line - 5
+                                  : 1;
+        const SourceProgress current = source_.progress();
+        if (current.line_count_exact) {
+          const std::uint64_t maximum_first =
+              current.known_line_starts > kViewportLines
+                  ? current.known_line_starts - kViewportLines + 1
+                  : 1;
+          desired_first_line_ =
+              std::min(desired_first_line_, maximum_first);
+        }
+        if (request_view() != RequestStatus::queued) {
+          update->find_finished = true;
+          pending_find_view_ = false;
+          pending_document_selection_valid_ = false;
+        }
+      }
     } else if (completion.kind == CompletionKind::save_as &&
                completion.request_id == pending_save_id_) {
       pending_save_id_ = 0;

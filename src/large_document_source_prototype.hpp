@@ -29,6 +29,7 @@ enum class SourceError {
   source_changed,
   index_budget_exceeded,
   stale_revision,
+  cancelled,
 };
 
 enum class EditResult {
@@ -65,7 +66,7 @@ enum class RequestStatus {
   source_failed,
 };
 
-enum class CompletionKind { view, edit, undo, redo, revert, save_as };
+enum class CompletionKind { view, find_next, edit, undo, redo, revert, save_as };
 
 struct ViewLine final {
   std::uint64_t line_number = 0;
@@ -89,6 +90,10 @@ struct ViewCompletion final {
   bool save_committed = false;
   bool save_conflict = false;
   bool source_changed = false;
+  bool match_found = false;
+  std::uint64_t match_start = 0;
+  std::uint64_t match_end = 0;
+  std::uint64_t match_line = 0;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -121,6 +126,7 @@ public:
   static constexpr std::size_t kMaximumLineBytes = 8 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
+  static constexpr std::size_t kMaximumSearchBytes = 4096;
 
   using Wakeup = void (*)(void *user_data);
 
@@ -136,6 +142,10 @@ public:
                               std::uint32_t line_count,
                               std::uint64_t document_revision,
                               std::uint64_t *request_id);
+  RequestStatus request_find_next(std::string_view needle,
+                                  std::uint64_t from_offset,
+                                  std::uint64_t document_revision,
+                                  std::uint64_t *request_id);
   RequestStatus request_replace(std::uint64_t offset,
                                 std::uint64_t remove_bytes,
                                 std::string_view inserted,
@@ -173,7 +183,7 @@ private:
   };
 
   struct Request final {
-    enum class Kind { view, replace, undo, redo, revert, save_as };
+    enum class Kind { view, find_next, replace, undo, redo, revert, save_as };
     Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
@@ -183,6 +193,8 @@ private:
     std::uint64_t offset = 0;
     std::uint64_t remove_bytes = 0;
     std::string inserted;
+    std::string search_text;
+    std::uint64_t search_from = 0;
     std::string save_path;
   };
 
@@ -207,6 +219,8 @@ private:
   bool reserve_oversized_line_capacity();
   std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
+  SourceError find_next(const Request &request,
+                        ViewCompletion *completion);
   SourceError save_snapshot(const Request &request,
                             ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
