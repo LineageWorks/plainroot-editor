@@ -1,10 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
+#include <system_error>
 
 namespace plainroot::editor::prototype {
 
@@ -27,6 +29,21 @@ inline bool large_document_profile_enabled() {
   if (value == nullptr) return false;
   const std::string_view setting(value);
   return setting == "1" || setting == "true";
+}
+
+inline std::uint64_t large_document_profile_interaction_count() {
+  if (!large_document_profile_enabled()) return 0;
+  const char *value =
+      std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS");
+  if (value == nullptr) return 0;
+  const std::string_view setting(value);
+  std::uint64_t count = 0;
+  const auto parsed =
+      std::from_chars(setting.data(), setting.data() + setting.size(), count);
+  if (parsed.ec != std::errc{} || parsed.ptr != setting.data() + setting.size() ||
+      count == 0 || count > 100000)
+    return 0;
+  return count;
 }
 
 inline void log_large_document_profile(

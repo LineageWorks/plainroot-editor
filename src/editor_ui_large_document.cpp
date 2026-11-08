@@ -76,6 +76,18 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_navigation_target_line = 0;
   destination->profile_edit_started_at.reset();
   destination->profile_save_started_at.reset();
+  destination->profile_interaction_target =
+      prototype::large_document_profile_interaction_count();
+  destination->profile_interaction_completed = 0;
+  destination->profile_interaction_target_line = 0;
+  destination->profile_interaction_started = false;
+  destination->profile_interaction_action_active = false;
+  destination->profile_interaction_is_navigation = false;
+  destination->profile_interaction_view_ready = false;
+  destination->profile_interaction_operation_ready = false;
+  destination->profile_interaction_started_at.reset();
+  destination->profile_interaction_navigation_ms.clear();
+  destination->profile_interaction_edit_ms.clear();
   destination->large_document_restore_focus_after_edit = false;
   destination->external_change_detected = false;
   destination->draft_id.clear();
@@ -350,6 +362,7 @@ void EditorUi::dispatch_large_document_completions() {
           set_status(status.c_str());
         }
       }
+      update_large_document_interaction_profile(*opened, *session, nullptr);
       continue;
     }
 
@@ -569,6 +582,7 @@ void EditorUi::dispatch_large_document_completions() {
         }
       }
     }
+    update_large_document_interaction_profile(*opened, *session, &update);
   }
   if (perform_action_after_revert)
     perform_deferred_action();

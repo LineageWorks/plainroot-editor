@@ -71,6 +71,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_session_prototype.cpp',
     'src/large_document_session_search.cpp',
     'src/large_document_session_view.cpp',
+    'src/editor_ui_large_document_profile.cpp',
     'src/editor_ui_large_document.cpp',
   ]
   editor_dependencies += [prototype_threads_dep]

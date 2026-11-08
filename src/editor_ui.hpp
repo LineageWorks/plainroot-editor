@@ -88,6 +88,18 @@ class EditorUi final {
         profile_edit_started_at;
     std::optional<std::chrono::steady_clock::time_point>
         profile_save_started_at;
+    std::uint64_t profile_interaction_target = 0;
+    std::uint64_t profile_interaction_completed = 0;
+    std::uint64_t profile_interaction_target_line = 0;
+    bool profile_interaction_started = false;
+    bool profile_interaction_action_active = false;
+    bool profile_interaction_is_navigation = false;
+    bool profile_interaction_view_ready = false;
+    bool profile_interaction_operation_ready = false;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_interaction_started_at;
+    std::vector<double> profile_interaction_navigation_ms;
+    std::vector<double> profile_interaction_edit_ms;
     bool large_document_restore_focus_after_edit = false;
     std::uint32_t large_search_progress_percent = 0;
     bool large_search_progress_shown = false;
@@ -248,6 +260,11 @@ class EditorUi final {
       float delta_y, uint8_t *handled);
   bool start_large_document(std::string path, bool replace_active);
   void dispatch_large_document_completions();
+  void update_large_document_interaction_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session,
+      const prototype::SessionUpdate* update);
+  void advance_large_document_interaction_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
   void sync_large_document_text_area(bool sync_text = true);
   bool replace_large_document_selection(std::string_view needle,
                                         std::string_view replacement);

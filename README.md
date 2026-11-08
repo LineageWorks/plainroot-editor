@@ -112,13 +112,28 @@ the normal path. The threshold is provisional, and the preview remains opt-in.
 Enable the development sources at build time, then set the runtime flag when
 launching the editor. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1` to emit open, navigation, edit, and
-save timing samples to stderr while profiling the preview:
+save timing samples to stderr while profiling the preview. To run a repeatable
+real-window interaction profile, also set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000`. After indexing,
+the editor alternates navigation and inserted-text actions across the beginning,
+middle, and end of the file, reports per-action p50/p95/p99 timings to stderr,
+then exits. The inserted text is never saved to or written into the source file.
+This measures request-to-widget-sync or edit-completion time; it does not
+measure compositor presentation latency. Use an ordinary many-line fixture
+with more than 16 lines.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
 ninja -C build/plainroot-editor plainroot-editor plainroot-editor-large-document-probe
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
+  ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_REBUILD=0 PLAINROOT_STAGE=0 \
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
+  just run-staged ./build/plainroot-editor/plainroot-editor PATH
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE --search-benchmark SAMPLES
