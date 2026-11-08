@@ -108,9 +108,18 @@ SourceError LargeDocumentSource::save_snapshot(
   fs::AtomicWriter writer;
   fs::WriteOptions options{};
   options.flags = PLAINROOT_CORE_FS_WRITE_PRESERVE_PERMISSIONS;
+  if (!target_exists && !request.allow_overwrite)
+    options.flags |= PLAINROOT_CORE_FS_WRITE_NO_REPLACE;
   std::int32_t native_error = 0;
   auto result = writer.open(request.save_path, options, &native_error);
   if (result != PLAINROOT_CORE_FS_OK) {
+    if (result == PLAINROOT_CORE_FS_ALREADY_EXISTS && !target_exists &&
+        !request.allow_overwrite) {
+      completion->save_conflict = true;
+      completion->save_result = PLAINROOT_CORE_FS_BUSY;
+      completion->native_error = native_error;
+      return SourceError::none;
+    }
     completion->save_result = result;
     completion->native_error = native_error;
     return result == PLAINROOT_CORE_FS_OUT_OF_MEMORY
@@ -213,6 +222,13 @@ SourceError LargeDocumentSource::save_snapshot(
   }
 
   result = writer.commit(&native_error);
+  if (result == PLAINROOT_CORE_FS_ALREADY_EXISTS && !target_exists &&
+      !request.allow_overwrite) {
+    completion->save_conflict = true;
+    completion->save_result = PLAINROOT_CORE_FS_BUSY;
+    completion->native_error = native_error;
+    return SourceError::none;
+  }
   completion->save_result = result;
   completion->native_error = native_error;
   completion->save_committed =

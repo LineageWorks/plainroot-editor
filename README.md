@@ -140,12 +140,14 @@ source's current line or response limits remain placeholders. It supports
 bounded undo/redo and streams saves through `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
-to the opened source object itself block saving until it is reopened. The
-check-then-replace sequence still has a race with another writer. Find Next,
-Replace Current, and Revert are available in the preview. Large-file search
-reports progress and can be cancelled from its dialog. Replace All, crash
-recovery drafts, editing inside placeholder rows, and selection across hidden
-window boundaries remain unavailable.
+to the opened source object itself block saving until it is reopened. Save As
+to a path that was absent at the start uses core's atomic no-replace commit,
+so a file created during the save is preserved. Overwriting an existing
+destination still has a small check/replace race with another writer. Find
+Next, Replace Current, and Revert are available in the preview. Large-file
+search reports progress and can be cancelled from its dialog. Replace All,
+crash recovery drafts, editing inside placeholder rows, and selection across
+hidden window boundaries remain unavailable.
 Build-time inclusion alone does not
 enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
 runtime.
