@@ -5,6 +5,7 @@
 namespace plainroot::editor::prototype {
 
 LargeDocumentMemoryProfile LargeDocumentSource::memory_profile() const {
+  std::lock_guard state_lock(document_state_mutex_);
   LargeDocumentMemoryProfile profile;
   profile.path_string_capacity_bytes = path_.capacity() + saved_path_.capacity();
   profile.sparse_index_capacity_bytes = index_storage_bytes();

@@ -249,7 +249,7 @@ void LargeDocumentSource::worker_main() {
               progress_.index_complete;
         } else if (front.kind == Request::Kind::replace) {
           const bool within_scanned_bytes =
-              front.offset < progress_.bytes_scanned &&
+              front.offset <= progress_.bytes_scanned &&
               front.remove_bytes <= progress_.bytes_scanned - front.offset;
           const std::uint64_t end =
               within_scanned_bytes ? front.offset + front.remove_bytes : 0;
@@ -281,6 +281,7 @@ void LargeDocumentSource::worker_main() {
     }
 
     if (have_request) {
+      std::lock_guard state_lock(document_state_mutex_);
       ViewCompletion completion;
       switch (request.kind) {
       case Request::Kind::view:
@@ -419,8 +420,9 @@ void LargeDocumentSource::worker_main() {
       if (completion.error == SourceError::source_changed)
         publish_failure(SourceError::source_changed, completion.native_error);
       complete_request(std::move(completion));
-    } else if (should_scan && !scan_chunk()) {
-      return;
+    } else if (should_scan) {
+      std::lock_guard state_lock(document_state_mutex_);
+      if (!scan_chunk()) return;
     }
   }
 

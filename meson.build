@@ -201,6 +201,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-session-test',
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
+      'src/large_document_session_memory.cpp',
       'src/large_document_session_search.cpp',
       'src/large_document_session_view.cpp',
       'tests/large_document_session_test.cpp',

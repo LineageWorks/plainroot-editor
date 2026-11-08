@@ -289,6 +289,8 @@ int main(int argc, char **argv) {
   const auto utf8_long_line_save_path =
       build_dir / "large-document-session-utf8-long-line-saved.txt";
   const auto revert_path = build_dir / "large-document-session-revert.txt";
+  const auto arena_growth_path =
+      build_dir / "large-document-session-arena-growth.txt";
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
@@ -305,9 +307,48 @@ int main(int argc, char **argv) {
       !write_early_oversized_fixture(early_oversized_path,
                                      &early_oversized_bytes) ||
       !write_long_line_fixture(long_line_path, &long_line) ||
-      !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line)) {
+      !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line) ||
+      !write_text(arena_growth_path, "")) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
+  }
+
+  {
+    LargeDocumentSession session(arena_growth_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] { return session.viewport_ready(); })) {
+      std::cerr << "edit-arena growth fixture did not open\n";
+      return 1;
+    }
+    constexpr std::size_t kTypedCharacters = 700;
+    for (std::size_t index = 0; index < kTypedCharacters; ++index) {
+      const std::string next_text = session.viewport_text() + 'x';
+      const auto status = session.replace_view(
+          next_text, {next_text.size(), next_text.size()});
+      if (status != plainroot::editor::prototype::RequestStatus::queued ||
+          !wait_until(session, [&session, &next_text] {
+            return session.viewport_text() == next_text &&
+                   !session.operation_pending();
+          })) {
+        std::cerr << "incremental typing stopped at character " << index
+                  << " (status=" << static_cast<int>(status)
+                  << ", text-size=" << session.viewport_text().size()
+                  << ", operation-pending=" << session.operation_pending()
+                  << ", source-failed=" << session.progress().failed
+                  << ", source-error="
+                  << static_cast<int>(session.progress().error) << ")\n";
+        return 1;
+      }
+    }
+    const auto profile = session.memory_profile();
+    if (profile.inserted_text_capacity_bytes <= kTypedCharacters ||
+        profile.inserted_text_capacity_bytes >= 2 * kTypedCharacters) {
+      std::cerr << "edit arena did not retain geometric capacity: size="
+                << session.viewport_text().size()
+                << " capacity=" << profile.inserted_text_capacity_bytes
+                << '\n';
+      return 1;
+    }
   }
 
   {
@@ -1092,6 +1133,7 @@ int main(int argc, char **argv) {
   std::filesystem::remove(viewport_budget_path, ignored);
   std::filesystem::remove(response_budget_path, ignored);
   std::filesystem::remove(early_oversized_path, ignored);
+  std::filesystem::remove(arena_growth_path, ignored);
   if (passed)
     std::cout << "large-document viewport session contract passed\n";
   return passed ? 0 : 1;

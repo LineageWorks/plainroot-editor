@@ -18,6 +18,7 @@ using detail::map_stream_error;
 using StreamResult = plainroot_core_stream_result_v1;
 
 bool LargeDocumentSource::open_source() {
+  std::lock_guard state_lock(document_state_mutex_);
   std::int32_t native_error = 0;
   const StreamResult opened =
       plainroot::core::stream::Reader::open_file(path_, reader_, &native_error);

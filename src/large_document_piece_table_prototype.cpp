@@ -153,7 +153,18 @@ EditCompletion LargeDocumentPieceTable::replace(
   const bool undoable = cost <= kHistoryBudgetBytes;
 
   try {
-    added_.reserve(added_.size() + inserted.size());
+    const std::size_t required_added_bytes = added_.size() + inserted.size();
+    if (required_added_bytes > added_.capacity()) {
+      std::size_t next_capacity = std::max<std::size_t>(64, added_.capacity());
+      while (next_capacity < required_added_bytes) {
+        if (next_capacity > kMaximumAddedBytes / 2) {
+          next_capacity = kMaximumAddedBytes;
+          break;
+        }
+        next_capacity *= 2;
+      }
+      added_.reserve(std::max(next_capacity, required_added_bytes));
+    }
     if (undoable)
       undo_.reserve(undo_.size() + 1);
   } catch (...) {

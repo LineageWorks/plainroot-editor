@@ -150,7 +150,7 @@ class LargeDocumentSource final {
 public:
   static constexpr std::uint32_t kMaximumRequestLines = 64;
   static constexpr std::size_t kMaximumLineBytes = 8 * 1024;
-  static constexpr std::size_t kMaximumResultBytes = 4 * 1024 * 1024;
+  static constexpr std::size_t kMaximumResultBytes = 512 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumSearchBytes = 4096;
 
@@ -195,7 +195,7 @@ public:
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
   SourceProgress progress() const;
-  /* Call after stop() to inspect stable source-owned capacities. */
+  /* Snapshot source-owned capacities without racing the worker. */
   LargeDocumentMemoryProfile memory_profile() const;
   void stop();
 
@@ -267,6 +267,7 @@ private:
   Wakeup wakeup_ = nullptr;
   void *wakeup_data_ = nullptr;
   mutable std::mutex mutex_;
+  mutable std::mutex document_state_mutex_;
   std::condition_variable condition_;
   std::deque<Request> requests_;
   std::deque<ViewCompletion> completions_;

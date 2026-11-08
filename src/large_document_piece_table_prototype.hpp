@@ -23,9 +23,11 @@ public:
       std::uint64_t, std::span<char>, std::size_t *, std::int32_t *)>;
 
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
-  static constexpr std::size_t kMaximumAddedBytes = 16 * 1024 * 1024;
+  static constexpr std::size_t kMaximumAddedBytes = 12 * 1024 * 1024;
   static constexpr std::size_t kMaximumPieces = 65536;
-  static constexpr std::size_t kHistoryBudgetBytes = 8 * 1024 * 1024;
+  /* The active history payload is charged once. Undo and redo vectors can
+   * retain descriptor capacity simultaneously, so this leaves room for both. */
+  static constexpr std::size_t kHistoryBudgetBytes = 4 * 1024 * 1024;
 
   LargeDocumentPieceTable(std::uint64_t original_bytes, OriginalRead read);
 
