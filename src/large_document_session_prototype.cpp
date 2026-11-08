@@ -125,74 +125,6 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
   return common <= *removed_end && common <= *inserted_end;
 }
 
-bool LargeDocumentSession::map_view_offset(
-    std::size_t view_offset, std::uint64_t *document_offset) const {
-  if (document_offset == nullptr || lines_.empty()) return false;
-
-  std::size_t local_start = 0;
-  view_offset = std::min(view_offset, viewport_text_.size());
-  for (std::size_t index = 0; index < lines_.size(); ++index) {
-    const auto &line = lines_[index];
-    const std::size_t display_size = line.oversized ? 3 : line.utf8.size();
-    const std::size_t local_end = local_start + display_size;
-    if (line.oversized && view_offset > local_start &&
-        view_offset < local_end)
-      return false;
-    if (view_offset == local_start) {
-      *document_offset = line.document_byte_offset;
-      return true;
-    }
-    if (view_offset == local_end) {
-      if (line.oversized && line.byte_length == 0) return false;
-      const auto length = line.oversized ? line.byte_length : line.utf8.size();
-      if (length > std::numeric_limits<std::uint64_t>::max() -
-                       line.document_byte_offset)
-        return false;
-      *document_offset = line.document_byte_offset + length;
-      return true;
-    }
-    if (!line.oversized && view_offset < local_end) {
-      const auto delta = static_cast<std::uint64_t>(view_offset - local_start);
-      if (delta > std::numeric_limits<std::uint64_t>::max() -
-                      line.document_byte_offset)
-        return false;
-      *document_offset = line.document_byte_offset + delta;
-      return true;
-    }
-    if (index + 1 < lines_.size()) {
-      const std::size_t next_line_start = local_end + 1;
-      if (view_offset == next_line_start) {
-        *document_offset = lines_[index + 1].document_byte_offset;
-        return true;
-      }
-      local_start = next_line_start;
-    }
-  }
-
-  const auto &last = lines_.back();
-  *document_offset = last.document_byte_offset + last.utf8.size();
-  return true;
-}
-
-bool LargeDocumentSession::edit_touches_oversized_placeholder(
-    std::size_t begin, std::size_t end) const {
-  std::size_t local_start = 0;
-  for (std::size_t index = 0; index < lines_.size(); ++index) {
-    const auto &line = lines_[index];
-    const std::size_t display_size = line.oversized ? 3 : line.utf8.size();
-    const std::size_t local_end = local_start + display_size;
-    if (line.oversized) {
-      if (begin == end) {
-        if (begin >= local_start && begin <= local_end) return true;
-      } else if (begin < local_end && end > local_start) {
-        return true;
-      }
-    }
-    if (index + 1 < lines_.size()) local_start = local_end + 1;
-  }
-  return false;
-}
-
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
@@ -206,7 +138,8 @@ RequestStatus LargeDocumentSession::replace_view(
     return RequestStatus::invalid_argument;
   if (prefix == removed_end && prefix == inserted_end)
     return RequestStatus::queued;
-  if (edit_touches_oversized_placeholder(prefix, removed_end))
+  if (edit_touches_oversized_placeholder(prefix, removed_end) ||
+      edit_touches_viewport_marker(prefix, removed_end))
     return RequestStatus::invalid_argument;
 
   std::uint64_t document_begin = 0;
@@ -254,64 +187,6 @@ RequestStatus LargeDocumentSession::save_as(std::string_view path,
                                                &request_id);
   if (result == RequestStatus::queued) pending_save_id_ = request_id;
   return result;
-}
-
-bool LargeDocumentSession::update_viewport(const ViewCompletion &completion,
-                                           bool append) {
-  if (completion.error != SourceError::none || completion.lines.empty())
-    return false;
-  try {
-    std::vector<ViewLine> next_lines;
-    if (append) next_lines = lines_;
-    next_lines.insert(next_lines.end(), completion.lines.begin(),
-                      completion.lines.end());
-    std::size_t display_bytes = 0;
-    for (std::size_t index = 0; index < next_lines.size(); ++index) {
-      auto &line = next_lines[index];
-      const std::size_t separator_bytes = index == 0 ? 0 : 1;
-      const std::size_t remaining_rows = next_lines.size() - index - 1;
-      const std::size_t future_placeholder_bytes = remaining_rows * 4;
-      const std::size_t text_bytes = line.oversized ? 3 : line.utf8.size();
-      const bool text_fits =
-          display_bytes <= kMaximumViewportTextBytes &&
-          separator_bytes <= kMaximumViewportTextBytes - display_bytes &&
-          text_bytes <= kMaximumViewportTextBytes - display_bytes -
-                            separator_bytes &&
-          future_placeholder_bytes <=
-              kMaximumViewportTextBytes - display_bytes - separator_bytes -
-                  text_bytes;
-      if (!text_fits && !line.oversized) {
-        line.oversized = true;
-        line.utf8.clear();
-      }
-      const std::size_t retained_bytes = line.oversized ? 3 : line.utf8.size();
-      if (display_bytes > kMaximumViewportTextBytes ||
-          separator_bytes > kMaximumViewportTextBytes - display_bytes ||
-          retained_bytes > kMaximumViewportTextBytes - display_bytes -
-                               separator_bytes) {
-        return false;
-      }
-      display_bytes += separator_bytes + retained_bytes;
-    }
-
-    std::string next_text;
-    next_text.reserve(display_bytes);
-    for (std::size_t index = 0; index < next_lines.size(); ++index) {
-      if (index != 0) next_text.push_back('\n');
-      const auto &line = next_lines[index];
-      if (line.oversized)
-        next_text.append("\xe2\x80\xa6");
-      else
-        next_text.append(line.utf8);
-    }
-    lines_.swap(next_lines);
-    viewport_text_.swap(next_text);
-    selection_.anchor = std::min(selection_.anchor, viewport_text_.size());
-    selection_.cursor = std::min(selection_.cursor, viewport_text_.size());
-    return true;
-  } catch (...) {
-    return false;
-  }
 }
 
 bool LargeDocumentSession::take_update(SessionUpdate *update) {

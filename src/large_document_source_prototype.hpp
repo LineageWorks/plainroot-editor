@@ -73,6 +73,8 @@ struct ViewLine final {
   std::uint64_t byte_length = 0;
   bool oversized = false;
   std::string utf8;
+  std::size_t viewport_byte_offset = 0;
+  std::size_t viewport_byte_length = 0;
 };
 
 struct ViewCompletion final {

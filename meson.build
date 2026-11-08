@@ -63,6 +63,7 @@ if get_option('build_large_document_prototype')
   ]
   editor_sources += large_document_source_files + [
     'src/large_document_session_prototype.cpp',
+    'src/large_document_session_view.cpp',
     'src/editor_ui_large_document.cpp',
   ]
   editor_dependencies += [prototype_threads_dep]
@@ -175,6 +176,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-session-test',
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
+      'src/large_document_session_view.cpp',
       'tests/large_document_session_test.cpp',
     ],
     include_directories: include_directories('src'),

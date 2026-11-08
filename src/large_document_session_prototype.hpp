@@ -48,6 +48,7 @@ class LargeDocumentSession final {
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
+  bool pan_line_window(Selection selection, bool physical_right, bool rtl);
   RequestStatus undo();
   RequestStatus redo();
   RequestStatus save_as(std::string_view path,
@@ -67,10 +68,15 @@ class LargeDocumentSession final {
  private:
   RequestStatus request_view();
   bool update_viewport(const ViewCompletion &completion, bool append);
+  bool rebuild_viewport_text();
   bool map_view_offset(std::size_t view_offset,
                        std::uint64_t *document_offset) const;
   bool edit_touches_oversized_placeholder(std::size_t begin,
                                           std::size_t end) const;
+  bool edit_touches_viewport_marker(std::size_t begin,
+                                    std::size_t end) const;
+  bool map_document_offset(std::uint64_t document_offset,
+                           std::size_t *view_offset) const;
   static bool compute_edit(std::string_view before,
                            std::string_view after, std::size_t *prefix,
                            std::size_t *removed_end,

@@ -69,6 +69,64 @@ bool write_response_budget_fixture(const std::filesystem::path &path) {
   return output.good();
 }
 
+bool write_long_line_fixture(const std::filesystem::path &path,
+                             std::string *long_line) {
+  if (long_line == nullptr) return false;
+  long_line->clear();
+  long_line->reserve(32 * 1024);
+  for (std::size_t index = 0; index < 32 * 1024; ++index)
+    long_line->push_back(static_cast<char>('A' + index % 26));
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  output.write(long_line->data(), static_cast<std::streamsize>(long_line->size()));
+  output.put('\n');
+  for (std::size_t index = 0; index < 24; ++index)
+    output << "following row " << index << '\n';
+  return output.good();
+}
+
+bool write_utf8_long_line_fixture(const std::filesystem::path &path,
+                                  std::string *long_line) {
+  if (long_line == nullptr) return false;
+  *long_line = "x";
+  for (std::size_t index = 0; index < 4096; ++index)
+    long_line->append("\xf0\x9f\x8c\x8d");
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  output.write(long_line->data(),
+               static_cast<std::streamsize>(long_line->size()));
+  return output.good();
+}
+
+bool valid_utf8(std::string_view text) {
+  for (std::size_t index = 0; index < text.size();) {
+    const auto lead = static_cast<unsigned char>(text[index]);
+    if (lead < 0x80U) {
+      ++index;
+      continue;
+    }
+    std::size_t continuation_count = 0;
+    if (lead >= 0xc2U && lead <= 0xdfU)
+      continuation_count = 1;
+    else if (lead >= 0xe0U && lead <= 0xefU)
+      continuation_count = 2;
+    else if (lead >= 0xf0U && lead <= 0xf4U)
+      continuation_count = 3;
+    else
+      return false;
+    if (continuation_count > text.size() - index - 1) return false;
+    for (std::size_t offset = 1; offset <= continuation_count; ++offset)
+      if ((static_cast<unsigned char>(text[index + offset]) & 0xc0U) != 0x80U)
+        return false;
+    const auto second = static_cast<unsigned char>(text[index + 1]);
+    if ((lead == 0xe0U && second < 0xa0U) ||
+        (lead == 0xedU && second >= 0xa0U) ||
+        (lead == 0xf0U && second < 0x90U) ||
+        (lead == 0xf4U && second >= 0x90U))
+      return false;
+    index += continuation_count + 1;
+  }
+  return true;
+}
+
 bool write_text(const std::filesystem::path &path, std::string_view text) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   output.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -129,13 +187,22 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-viewport-budget.txt";
   const auto response_budget_path =
       build_dir / "large-document-session-response-budget.txt";
+  const auto long_line_path = build_dir / "large-document-session-long-line.txt";
+  const auto long_line_save_path =
+      build_dir / "large-document-session-long-line-saved.txt";
+  const auto utf8_long_line_path =
+      build_dir / "large-document-session-utf8-long-line.txt";
   std::string viewport_budget_expected;
+  std::string long_line;
+  std::string utf8_long_line;
   if (!write_normal_fixture(normal_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
       !write_viewport_budget_fixture(viewport_budget_path,
                                      &viewport_budget_expected) ||
-      !write_response_budget_fixture(response_budget_path)) {
+      !write_response_budget_fixture(response_budget_path) ||
+      !write_long_line_fixture(long_line_path, &long_line) ||
+      !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line)) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
   }
@@ -305,6 +372,106 @@ int main(int argc, char **argv) {
   }
 
   {
+    LargeDocumentSession session(utf8_long_line_path.string(), nullptr,
+                                 nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.viewport_text().find("\xe2\x80\xa6") !=
+                 std::string::npos;
+        }) ||
+        !valid_utf8(session.viewport_text())) {
+      std::cerr << "long UTF-8 row produced an invalid visible slice\n";
+      return 1;
+    }
+    const std::size_t row_end = session.viewport_text().size();
+    if (!session.pan_line_window({row_end, row_end}, true, false) ||
+        !valid_utf8(session.viewport_text()) ||
+        session.selection().cursor != 243) {
+      std::cerr << "long UTF-8 row could not pan at codepoint boundaries\n";
+      return 1;
+    }
+  }
+
+  {
+    std::error_code stale_save_error;
+    std::filesystem::remove(long_line_save_path, stale_save_error);
+    if (stale_save_error) {
+      std::cerr << "could not clear stale long-row save fixture\n";
+      return 1;
+    }
+    LargeDocumentSession session(long_line_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session, &long_line] {
+          return std::count(session.viewport_text().begin(),
+                            session.viewport_text().end(), '\n') == 15 &&
+                 session.viewport_text().starts_with(long_line.substr(0, 480));
+        }) ||
+        session.viewport_text().size() >
+            LargeDocumentSession::kMaximumViewportTextBytes) {
+      std::cerr << "long row did not receive a bounded editable window\n";
+      return 1;
+    }
+    if (!session.pan_line_window({480, 480}, true, false) ||
+        !session.viewport_text().starts_with(
+            "\xe2\x80\xa6" + long_line.substr(240, 480)) ||
+        session.selection().cursor != 243) {
+      std::cerr << "long-row horizontal window did not advance correctly\n";
+      return 1;
+    }
+
+    const std::size_t first_row_end = session.viewport_text().find('\n');
+    if (first_row_end == std::string::npos ||
+        !session.pan_line_window({first_row_end, first_row_end}, true, false) ||
+        !session.viewport_text().starts_with(
+            "\xe2\x80\xa6" + long_line.substr(480, 480)) ||
+        session.selection().cursor != 243) {
+      std::cerr << "caret crossed a long-row marker without panning\n";
+      return 1;
+    }
+
+    std::string expected = long_line;
+    expected.insert(720, "Z");
+    std::string edited = session.viewport_text();
+    const auto caret = session.selection().cursor;
+    edited.insert(caret, "Z");
+    if (session.replace_view(edited, {caret + 1, caret + 1}) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_until(session, [&session, &expected] {
+          return session.dirty() &&
+                 session.viewport_text().starts_with(
+                     "\xe2\x80\xa6" + expected.substr(480, 480));
+        }) ||
+        session.save_as(long_line_save_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "long-row window edit or save was not accepted\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    std::string saved_text;
+    std::string expected_document = expected + "\n";
+    for (std::size_t index = 0; index < 24; ++index)
+      expected_document += "following row " + std::to_string(index) + "\n";
+    const bool save_completed = wait_for_save(session, &saved);
+    const bool disk_read = read_text(long_line_save_path, &saved_text);
+    if (!save_completed || !saved.operation_succeeded || !disk_read ||
+        saved_text != expected_document) {
+      std::size_t difference = 0;
+      while (difference < saved_text.size() &&
+             difference < expected_document.size() &&
+             saved_text[difference] == expected_document[difference])
+        ++difference;
+      std::cerr << "long-row save did not preserve hidden document bytes"
+                << " completed=" << save_completed
+                << " succeeded=" << saved.operation_succeeded
+                << " read=" << disk_read
+                << " actual_bytes=" << saved_text.size()
+                << " expected_bytes=" << expected_document.size()
+                << " first_difference=" << difference << '\n';
+      return 1;
+    }
+  }
+
+  {
     LargeDocumentSession session(response_budget_path.string(), nullptr,
                                  nullptr);
     if (!session.start() ||
@@ -349,7 +516,7 @@ int main(int argc, char **argv) {
     if (session.navigate_to_line(9) !=
             plainroot::editor::prototype::RequestStatus::queued ||
         !wait_until(session, [&session] {
-          return session.viewport_text().starts_with(std::string(1024, 'i'));
+          return session.viewport_text().starts_with(std::string(480, 'i'));
         })) {
       std::cerr << "budgeted row could not be reached by navigation\n";
       return 1;
