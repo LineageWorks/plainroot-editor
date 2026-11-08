@@ -79,6 +79,7 @@ class LargeDocumentSession final {
   }
   bool search_cancellable() const { return pending_find_id_ != 0; }
   SourceProgress progress() const { return source_.progress(); }
+  LargeDocumentMemoryProfile memory_profile() const;
 
  private:
   RequestStatus request_view();

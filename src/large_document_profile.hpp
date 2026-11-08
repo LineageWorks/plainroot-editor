@@ -8,6 +8,8 @@
 
 namespace plainroot::editor::prototype {
 
+struct LargeDocumentMemoryProfile;
+
 using LargeDocumentProfileClock = std::chrono::steady_clock;
 
 inline bool large_document_preview_enabled() {
@@ -40,5 +42,8 @@ inline void log_large_document_profile(
                static_cast<unsigned long long>(source_bytes),
                succeeded ? 1U : 0U);
 }
+
+void log_large_document_memory_profile(
+    std::string_view stage, const LargeDocumentMemoryProfile &profile);
 
 }  // namespace plainroot::editor::prototype

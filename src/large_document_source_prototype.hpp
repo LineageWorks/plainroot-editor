@@ -121,19 +121,25 @@ struct SourceProgress final {
   std::int32_t native_error = 0;
 };
 
-/* Retained capacities owned by the large-document source model. This excludes
- * process, toolkit, graphics, transient worker, and allocator overhead. */
+/* Retained large-document model and viewport capacities. This excludes
+ * transient worker, toolkit, graphics, and allocator overhead. */
 struct LargeDocumentMemoryProfile final {
   std::size_t path_string_capacity_bytes = 0;
   std::size_t sparse_index_capacity_bytes = 0;
   std::size_t inserted_text_capacity_bytes = 0;
   std::size_t piece_descriptor_capacity_bytes = 0;
   std::size_t history_capacity_bytes = 0;
+  std::size_t viewport_line_storage_capacity_bytes = 0;
+  std::size_t viewport_line_text_capacity_bytes = 0;
+  std::size_t viewport_text_capacity_bytes = 0;
+  std::size_t pending_edit_text_capacity_bytes = 0;
 
   std::size_t total_capacity_bytes() const {
     return path_string_capacity_bytes + sparse_index_capacity_bytes +
            inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
-           history_capacity_bytes;
+           history_capacity_bytes + viewport_line_storage_capacity_bytes +
+           viewport_line_text_capacity_bytes + viewport_text_capacity_bytes +
+           pending_edit_text_capacity_bytes;
   }
 };
 

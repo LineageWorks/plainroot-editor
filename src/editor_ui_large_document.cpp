@@ -320,6 +320,9 @@ void EditorUi::dispatch_large_document_completions() {
             *opened->profile_index_started_at,
             progress.indexed_line_starts, progress.source_size_bytes,
             !progress.failed);
+        prototype::log_large_document_memory_profile(
+            progress.failed ? "index-failed" : "index-complete",
+            session->memory_profile());
         opened->profile_index_started_at.reset();
       }
     }
