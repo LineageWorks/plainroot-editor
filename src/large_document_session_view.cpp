@@ -68,6 +68,19 @@ bool LargeDocumentSession::rebuild_viewport_text() {
   return build_text(&lines_, &viewport_text_);
 }
 
+std::uint64_t LargeDocumentSession::line_for_view_offset(
+    std::size_t view_offset) const {
+  if (lines_.empty()) return 0;
+  view_offset = std::min(view_offset, viewport_text_.size());
+  std::size_t line_view_start = 0;
+  for (const auto &line : lines_) {
+    const std::size_t line_view_end = line_view_start + display_bytes(line);
+    if (view_offset <= line_view_end) return line.line_number;
+    line_view_start = line_view_end + 1;
+  }
+  return lines_.back().line_number;
+}
+
 bool LargeDocumentSession::map_view_offset(
     std::size_t view_offset, std::uint64_t *document_offset) const {
   if (document_offset == nullptr || lines_.empty()) return false;

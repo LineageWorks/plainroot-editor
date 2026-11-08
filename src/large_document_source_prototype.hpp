@@ -94,6 +94,7 @@ struct ViewCompletion final {
   std::uint64_t match_start = 0;
   std::uint64_t match_end = 0;
   std::uint64_t match_line = 0;
+  std::uint64_t search_bytes_scanned = 0;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -144,6 +145,7 @@ public:
                               std::uint64_t *request_id);
   RequestStatus request_find_next(std::string_view needle,
                                   std::uint64_t from_offset,
+                                  std::uint64_t from_line,
                                   std::uint64_t document_revision,
                                   std::uint64_t *request_id);
   RequestStatus request_replace(std::uint64_t offset,
@@ -195,6 +197,7 @@ private:
     std::string inserted;
     std::string search_text;
     std::uint64_t search_from = 0;
+    std::uint64_t search_from_line = 1;
     std::string save_path;
   };
 

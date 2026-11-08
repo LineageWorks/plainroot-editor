@@ -53,9 +53,10 @@ RequestStatus LargeDocumentSource::request_lines(
 
 RequestStatus LargeDocumentSource::request_find_next(
     std::string_view needle, std::uint64_t from_offset,
+    std::uint64_t from_line,
     std::uint64_t document_revision, std::uint64_t *request_id) {
   if (request_id != nullptr) *request_id = 0;
-  if (request_id == nullptr || needle.empty() ||
+  if (request_id == nullptr || needle.empty() || from_line == 0 ||
       needle.size() > kMaximumSearchBytes || needle.find('\0') !=
                                                    std::string_view::npos ||
       needle.find('\n') != std::string_view::npos ||
@@ -67,6 +68,7 @@ RequestStatus LargeDocumentSource::request_find_next(
   request.kind = Request::Kind::find_next;
   request.document_revision = document_revision;
   request.search_from = from_offset;
+  request.search_from_line = from_line;
   try {
     request.search_text.assign(needle);
   } catch (...) {

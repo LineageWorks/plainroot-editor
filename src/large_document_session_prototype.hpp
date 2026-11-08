@@ -82,6 +82,7 @@ class LargeDocumentSession final {
   RequestStatus request_view();
   bool update_viewport(ViewCompletion &completion, bool append);
   bool rebuild_viewport_text();
+  std::uint64_t line_for_view_offset(std::size_t view_offset) const;
   bool map_view_offset(std::size_t view_offset,
                        std::uint64_t *document_offset) const;
   bool edit_touches_oversized_placeholder(std::size_t begin,

@@ -42,11 +42,12 @@ bool await_request(LargeDocumentSource &source, std::uint64_t request_id,
 }
 
 bool find(LargeDocumentSource &source, std::string_view needle,
-          std::uint64_t from, std::uint64_t revision,
+          std::uint64_t from, std::uint64_t from_line,
+          std::uint64_t revision,
           ViewCompletion *result) {
   std::uint64_t request_id = 0;
-  return source.request_find_next(needle, from, revision, &request_id) ==
-             RequestStatus::queued &&
+  return source.request_find_next(needle, from, from_line, revision,
+                                 &request_id) == RequestStatus::queued &&
          await_request(source, request_id, result);
 }
 
@@ -56,6 +57,7 @@ bool run(const std::filesystem::path &path) {
   document.append(cross_offset - document.size(), 'x');
   document += "cross-boundary\r\nsecond needle\rthird needle\r\n";
   document += "Arabic: \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7\n";
+  document += "tail needle\n";
   {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output ||
@@ -68,7 +70,7 @@ bool run(const std::filesystem::path &path) {
   if (!check(source.start(), "start search source")) return false;
   const auto initial = source.progress();
   ViewCompletion completion;
-  if (!check(find(source, "cross-boundary", 0, 1, &completion),
+  if (!check(find(source, "cross-boundary", 0, 1, 1, &completion),
              "search across the reader chunk boundary") ||
       !check(completion.kind == CompletionKind::find_next &&
                  completion.error == SourceError::none &&
@@ -85,29 +87,39 @@ bool run(const std::filesystem::path &path) {
   if (!check(second != std::string::npos && third != std::string::npos,
              "find test offsets in fixture"))
     return false;
-  if (!check(find(source, "needle", second, 1, &completion),
+  if (!check(find(source, "needle", second, 3, 1, &completion),
              "find the first match from the requested offset") ||
       !check(completion.match_found && completion.match_start == second + 7 &&
                  completion.match_line == 3,
              "first forward match has the correct offset and CRLF line"))
     return false;
-  if (!check(find(source, "needle", third + 12, 1, &completion),
-             "wrap search from the final match") ||
-      !check(completion.match_found && completion.match_start == second + 7 &&
-                 completion.match_line == 3,
-             "wrapped search returns the earliest document match"))
-    return false;
-
   const std::string_view arabic("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
   const auto arabic_offset = document.find(arabic);
-  if (!check(find(source, arabic, 0, 1, &completion),
+  if (!check(find(source, arabic, 0, 1, 1, &completion),
              "search exact UTF-8 text") ||
       !check(completion.match_found &&
                  completion.match_start == arabic_offset &&
                  completion.match_line == 5,
              "UTF-8 match retains its source bytes and line number"))
     return false;
-  if (!check(find(source, "not present", 0, 1, &completion),
+  const auto tail = document.find("tail needle");
+  if (!check(tail != std::string::npos, "find test offset in final line") ||
+      !check(find(source, "needle", tail, 6, 1, &completion),
+             "search a nearby match in the forward range") ||
+      !check(completion.match_found && completion.match_start == tail + 5 &&
+                 completion.match_line == 6 &&
+                 completion.search_bytes_scanned == 11,
+             "forward search starts at the requested byte and line"))
+    return false;
+
+  if (!check(find(source, "needle", tail + 11, 6, 1, &completion),
+             "wrap from the end of the final matching line") ||
+      !check(completion.match_found && completion.match_start == second + 7 &&
+                 completion.match_line == 3,
+             "wrapped search returns the earliest match before the cursor"))
+    return false;
+
+  if (!check(find(source, "not present", 0, 1, 1, &completion),
              "complete a search with no matches") ||
       !check(!completion.match_found && completion.error == SourceError::none,
              "no match is distinct from a source failure"))
@@ -125,20 +137,20 @@ bool run(const std::filesystem::path &path) {
                  completion.edit.document_revision == 2,
              "source edit advances the document revision"))
     return false;
-  if (!check(find(source, "changed needle", 0, 2, &completion),
+  if (!check(find(source, "changed needle", 0, 1, 2, &completion),
              "search the edited piece table") ||
       !check(completion.match_found && completion.match_start == second &&
                  completion.match_line == 3,
              "search reads the current edited document, not just its source"))
     return false;
-  if (!check(find(source, "second needle", 0, 2, &completion),
+  if (!check(find(source, "second needle", 0, 1, 2, &completion),
              "search removed source text after the edit") ||
       !check(!completion.match_found,
              "search does not return bytes removed from the current document"))
     return false;
 
   std::uint64_t invalid_id = 0;
-  return check(source.request_find_next("", 0, 2, &invalid_id) ==
+  return check(source.request_find_next("", 0, 1, 2, &invalid_id) ==
                    RequestStatus::invalid_argument,
                "reject an empty search query");
 }
