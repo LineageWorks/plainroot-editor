@@ -9,10 +9,12 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <thread>
 
 namespace {
 
 using namespace std::chrono_literals;
+using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::SessionUpdate;
 
@@ -146,9 +148,15 @@ bool wait_for_save(LargeDocumentSession &session, SessionUpdate *result) {
   const auto deadline = std::chrono::steady_clock::now() + 10s;
   while (std::chrono::steady_clock::now() < deadline) {
     SessionUpdate update;
-    if (session.take_update(&update) && update.save_finished) {
-      *result = update;
-      return true;
+    if (session.take_update(&update)) {
+      if (update.save_finished) {
+        *result = update;
+        return true;
+      }
+      if (update.source_failed) {
+        *result = update;
+        return false;
+      }
     }
     (void)session.wait_for_update(10ms);
   }
@@ -170,6 +178,22 @@ bool write_oversized_fixture(const std::filesystem::path &path) {
   return output.good();
 }
 
+bool write_early_oversized_fixture(const std::filesystem::path &path,
+                                   std::uint64_t *line_bytes) {
+  if (line_bytes == nullptr) return false;
+  constexpr std::uint64_t oversized_bytes = 16 * 1024 * 1024;
+  const std::string chunk(64 * 1024, 'x');
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) return false;
+  output << "first row\n";
+  for (std::uint64_t written = 0; written < oversized_bytes;
+       written += chunk.size())
+    output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+  output << "\nfollowing row\n";
+  *line_bytes = oversized_bytes;
+  return output.good();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -187,6 +211,8 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-viewport-budget.txt";
   const auto response_budget_path =
       build_dir / "large-document-session-response-budget.txt";
+  const auto early_oversized_path =
+      build_dir / "large-document-session-early-oversized.txt";
   const auto long_line_path = build_dir / "large-document-session-long-line.txt";
   const auto long_line_save_path =
       build_dir / "large-document-session-long-line-saved.txt";
@@ -195,16 +221,75 @@ int main(int argc, char **argv) {
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
+  std::uint64_t early_oversized_bytes = 0;
   if (!write_normal_fixture(normal_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
       !write_viewport_budget_fixture(viewport_budget_path,
                                      &viewport_budget_expected) ||
       !write_response_budget_fixture(response_budget_path) ||
+      !write_early_oversized_fixture(early_oversized_path,
+                                     &early_oversized_bytes) ||
       !write_long_line_fixture(long_line_path, &long_line) ||
       !write_utf8_long_line_fixture(utf8_long_line_path, &utf8_long_line)) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
+  }
+
+  {
+    LargeDocumentSource source(early_oversized_path.string(), nullptr, nullptr);
+    if (!source.start()) {
+      std::cerr << "early oversized-row source did not start\n";
+      return 1;
+    }
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    auto progress = source.progress();
+    while (std::chrono::steady_clock::now() < deadline &&
+           (progress.indexed_line_starts < 2 || progress.index_complete)) {
+      std::this_thread::yield();
+      progress = source.progress();
+    }
+    const std::uint64_t oversized_row_start =
+        std::string_view("first row\n").size();
+    if (progress.indexed_line_starts < 2 || progress.index_complete ||
+        progress.bytes_scanned <= oversized_row_start ||
+        progress.bytes_scanned >=
+            oversized_row_start + LargeDocumentSource::kMaximumLineBytes) {
+      std::cerr << "did not catch indexing inside the oversized row\n";
+      return 1;
+    }
+    std::uint64_t request_id = 0;
+    if (source.request_lines(2, 1, progress.document_revision, &request_id) !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "early oversized-row viewport request was not queued\n";
+      return 1;
+    }
+    plainroot::editor::prototype::ViewCompletion completion;
+    bool completed = false;
+    const auto request_deadline = std::chrono::steady_clock::now() + 10s;
+    while (std::chrono::steady_clock::now() < request_deadline) {
+      if (source.take_completion(&completion)) {
+        completed = completion.request_id == request_id;
+        break;
+      }
+      (void)source.wait_for_completion(5ms);
+    }
+    if (!completed || completion.error !=
+                          plainroot::editor::prototype::SourceError::none ||
+        completion.lines.size() != 1 || !completion.lines.front().oversized ||
+        completion.lines.front().line_number != 2 ||
+        completion.lines.front().document_byte_offset != oversized_row_start ||
+        completion.lines.front().byte_length != early_oversized_bytes) {
+      std::cerr << "early oversized-row request lost its complete byte range"
+                << " completed=" << completed
+                << " error=" << static_cast<int>(completion.error)
+                << " rows=" << completion.lines.size()
+                << " bytes=" << (completion.lines.empty()
+                                      ? 0
+                                      : completion.lines.front().byte_length)
+                << " expected=" << early_oversized_bytes << '\n';
+      return 1;
+    }
   }
 
   bool passed = false;
@@ -362,11 +447,23 @@ int main(int argc, char **argv) {
     }
     SessionUpdate save_update;
     std::string changed_source;
-    if (!wait_for_save(session, &save_update) || !save_update.source_changed ||
-        save_update.operation_succeeded ||
-        !read_text(source_change_path, &changed_source) ||
+    const bool save_completed = wait_for_save(session, &save_update);
+    const bool changed_source_read =
+        read_text(source_change_path, &changed_source);
+    if (!save_completed || !save_update.source_changed ||
+        save_update.operation_succeeded || !changed_source_read ||
         changed_source == external_before) {
-      std::cerr << "changed source was overwritten despite stale source reads\n";
+      std::cerr << "changed-source save result: completed=" << save_completed
+                << " source_changed=" << save_update.source_changed
+                << " source_failed=" << save_update.source_failed
+                << " source_error="
+                << static_cast<int>(save_update.source_error)
+                << " succeeded=" << save_update.operation_succeeded
+                << " result=" << save_update.save_result
+                << " read=" << changed_source_read
+                << " bytes=" << changed_source.size()
+                << " unchanged=" << (changed_source == external_before)
+                << '\n';
       return 1;
     }
   }
@@ -597,6 +694,7 @@ int main(int argc, char **argv) {
   std::filesystem::remove(source_change_path, ignored);
   std::filesystem::remove(viewport_budget_path, ignored);
   std::filesystem::remove(response_budget_path, ignored);
+  std::filesystem::remove(early_oversized_path, ignored);
   if (passed)
     std::cout << "large-document viewport session contract passed\n";
   return passed ? 0 : 1;

@@ -177,9 +177,6 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
           if (line->size() == kMaximumLineBytes) {
             *oversized = true;
             line->clear();
-            *line_byte_length = 0;
-            *next_byte_offset = offset + 1;
-            return SourceError::none;
           } else {
             line->push_back(static_cast<char>(value));
           }
