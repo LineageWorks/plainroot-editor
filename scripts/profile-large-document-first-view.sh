@@ -5,7 +5,8 @@ EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 EDITOR="$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor"
 RUNS="${2:-30}"
-PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile}"
+CACHE_MODE="${PLAINROOT_FIRST_VIEW_CACHE_MODE:-warm}"
+PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE}"
 
 if (($# < 1 || $# > 3)); then
   printf 'Usage: %s FILE [RUNS [OUTPUT_DIR]]\n' "${0##*/}" >&2
@@ -19,12 +20,25 @@ if [[ ! -r "$FIXTURE" || ! -f "$FIXTURE" ]]; then
   printf 'error: readable regular-file fixture required: %s\n' "$FIXTURE" >&2
   exit 2
 fi
+if [[ ! -w "$FIXTURE" ]]; then
+  printf 'error: writable fixture required for trustworthy fincore residency checks: %s\n' \
+    "$FIXTURE" >&2
+  exit 2
+fi
 if [[ ! "$RUNS" =~ ^[1-9][0-9]*$ ]] || ((RUNS > 100)); then
   printf 'error: RUNS must be an integer from 1 to 100\n' >&2
   exit 2
 fi
+if [[ "$CACHE_MODE" != "warm" && "$CACHE_MODE" != "cold" ]]; then
+  printf 'error: PLAINROOT_FIRST_VIEW_CACHE_MODE must be warm or cold\n' >&2
+  exit 2
+fi
 if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
+  exit 2
+fi
+if ! command -v fincore >/dev/null 2>&1; then
+  printf 'error: fincore is required to verify fixture page-cache state\n' >&2
   exit 2
 fi
 if [[ "$PROFILE_DIR" != /* ]]; then
@@ -33,11 +47,70 @@ fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
 SAMPLES="$PROFILE_DIR/samples.tsv"
-printf 'run\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\n' \
+printf 'run\tcache_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\n' \
   > "$SAMPLES"
+FILE_BYTES="$(stat -c '%s' -- "$FIXTURE")"
+PAGE_SIZE="$(getconf PAGESIZE)"
+EXPECTED_RESIDENT_BYTES=$(( (FILE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE ))
+
+resident_bytes() {
+  fincore --bytes --noheadings --output RES -- "$FIXTURE" |
+    awk 'NF { print $1; found = 1 } END { if (!found) exit 1 }'
+}
+
+warm_fixture() {
+  python3 - "$FIXTURE" <<'PY'
+import sys
+from pathlib import Path
+
+with Path(sys.argv[1]).open("rb") as source:
+    while source.read(4 * 1024 * 1024):
+        pass
+PY
+}
+
+evict_fixture() {
+  python3 - "$FIXTURE" <<'PY'
+import os
+import sys
+
+if not hasattr(os, "posix_fadvise"):
+    raise SystemExit("posix_fadvise is unavailable")
+fd = os.open(sys.argv[1], os.O_RDONLY)
+try:
+    os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+finally:
+    os.close(fd)
+PY
+}
 
 for ((run = 1; run <= RUNS; ++run)); do
   log_file="$PROFILE_DIR/runs/run-$run.log"
+  if [[ "$CACHE_MODE" == "cold" ]]; then
+    resident_before_open="-1"
+    for attempt in {1..5}; do
+      evict_fixture
+      resident_before_open="$(resident_bytes)"
+      ((resident_before_open == 0)) && break
+      sleep 0.05
+    done
+    if ((resident_before_open != 0)); then
+      printf 'error: could not evict fixture pages before cold sample %s (resident=%s bytes)\n' \
+        "$run" "$resident_before_open" >&2
+      exit 1
+    fi
+  else
+    resident_before_open="$(resident_bytes)"
+    if ((resident_before_open < EXPECTED_RESIDENT_BYTES)); then
+      warm_fixture
+      resident_before_open="$(resident_bytes)"
+    fi
+    if ((resident_before_open < EXPECTED_RESIDENT_BYTES)); then
+      printf 'error: warm fixture is not fully resident before sample %s (resident=%s expected_at_least=%s bytes)\n' \
+        "$run" "$resident_before_open" "$EXPECTED_RESIDENT_BYTES" >&2
+      exit 1
+    fi
+  fi
   if ! env \
       PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
@@ -49,7 +122,7 @@ for ((run = 1; run <= RUNS; ++run)); do
     printf 'error: editor failed during first-view sample %s\n' "$run" >&2
     exit 1
   fi
-  if ! python3 - "$log_file" "$run" >> "$SAMPLES" <<'PY'
+  if ! python3 - "$log_file" "$run" "$CACHE_MODE" "$resident_before_open" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -64,7 +137,8 @@ if not match:
     print("error: log has no first presented viewport sample", file=sys.stderr)
     raise SystemExit(1)
 open_ms, sync_ms, first_line, file_bytes = match.groups()
-print("\t".join((sys.argv[2], open_ms, sync_ms, file_bytes, first_line)))
+print("\t".join((sys.argv[2], sys.argv[3], sys.argv[4], open_ms,
+                  sync_ms, file_bytes, first_line)))
 PY
   then
     cat -- "$log_file" >&2
@@ -96,7 +170,9 @@ def report(name: str) -> None:
 
 if not rows:
     raise SystemExit("error: no first-view samples collected")
-print(f"samples={len(rows)} file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']}")
+print(f"cache_mode={rows[0]['cache_mode']} samples={len(rows)} "
+      f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
+      f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']}")
 report("open_to_presented_ms")
 report("sync_to_presented_ms")
 PY

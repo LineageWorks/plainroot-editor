@@ -134,8 +134,11 @@ profiling a command-line file so the window's first frame is presented before
 the open timer starts. `just measure-large-document-first-view FILE [RUNS]`
 collects repeated-open samples in an isolated nested Hyprland session and
 writes raw logs and percentiles under `build/large-document-measurements/`.
-The same-file run is intended to measure the warm path; it does not evict or
-verify the kernel page cache.
+It requires `fincore` and a writable fixture so page-cache residency can be
+verified; warm-cache runs must be fully resident before each open. Set
+`PLAINROOT_FIRST_VIEW_CACHE_MODE=cold` to evict the fixture with
+`POSIX_FADV_DONTNEED` and require zero resident bytes before each open. Separate
+output directories are used for warm and cold profiles.
 `PLAINROOT_PROFILE_RENDER=1` adds
 per-frame renderer-worker queue and render-duration fields. This development
 driver invokes editor actions programmatically; it does not measure physical
