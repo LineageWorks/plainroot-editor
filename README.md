@@ -201,6 +201,18 @@ fixture size, output directory, and save-memory sampling interval with
 `PLAINROOT_LINE_WINDOW_PROFILE_DIR` (default
 `build/large-document-measurements/line-window-profile`), and
 `PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS` (default 25 ms).
+Set `PLAINROOT_EDITOR_BINARY` to select a different editor executable; the
+profile summary records the resolved path. For a 30-run 256 MiB check against
+the staged editor and libraries, run from the workspace root:
+
+```sh
+PLAINROOT_EDITOR_BINARY=.stage/usr/bin/plainroot-editor \
+LD_LIBRARY_PATH="$PWD/.stage/usr/lib" \
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=30 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
+PLAINROOT_LINE_WINDOW_PROFILE_DIR=build/large-document-measurements/line-window-staged-256m-30 \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
+```
 
 For example, the five-run 256 MiB save profile is:
 

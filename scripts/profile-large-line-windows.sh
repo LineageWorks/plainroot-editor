@@ -4,7 +4,10 @@ set -Eeuo pipefail
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 BUILD_ROOT="$WORKSPACE_ROOT/build"
-EDITOR="$BUILD_ROOT/plainroot-editor/plainroot-editor"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-$BUILD_ROOT/plainroot-editor/plainroot-editor}"
+if [[ "$EDITOR" != /* ]]; then
+  EDITOR="$WORKSPACE_ROOT/$EDITOR"
+fi
 PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
@@ -135,7 +138,7 @@ PY
   rm -- "$save_as_target"
 done
 
-python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" <<'PY'
+python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" "$EDITOR" <<'PY'
 import csv
 import re
 import sys
@@ -172,7 +175,7 @@ for run in range(1, run_count + 1):
 print(
     f"profile=large-line-window runs={run_count} "
     f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
-    f"exact_saved_byte_checks={run_count * 2}"
+    f"exact_saved_byte_checks={run_count * 2} editor_binary={sys.argv[5]}"
 )
 for step, durations in steps.items():
     if len(durations) != run_count:
