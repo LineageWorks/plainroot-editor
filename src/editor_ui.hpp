@@ -117,6 +117,12 @@ class EditorUi final {
     bool pending_large_clipboard_cut_edit = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_first_view_started_at;
+    std::uint64_t profile_open_started_monotonic_ns = 0;
+    std::uint64_t profile_first_view_presentation_baseline = 0;
+    std::uint64_t profile_first_view_synced_monotonic_ns = 0;
+    std::uint64_t profile_first_view_source_size_bytes = 0;
+    std::uint64_t profile_first_view_line = 0;
+    bool profile_first_view_waiting_for_presentation = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_index_started_at;
     std::optional<std::chrono::steady_clock::time_point>
@@ -421,6 +427,7 @@ class EditorUi final {
   std::string pending_open_path_;
   std::optional<std::chrono::steady_clock::time_point>
       profile_pending_large_open_started_at_;
+  std::uint64_t profile_pending_large_open_started_monotonic_ns_ = 0;
   std::string pending_open_draft_id_;
   std::deque<PendingOpen> queued_open_paths_;
   std::string folder_path_;

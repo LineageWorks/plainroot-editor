@@ -48,6 +48,15 @@ inline bool large_document_profile_presentations_enabled() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_exit_after_first_view() {
+  if (!large_document_profile_presentations_enabled()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EXIT_AFTER_FIRST_VIEW");
+  if (value == nullptr) return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
 inline bool large_document_profile_pending_view_edit() {
   if (!large_document_profile_enabled()) return false;
   const char *value = std::getenv(

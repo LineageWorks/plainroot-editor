@@ -295,9 +295,13 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
   pending_open_path_ = std::move(path);
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   profile_pending_large_open_started_at_.reset();
+  profile_pending_large_open_started_monotonic_ns_ = 0;
   if (!recovery_draft && prototype::large_document_profile_enabled())
     profile_pending_large_open_started_at_ =
         prototype::LargeDocumentProfileClock::now();
+  if (profile_pending_large_open_started_at_.has_value())
+    profile_pending_large_open_started_monotonic_ns_ =
+        prototype::large_document_profile_monotonic_ns();
 #endif
   pending_open_is_draft_ = recovery_draft;
   pending_open_draft_id_ = recovery_draft ? std::move(draft_id) : std::string{};
@@ -323,6 +327,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
       pending_open_draft_id_.clear();
       pending_open_replaces_active_ = false;
       profile_pending_large_open_started_at_.reset();
+      profile_pending_large_open_started_monotonic_ns_ = 0;
       update_sidebar_selection();
       if (text_area_ != nullptr)
         (void)plainroot_ui_widget_set_enabled_v1(

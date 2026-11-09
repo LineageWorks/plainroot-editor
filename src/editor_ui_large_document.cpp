@@ -70,6 +70,13 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->pending_large_save_path.clear();
   destination->profile_first_view_started_at =
       profile_pending_large_open_started_at_;
+  destination->profile_open_started_monotonic_ns =
+      profile_pending_large_open_started_monotonic_ns_;
+  destination->profile_first_view_presentation_baseline = 0;
+  destination->profile_first_view_synced_monotonic_ns = 0;
+  destination->profile_first_view_source_size_bytes = 0;
+  destination->profile_first_view_line = 0;
+  destination->profile_first_view_waiting_for_presentation = false;
   destination->profile_index_started_at =
       std::move(profile_pending_large_open_started_at_);
   destination->profile_navigation_started_at.reset();
@@ -446,7 +453,18 @@ void EditorUi::dispatch_large_document_completions() {
     }
 
     if (update.viewport_changed && is_active) {
-      if (!update.preserve_optimistic_edit)
+      const bool sync_viewport = !update.preserve_optimistic_edit;
+      const bool profile_first_view =
+          sync_viewport &&
+          prototype::large_document_profile_presentations_enabled() &&
+          opened->profile_open_started_monotonic_ns != 0 &&
+          opened->profile_first_view_started_at.has_value() &&
+          window_ != nullptr;
+      const std::uint64_t frame_baseline =
+          profile_first_view
+              ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
+              : 0;
+      if (sync_viewport)
         sync_large_document_text_area(
             !update.viewport_matches_submitted_edit);
       if (prototype::large_document_profile_enabled()) {
@@ -462,6 +480,15 @@ void EditorUi::dispatch_large_document_completions() {
                      viewport.size(), newline_count, first_byte);
       }
       if (!update.preserve_optimistic_edit) update_status_position();
+      if (profile_first_view) {
+        opened->profile_first_view_presentation_baseline = frame_baseline;
+        opened->profile_first_view_synced_monotonic_ns =
+            prototype::large_document_profile_monotonic_ns();
+        opened->profile_first_view_source_size_bytes =
+            session->progress().source_size_bytes;
+        opened->profile_first_view_line = session->first_line();
+        opened->profile_first_view_waiting_for_presentation = true;
+      }
       if (opened->profile_first_view_started_at.has_value()) {
         prototype::log_large_document_profile(
             "open-to-first-viewport-sync",

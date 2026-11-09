@@ -24,6 +24,72 @@ void EditorUi::handle_large_document_presentation_feedback(
     return;
 
   OpenDocument& opened = *active_open_document_;
+  if (opened.profile_first_view_waiting_for_presentation &&
+      feedback.frame_sequence >
+          opened.profile_first_view_presentation_baseline &&
+      feedback.outcome == PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED) {
+    const auto fail_first_view_profile = [&](const char* reason) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=first-view-presentation-failed reason=%s "
+                   "frame_sequence=%llu\n",
+                   reason,
+                   static_cast<unsigned long long>(feedback.frame_sequence));
+      opened.profile_first_view_waiting_for_presentation = false;
+    };
+    bool supported_clock = false;
+#if defined(CLOCK_MONOTONIC)
+    supported_clock = feedback.clock_id ==
+                      static_cast<std::uint32_t>(CLOCK_MONOTONIC);
+#endif
+    if (!supported_clock) {
+      fail_first_view_profile("clock_domain_mismatch");
+    } else {
+      const std::uint64_t seconds =
+          (static_cast<std::uint64_t>(feedback.seconds_high) << 32) |
+          feedback.seconds_low;
+      constexpr std::uint64_t nanoseconds_per_second = 1'000'000'000ULL;
+      if (feedback.nanoseconds >= nanoseconds_per_second ||
+          seconds > (std::numeric_limits<std::uint64_t>::max() -
+                     feedback.nanoseconds) /
+                        nanoseconds_per_second) {
+        fail_first_view_profile("invalid_timestamp");
+      } else {
+        const std::uint64_t presented_ns =
+            seconds * nanoseconds_per_second + feedback.nanoseconds;
+        if (presented_ns >= opened.profile_open_started_monotonic_ns &&
+            presented_ns >=
+                opened.profile_first_view_synced_monotonic_ns) {
+          constexpr double nanoseconds_per_millisecond = 1'000'000.0;
+          const double open_to_presented_ms = static_cast<double>(
+              presented_ns - opened.profile_open_started_monotonic_ns) /
+              nanoseconds_per_millisecond;
+          const double sync_to_presented_ms = static_cast<double>(
+              presented_ns - opened.profile_first_view_synced_monotonic_ns) /
+              nanoseconds_per_millisecond;
+          std::fprintf(
+              stderr,
+              "plainroot-editor-large-profile op=first-view-presented "
+              "open_to_presented_ms=%.3f sync_to_presented_ms=%.3f "
+              "line=%llu source_bytes=%llu frame_sequence=%llu "
+              "baseline_frame_sequence=%llu clock_id=%u refresh_ns=%u\n",
+              open_to_presented_ms, sync_to_presented_ms,
+              static_cast<unsigned long long>(opened.profile_first_view_line),
+              static_cast<unsigned long long>(
+                  opened.profile_first_view_source_size_bytes),
+              static_cast<unsigned long long>(feedback.frame_sequence),
+              static_cast<unsigned long long>(
+                  opened.profile_first_view_presentation_baseline),
+              feedback.clock_id, feedback.refresh_nanoseconds);
+          opened.profile_first_view_waiting_for_presentation = false;
+          if (prototype::large_document_profile_exit_after_first_view() &&
+              application_ != nullptr)
+            plainroot_toolkit_application_quit(application_);
+        }
+      }
+    }
+  }
+
   if (!opened.profile_interaction_waiting_for_presentation ||
       feedback.frame_sequence <=
           opened.profile_interaction_presentation_baseline)

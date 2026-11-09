@@ -225,6 +225,7 @@ void EditorUi::submit_open_read() {
     pending_open_replaces_active_ = false;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     profile_pending_large_open_started_at_.reset();
+    profile_pending_large_open_started_monotonic_ns_ = 0;
 #endif
     update_sidebar_selection();
     if (text_area_ != nullptr)
@@ -274,11 +275,13 @@ void EditorUi::complete_open(
     if (!is_draft && result == PLAINROOT_CORE_FS_TOO_LARGE &&
         start_large_document(path, replace_active)) {
       profile_pending_large_open_started_at_.reset();
+      profile_pending_large_open_started_monotonic_ns_ = 0;
       open_request_ = {};
       open_next_queued_path();
       return;
     }
     profile_pending_large_open_started_at_.reset();
+    profile_pending_large_open_started_monotonic_ns_ = 0;
 #endif
     if (is_draft)
       set_status(_("Unable to recover this draft."));
@@ -290,6 +293,7 @@ void EditorUi::complete_open(
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   profile_pending_large_open_started_at_.reset();
+  profile_pending_large_open_started_monotonic_ns_ = 0;
 #endif
 
   OpenDocument* destination = nullptr;
