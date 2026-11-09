@@ -7,12 +7,20 @@
 #include <cstdlib>
 #include <string_view>
 #include <system_error>
+#include <time.h>
 
 namespace plainroot::editor::prototype {
 
 struct LargeDocumentMemoryProfile;
 
 using LargeDocumentProfileClock = std::chrono::steady_clock;
+
+inline std::uint64_t large_document_profile_monotonic_ns() {
+  timespec timestamp{};
+  if (clock_gettime(CLOCK_MONOTONIC, &timestamp) != 0) return 0;
+  return static_cast<std::uint64_t>(timestamp.tv_sec) * 1'000'000'000ULL +
+         static_cast<std::uint64_t>(timestamp.tv_nsec);
+}
 
 inline bool large_document_preview_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
@@ -26,6 +34,15 @@ inline constexpr std::uint64_t kLargeDocumentPreviewThresholdBytes =
 
 inline bool large_document_profile_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE");
+  if (value == nullptr) return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
+inline bool large_document_profile_presentations_enabled() {
+  if (!large_document_profile_enabled()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS");
   if (value == nullptr) return false;
   const std::string_view setting(value);
   return setting == "1" || setting == "true";

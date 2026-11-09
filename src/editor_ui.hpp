@@ -71,6 +71,9 @@ class EditorUi final {
                                  plainroot_toolkit_application* application,
                                  plainroot_toolkit_window* window,
                                  const char* action_id);
+  static void presentation_feedback_received(
+      void* user_data, plainroot_toolkit_window* window,
+      const plainroot_toolkit_presentation_feedback_v1* feedback);
   static int close_requested(void* user_data,
                              plainroot_toolkit_window* window);
 
@@ -132,10 +135,15 @@ class EditorUi final {
     bool profile_interaction_is_navigation = false;
     bool profile_interaction_view_ready = false;
     bool profile_interaction_operation_ready = false;
+    bool profile_interaction_waiting_for_presentation = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_interaction_started_at;
+    std::uint64_t profile_interaction_started_monotonic_ns = 0;
+    std::uint64_t profile_interaction_presentation_baseline = 0;
     std::vector<double> profile_interaction_navigation_ms;
     std::vector<double> profile_interaction_edit_ms;
+    std::vector<double> profile_interaction_navigation_presented_ms;
+    std::vector<double> profile_interaction_edit_presented_ms;
     std::string profile_interaction_expected_view;
     std::uint32_t profile_search_cancel_target = 0;
     std::uint32_t profile_search_cancel_completed = 0;
@@ -351,6 +359,8 @@ class EditorUi final {
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void advance_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void handle_large_document_presentation_feedback(
+      const plainroot_toolkit_presentation_feedback_v1& feedback);
   void update_large_document_search_cancel_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);

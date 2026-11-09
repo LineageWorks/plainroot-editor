@@ -83,6 +83,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_session_view.cpp',
     'src/large_document_session_window.cpp',
     'src/editor_ui_large_document_profile.cpp',
+    'src/editor_ui_large_document_presentation.cpp',
     'src/editor_ui_large_document_search_profile.cpp',
     'src/editor_ui_large_document_history_profile.cpp',
     'src/editor_ui_large_document_pending_view_profile.cpp',

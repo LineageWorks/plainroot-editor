@@ -41,7 +41,8 @@ void EditorUi::advance_large_document_interaction_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session) {
   if (opened.profile_interaction_target == 0 ||
       !opened.profile_interaction_started ||
-      opened.profile_interaction_action_active)
+      opened.profile_interaction_action_active ||
+      opened.profile_interaction_waiting_for_presentation)
     return;
 
   if (opened.profile_interaction_completed >=
@@ -54,6 +55,12 @@ void EditorUi::advance_large_document_interaction_profile(
         static_cast<unsigned long long>(opened.profile_interaction_completed));
     report_percentiles("navigation", opened.profile_interaction_navigation_ms);
     report_percentiles("edit", opened.profile_interaction_edit_ms);
+    if (prototype::large_document_profile_presentations_enabled()) {
+      report_percentiles("presented-navigation",
+                         opened.profile_interaction_navigation_presented_ms);
+      report_percentiles("presented-edit",
+                         opened.profile_interaction_edit_presented_ms);
+    }
     opened.profile_interaction_target = 0;
     plainroot_toolkit_application_quit(application_);
     return;
@@ -61,6 +68,8 @@ void EditorUi::advance_large_document_interaction_profile(
 
   const auto now = ProfileClock::now();
   opened.profile_interaction_started_at = now;
+  opened.profile_interaction_started_monotonic_ns =
+      prototype::large_document_profile_monotonic_ns();
   opened.profile_interaction_action_active = true;
   opened.profile_interaction_is_navigation =
       opened.profile_interaction_completed % 2 == 0;
@@ -214,6 +223,7 @@ void EditorUi::advance_large_document_interaction_profile(
 void EditorUi::update_large_document_interaction_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session,
     const prototype::SessionUpdate* update) {
+  if (opened.profile_interaction_waiting_for_presentation) return;
   if (opened.profile_history_target != 0 ||
       opened.profile_history_started) {
     update_large_document_history_profile(opened, session, update);
@@ -393,10 +403,32 @@ void EditorUi::update_large_document_interaction_profile(
     // Keep profiling best-effort if the process is under memory pressure.
   }
 
+  if (prototype::large_document_profile_presentations_enabled()) {
+    plainroot_toolkit_window_state_v1 state{};
+    state.struct_size = sizeof(state);
+    if (window_ != nullptr &&
+        plainroot_toolkit_window_get_state(window_, &state) ==
+            PLAINROOT_TOOLKIT_RESULT_OK &&
+        (state.flags &
+         PLAINROOT_TOOLKIT_WINDOW_PRESENTATION_FEEDBACK_AVAILABLE) != 0) {
+      opened.profile_interaction_presentation_baseline =
+          plainroot_toolkit_window_last_frame_sequence_v1(window_);
+      opened.profile_interaction_waiting_for_presentation = true;
+      opened.profile_interaction_action_active = false;
+      return;
+    }
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=interaction-presentation-unavailable sample=%llu\n",
+                 static_cast<unsigned long long>(
+                     opened.profile_interaction_completed + 1));
+  }
+
   opened.profile_interaction_completed++;
   opened.profile_interaction_target_line = 0;
   opened.profile_interaction_action_active = false;
   opened.profile_interaction_started_at.reset();
+  opened.profile_interaction_started_monotonic_ns = 0;
   advance_large_document_interaction_profile(opened, session);
 }
 

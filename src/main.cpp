@@ -211,6 +211,16 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (plainroot_toolkit_window_set_presentation_callback_v1(
+          window, plainroot::editor::EditorUi::presentation_feedback_received,
+          &ui) != PLAINROOT_TOOLKIT_RESULT_OK) {
+    std::fprintf(stderr, "%s\n", _("Unable to initialize the editor window."));
+    (void)plainroot_toolkit_window_destroy(window);
+    plainroot_toolkit_application_destroy(application);
+    return 1;
+  }
+#endif
   if (!register_shortcuts(window, &ui)) {
     std::fprintf(stderr, "%s\n", _("Unable to register editor shortcuts."));
     (void)plainroot_toolkit_window_destroy(window);
