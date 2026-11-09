@@ -141,6 +141,27 @@ the window open after redo. The memory runner records process RSS/PSS/private
 memory and high-water RSS before edits, after edits, after undo, and after redo,
 alongside tracked editor capacities. This mode takes precedence over the other
 interaction drivers.
+To exercise navigation across a long line through the text area's key-event
+dispatcher in an isolated nested Hyprland session, set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1`. This profile opens an
+oversized-line placeholder, presses Enter to materialize an 8 KiB window, moves
+forward and backward across window boundaries with Right and Left, then checks
+that Enter and Shift+Enter cannot split the physical line. It exits the editor
+afterward; stop the nested debug session with Ctrl+C. It uses the current
+toolkit content bounds to lay out the UI before injecting keys. This measures
+UI dispatch and window refresh, not compositor presentation latency. Prepare a
+16 MiB line fixture and run it from the workspace root:
+
+```sh
+python3 ./plainroot-editor/scripts/generate-large-document-workloads.py \
+  --output-dir ./build/large-document-measurements/fixtures \
+  --large-mib 16 --dense-mib 16
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
+  just debug-session -- ./build/plainroot-editor/plainroot-editor \
+  ./build/large-document-measurements/fixtures/oversized-single-line.txt
+```
+
 To profile interactive search cancellation, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another
 count up to 100). After indexing, the editor opens Find, runs a sentinel

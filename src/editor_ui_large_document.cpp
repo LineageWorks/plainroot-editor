@@ -76,10 +76,28 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_navigation_target_line = 0;
   destination->profile_edit_started_at.reset();
   destination->profile_save_started_at.reset();
+  destination->profile_line_window_enabled =
+      prototype::large_document_profile_line_windows();
+  destination->profile_line_window_phase =
+      LargeLineWindowProfilePhase::waiting_for_index;
+  destination->profile_line_window_row_start = 0;
+  destination->profile_line_window_started_at =
+      destination->profile_line_window_enabled
+          ? std::optional<prototype::LargeDocumentProfileClock::time_point>(
+                prototype::LargeDocumentProfileClock::now())
+          : std::nullopt;
+  destination->profile_line_window_action_started_at.reset();
+  if (destination->profile_line_window_enabled)
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile start=1\n");
   destination->profile_history_target =
-      prototype::large_document_profile_history_edit_count();
+      destination->profile_line_window_enabled
+          ? 0
+          : prototype::large_document_profile_history_edit_count();
   destination->profile_search_cancel_target =
-      destination->profile_history_target == 0 &&
+      !destination->profile_line_window_enabled &&
+              destination->profile_history_target == 0 &&
               !prototype::large_document_profile_pending_view_edit() &&
               prototype::large_document_profile_interaction_count() == 0
           ? prototype::large_document_profile_search_cancel_count()
@@ -100,7 +118,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
     }
   }
   destination->profile_interaction_target =
-      destination->profile_history_target != 0
+      destination->profile_line_window_enabled ||
+              destination->profile_history_target != 0
           ? 0
           : (prototype::large_document_profile_pending_view_edit()
                  ? 1
@@ -429,6 +448,7 @@ void EditorUi::dispatch_large_document_completions() {
       }
       update_large_document_interaction_profile(*opened, *session, nullptr);
       update_large_document_search_cancel_profile(*opened, *session, nullptr);
+      update_large_document_line_window_profile(*opened, *session);
       continue;
     }
 
@@ -656,6 +676,7 @@ void EditorUi::dispatch_large_document_completions() {
     }
     update_large_document_interaction_profile(*opened, *session, &update);
     update_large_document_search_cancel_profile(*opened, *session, &update);
+    update_large_document_line_window_profile(*opened, *session);
   }
   if (perform_action_after_revert)
     perform_deferred_action();

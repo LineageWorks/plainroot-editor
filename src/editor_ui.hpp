@@ -33,6 +33,14 @@ namespace plainroot::editor {
 
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
 enum class LargeHistoryProfilePhase { edit, undo, redo };
+enum class LargeLineWindowProfilePhase {
+  waiting_for_index,
+  waiting_for_first_window,
+  waiting_for_next_window,
+  waiting_for_previous_window,
+  complete,
+  failed,
+};
 #endif
 
 class EditorUi final {
@@ -127,6 +135,14 @@ class EditorUi final {
     std::optional<std::chrono::steady_clock::time_point>
         profile_history_phase_started_at;
     bool profile_pending_view_edit_started = false;
+    bool profile_line_window_enabled = false;
+    LargeLineWindowProfilePhase profile_line_window_phase =
+        LargeLineWindowProfilePhase::waiting_for_index;
+    std::size_t profile_line_window_row_start = 0;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_line_window_started_at;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_line_window_action_started_at;
     bool large_document_restore_focus_after_edit = false;
     std::uint32_t large_search_progress_percent = 0;
     bool large_search_progress_shown = false;
@@ -298,6 +314,8 @@ class EditorUi final {
   void update_large_document_pending_view_edit_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
+  void update_large_document_line_window_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
   void advance_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void update_large_document_search_cancel_profile(

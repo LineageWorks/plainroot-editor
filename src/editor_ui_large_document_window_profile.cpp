@@ -1,0 +1,315 @@
+#include "editor_ui.hpp"
+#include "large_document_profile.hpp"
+
+#include <plainroot/ui/widgets.h>
+
+#include <chrono>
+#include <cstdio>
+#include <string_view>
+
+namespace plainroot::editor {
+namespace {
+
+using ProfileClock = prototype::LargeDocumentProfileClock;
+constexpr std::string_view kElision = "\xe2\x80\xa6";
+
+std::string_view viewport_line(const prototype::LargeDocumentSession &session,
+                               std::size_t line_start) {
+  const std::string &viewport = session.viewport_text();
+  if (line_start >= viewport.size())
+    return {};
+  const std::size_t line_end = viewport.find('\n', line_start);
+  const std::size_t end =
+      line_end == std::string::npos ? viewport.size() : line_end;
+  return std::string_view(viewport).substr(line_start, end - line_start);
+}
+
+bool find_placeholder_line(const std::string &viewport,
+                           std::size_t *line_start) {
+  if (line_start == nullptr)
+    return false;
+  std::size_t start = 0;
+  while (start < viewport.size()) {
+    const std::size_t end = viewport.find('\n', start);
+    const std::size_t length =
+        (end == std::string::npos ? viewport.size() : end) - start;
+    if (std::string_view(viewport).substr(start, length) == kElision) {
+      *line_start = start;
+      return true;
+    }
+    if (end == std::string::npos)
+      break;
+    start = end + 1;
+  }
+  return false;
+}
+
+} // namespace
+
+void EditorUi::update_large_document_line_window_profile(
+    OpenDocument &opened, prototype::LargeDocumentSession &session) {
+  using Phase = LargeLineWindowProfilePhase;
+  if (!opened.profile_line_window_enabled || &opened != active_open_document_ ||
+      opened.profile_line_window_phase == Phase::complete ||
+      opened.profile_line_window_phase == Phase::failed)
+    return;
+
+  const auto now = ProfileClock::now();
+  if (opened.profile_line_window_started_at.has_value() &&
+      now - *opened.profile_line_window_started_at >
+          std::chrono::seconds(120)) {
+    const Phase phase = opened.profile_line_window_phase;
+    const auto progress = session.progress();
+    opened.profile_line_window_phase = Phase::failed;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile success=0 reason=timeout "
+                 "phase=%u index_complete=%u viewport_ready=%u "
+                 "viewport_pending=%u\n",
+                 static_cast<unsigned>(phase),
+                 progress.index_complete ? 1U : 0U,
+                 session.viewport_ready() ? 1U : 0U,
+                 session.viewport_pending() ? 1U : 0U);
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
+  if (opened.profile_line_window_action_started_at.has_value() &&
+      now - *opened.profile_line_window_action_started_at >
+          std::chrono::seconds(30)) {
+    opened.profile_line_window_phase = Phase::failed;
+    std::fprintf(
+        stderr, "plainroot-editor-large-profile "
+                "op=line-window-key-profile success=0 reason=window_timeout\n");
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
+
+  const auto fail = [this, &opened](const char *reason) {
+    opened.profile_line_window_phase = Phase::failed;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile success=0 reason=%s\n",
+                 reason);
+    plainroot_toolkit_application_quit(application_);
+  };
+  const auto send_key = [this](std::uint32_t key, std::uint32_t modifiers) {
+    if (text_area_ == nullptr || context_ == nullptr || window_ == nullptr) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile input=unavailable\n");
+      return false;
+    }
+    plainroot_ui_rect_v1 bounds{};
+    bounds.struct_size = sizeof(bounds);
+    const auto bounds_result =
+        plainroot_toolkit_window_get_content_bounds_v1(window_, &bounds);
+    if (bounds_result != PLAINROOT_TOOLKIT_RESULT_OK || bounds.width <= 0 ||
+        bounds.height <= 0) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile input=bounds-unavailable "
+                   "result=%u width=%.1f height=%.1f\n",
+                   static_cast<unsigned>(bounds_result), bounds.width,
+                   bounds.height);
+      return false;
+    }
+    const auto layout_result =
+        plainroot_ui_context_layout_v1(context_, &bounds);
+    if (layout_result != PLAINROOT_UI_RESULT_OK) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile input=layout-failed "
+                   "result=%u width=%.1f height=%.1f\n",
+                   static_cast<unsigned>(layout_result), bounds.width,
+                   bounds.height);
+      return false;
+    }
+    const auto focus_result = plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+    if (focus_result != PLAINROOT_UI_RESULT_OK) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile input=focus-failed "
+                   "result=%u\n",
+                   static_cast<unsigned>(focus_result));
+      return false;
+    }
+    plainroot_ui_event_v1 event{};
+    event.struct_size = sizeof(event);
+    event.type = PLAINROOT_UI_EVENT_KEY_DOWN;
+    event.key = key;
+    event.modifiers = modifiers;
+    std::uint8_t handled = 0;
+    const auto event_result =
+        plainroot_ui_context_handle_event_v2(context_, &event, &handled);
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile input=dispatch key=%u "
+                 "modifiers=%u result=%u handled=%u\n",
+                 key, modifiers, static_cast<unsigned>(event_result),
+                 static_cast<unsigned>(handled));
+    return event_result == PLAINROOT_UI_RESULT_OK && handled != 0;
+  };
+  const auto set_selection = [this, &session](std::size_t cursor) {
+    session.set_selection({cursor, cursor});
+    return plainroot_ui_text_area_set_selection_v1(
+               text_area_, cursor, cursor) == PLAINROOT_UI_RESULT_OK;
+  };
+  const auto begin_action = [&opened, now]() {
+    opened.profile_line_window_action_started_at = now;
+  };
+  const auto log_step = [&opened, now](const char *step,
+                                       std::size_t text_bytes) {
+    if (!opened.profile_line_window_action_started_at.has_value())
+      return;
+    const auto elapsed = std::chrono::duration<double, std::milli>(
+        now - *opened.profile_line_window_action_started_at);
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile step=%s success=1 "
+                 "elapsed_ms=%.3f text_bytes=%zu\n",
+                 step, elapsed.count(), text_bytes);
+    opened.profile_line_window_action_started_at.reset();
+  };
+
+  if (session.progress().failed) {
+    fail("document_index_failed");
+    return;
+  }
+
+  switch (opened.profile_line_window_phase) {
+  case Phase::waiting_for_index: {
+    if (!session.progress().index_complete || !session.viewport_ready())
+      return;
+    const std::string &viewport = session.viewport_text();
+    std::size_t line_start = 0;
+    if (!find_placeholder_line(viewport, &line_start)) {
+      fail("oversized_placeholder_not_found");
+      return;
+    }
+    opened.profile_line_window_row_start = line_start;
+    if (!set_selection(line_start)) {
+      fail("placeholder_selection_failed");
+      return;
+    }
+    begin_action();
+    if (!send_key(PLAINROOT_UI_KEY_ENTER, 0)) {
+      fail("enter_did_not_request_first_window");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_first_window;
+    return;
+  }
+
+  case Phase::waiting_for_first_window: {
+    if (session.viewport_pending())
+      return;
+    if (!session.line_window_active_at(opened.profile_line_window_row_start)) {
+      fail("first_window_not_active");
+      return;
+    }
+    const std::string_view line =
+        viewport_line(session, opened.profile_line_window_row_start);
+    if (line.empty() || line == kElision ||
+        line.size() !=
+            prototype::LargeDocumentSession::kMaximumEditableLineBytes) {
+      fail("first_window_invalid");
+      return;
+    }
+    log_step("enter", line.size());
+    if (!set_selection(opened.profile_line_window_row_start + line.size())) {
+      fail("window_end_selection_failed");
+      return;
+    }
+    begin_action();
+    if (!send_key(PLAINROOT_UI_KEY_RIGHT, 0) || !session.viewport_pending()) {
+      fail("right_did_not_request_next_window");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_next_window;
+    return;
+  }
+
+  case Phase::waiting_for_next_window: {
+    if (session.viewport_pending())
+      return;
+    if (!session.line_window_active_at(opened.profile_line_window_row_start)) {
+      fail("next_window_not_active");
+      return;
+    }
+    const std::string_view line =
+        viewport_line(session, opened.profile_line_window_row_start);
+    if (line.empty() || line == kElision ||
+        line.size() !=
+            prototype::LargeDocumentSession::kMaximumEditableLineBytes) {
+      fail("next_window_invalid");
+      return;
+    }
+    log_step("right", line.size());
+    if (!set_selection(opened.profile_line_window_row_start)) {
+      fail("window_start_selection_failed");
+      return;
+    }
+    begin_action();
+    if (!send_key(PLAINROOT_UI_KEY_LEFT, 0) || !session.viewport_pending()) {
+      fail("left_did_not_request_previous_window");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_previous_window;
+    return;
+  }
+
+  case Phase::waiting_for_previous_window: {
+    if (session.viewport_pending())
+      return;
+    if (!session.line_window_active_at(opened.profile_line_window_row_start)) {
+      fail("previous_window_not_active");
+      return;
+    }
+    const std::string_view line =
+        viewport_line(session, opened.profile_line_window_row_start);
+    const Selection selection = session.selection();
+    if (line.empty() || line == kElision ||
+        line.size() !=
+            prototype::LargeDocumentSession::kMaximumEditableLineBytes ||
+        selection.cursor !=
+            opened.profile_line_window_row_start + line.size() - 4) {
+      fail("previous_window_invalid");
+      return;
+    }
+    log_step("left", line.size());
+    if (!set_selection(opened.profile_line_window_row_start +
+                       line.size() / 2)) {
+      fail("in_window_selection_failed");
+      return;
+    }
+    const std::string viewport_before = session.viewport_text();
+    if (!send_key(PLAINROOT_UI_KEY_ENTER, 0) || session.dirty() ||
+        session.viewport_pending() ||
+        session.viewport_text() != viewport_before) {
+      fail("enter_inside_window_was_not_consumed");
+      return;
+    }
+    if (!send_key(PLAINROOT_UI_KEY_ENTER, PLAINROOT_UI_MODIFIER_SHIFT) ||
+        session.dirty() || session.viewport_pending() ||
+        session.viewport_text() != viewport_before) {
+      fail("shift_enter_inside_window_was_not_consumed");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::complete;
+    opened.profile_line_window_action_started_at.reset();
+    opened.profile_line_window_started_at.reset();
+    std::fprintf(stderr, "plainroot-editor-large-profile "
+                         "op=line-window-key-profile success=1 "
+                         "enter_guard=1 shift_enter_guard=1\n");
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
+
+  case Phase::complete:
+  case Phase::failed:
+    return;
+  }
+}
+
+} // namespace plainroot::editor

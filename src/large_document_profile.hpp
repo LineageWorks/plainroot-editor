@@ -40,6 +40,14 @@ inline bool large_document_profile_pending_view_edit() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_line_windows() {
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS");
+  if (value == nullptr) return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
 inline std::uint32_t large_document_profile_pending_view_edit_row() {
   if (!large_document_profile_enabled()) return 1;
   const char *value = std::getenv(
