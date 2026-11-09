@@ -534,8 +534,36 @@ int main(int argc, char **argv) {
         std::string_view("row 000 contents").size();
     const std::size_t anchor = 4 * (row_bytes + 1) + 2;
     const std::size_t cursor = 19 * (row_bytes + 1) + 2;
-    session.set_selection({anchor, anchor});
+
     SessionUpdate selected;
+    const std::size_t bottom_row_cursor =
+        15 * (row_bytes + 1) + 2;
+    session.set_selection({bottom_row_cursor, bottom_row_cursor});
+    if (session.extend_selection_lines(1) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &selected) || session.first_line() != 2) {
+      std::cerr << "one-line selection did not cross the viewport edge\n";
+      return 1;
+    }
+    plainroot::editor::prototype::DocumentSelection pointer_selection;
+    const std::size_t next_row_cursor = 16 * (row_bytes + 1) + 2;
+    if (!session.document_selection(&pointer_selection) ||
+        pointer_selection.anchor != bottom_row_cursor ||
+        pointer_selection.cursor != next_row_cursor) {
+      std::cerr << "one-line selection lost its absolute document offsets\n";
+      return 1;
+    }
+    if (session.extend_selection_lines(-1) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &selected) || session.first_line() != 1 ||
+        !session.document_selection(&pointer_selection) ||
+        pointer_selection.anchor != bottom_row_cursor ||
+        pointer_selection.cursor != bottom_row_cursor) {
+      std::cerr << "reverse one-line selection did not restore its endpoint\n";
+      return 1;
+    }
+
+    session.set_selection({anchor, anchor});
     if (session.extend_selection_lines(15) !=
             plainroot::editor::prototype::RequestStatus::queued ||
         !wait_for_viewport(session, &selected) || session.first_line() != 16 ||

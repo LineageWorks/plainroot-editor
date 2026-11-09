@@ -1,0 +1,198 @@
+#include "editor_ui.hpp"
+#include "large_document_profile.hpp"
+
+#include <plainroot/i18n/i18n.h>
+#include <plainroot/ui/widgets.h>
+
+namespace plainroot::editor {
+namespace {
+
+#define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
+
+void sync_selection_from_widget(prototype::LargeDocumentSession *session,
+                                plainroot_ui_widget *widget) {
+  if (session == nullptr || widget == nullptr) return;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+      PLAINROOT_UI_RESULT_OK)
+    session->set_selection({anchor, cursor});
+}
+
+bool extend_pointer_selection(plainroot_ui_widget *widget,
+                              prototype::LargeDocumentSession *session,
+                              const plainroot_ui_event_v1 *event) {
+  if (widget == nullptr || session == nullptr || event == nullptr) return false;
+  plainroot_ui_rect_v1 bounds{};
+  bounds.struct_size = sizeof(bounds);
+  if (plainroot_ui_widget_bounds_v1(widget, &bounds) != PLAINROOT_UI_RESULT_OK)
+    return false;
+
+  std::int64_t line_delta = 0;
+  if (event->y < bounds.y)
+    line_delta = -1;
+  else if (event->y > bounds.y + bounds.height)
+    line_delta = 1;
+  if (line_delta == 0) return false;
+
+  if (session->viewport_pending()) return true;
+  sync_selection_from_widget(session, widget);
+  return session->extend_selection_lines(line_delta) ==
+         prototype::RequestStatus::queued;
+}
+
+}  // namespace
+
+plainroot_ui_result_v1 EditorUi::large_document_input(
+    void *user_data, plainroot_ui_widget *widget,
+    const plainroot_ui_event_v1 *event, uint8_t *handled) {
+  auto *self = static_cast<EditorUi *>(user_data);
+  if (handled != nullptr) *handled = 0;
+  if (self == nullptr || widget != self->text_area_ || event == nullptr ||
+      handled == nullptr)
+    return PLAINROOT_UI_RESULT_OK;
+  auto *session = self->active_large_document();
+  if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
+    session->clear_document_selection();
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (event->type == PLAINROOT_UI_EVENT_POINTER_MOVE) {
+    if (extend_pointer_selection(widget, session, event)) *handled = 1;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (event->type == PLAINROOT_UI_EVENT_POINTER_UP) {
+    if (!session->viewport_pending())
+      sync_selection_from_widget(session, widget);
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (event->type != PLAINROOT_UI_EVENT_KEY_DOWN)
+    return PLAINROOT_UI_RESULT_OK;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+      PLAINROOT_UI_RESULT_OK)
+    session->set_selection({anchor, cursor});
+
+  const bool selection_is_offscreen =
+      session->selection_extends_past_viewport() ||
+      session->document_selection_is_all();
+  if (event->key == PLAINROOT_UI_KEY_SELECT_ALL) {
+    *handled = 1;
+    if (session->select_all()) {
+      self->sync_large_document_text_area(false);
+    } else {
+      self->set_status(_("Please wait for the document index to finish before "
+                         "selecting all."));
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen &&
+      (event->key == PLAINROOT_UI_KEY_BACKSPACE ||
+       event->key == PLAINROOT_UI_KEY_DELETE)) {
+    *handled = 1;
+    if (session->replace_document_selection({}) ==
+        prototype::RequestStatus::queued) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      self->set_status(
+          _("Please wait for the current file operation to finish."));
+    } else {
+      self->set_status(_("This long-line selection cannot be edited yet."));
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen && event->key == PLAINROOT_UI_KEY_ENTER) {
+    *handled = 1;
+    if (session->replace_document_selection("\n") ==
+        prototype::RequestStatus::queued) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      self->set_status(
+          _("Please wait for the current file operation to finish."));
+    } else {
+      self->set_status(_("This long-line selection cannot be edited yet."));
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen &&
+      (event->key == PLAINROOT_UI_KEY_COPY ||
+       event->key == PLAINROOT_UI_KEY_CUT)) {
+    *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+    (void)self->queue_large_document_clipboard(
+        event->key == PLAINROOT_UI_KEY_CUT);
+    return PLAINROOT_UI_RESULT_OK;
+  }
+
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 &&
+      (event->key == PLAINROOT_UI_KEY_LEFT ||
+       event->key == PLAINROOT_UI_KEY_RIGHT)) {
+    const int direction = event->key == PLAINROOT_UI_KEY_LEFT ? -1 : 1;
+    if (session->navigate_line_window(cursor, direction, true) ==
+        prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 &&
+      (event->key == PLAINROOT_UI_KEY_PAGE_UP ||
+       event->key == PLAINROOT_UI_KEY_PAGE_DOWN)) {
+    *handled = 1;
+    const std::int64_t delta =
+        event->key == PLAINROOT_UI_KEY_PAGE_UP ? -48 : 48;
+    if (session->extend_selection_lines(delta) ==
+        prototype::RequestStatus::queued)
+      self->sync_large_document_text_area(false);
+    else
+      self->set_status(
+          _("Selection cannot be extended from this position yet."));
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (event->key == PLAINROOT_UI_KEY_ENTER &&
+      session->line_window_active_at(cursor)) {
+    *handled = 1;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0)
+    return PLAINROOT_UI_RESULT_OK;
+  int window_direction = 2;
+  if (event->key == PLAINROOT_UI_KEY_LEFT)
+    window_direction = -1;
+  else if (event->key == PLAINROOT_UI_KEY_RIGHT)
+    window_direction = 1;
+  else if (event->key == PLAINROOT_UI_KEY_ENTER)
+    window_direction = 0;
+  if (window_direction != 2) {
+    const auto window_result =
+        session->navigate_line_window(cursor, window_direction);
+    if (window_result == prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+  }
+  std::int64_t delta = 0;
+  if (event->key == PLAINROOT_UI_KEY_PAGE_UP)
+    delta = -48;
+  else if (event->key == PLAINROOT_UI_KEY_PAGE_DOWN)
+    delta = 48;
+  else
+    return PLAINROOT_UI_RESULT_OK;
+  const std::uint64_t previous_first_line = session->first_line();
+  const auto result = session->navigate_lines(delta);
+  if (result == prototype::RequestStatus::queued) {
+    *handled = 1;
+    if (session->first_line() != previous_first_line)
+      self->sync_large_document_text_area(false);
+    if (session->first_line() != previous_first_line &&
+        prototype::large_document_profile_enabled()) {
+      self->active_open_document_->profile_navigation_started_at =
+          prototype::LargeDocumentProfileClock::now();
+      self->active_open_document_->profile_navigation_target_line =
+          session->first_line();
+    }
+  }
+  return PLAINROOT_UI_RESULT_OK;
+}
+
+}  // namespace plainroot::editor
