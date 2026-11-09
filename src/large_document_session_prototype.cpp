@@ -43,6 +43,7 @@ bool LargeDocumentSession::start() {
 void LargeDocumentSession::stop() { source_.stop(); }
 
 void LargeDocumentSession::set_selection(Selection selection) {
+  if (pending_stream_id_ != 0) return;
   selection.anchor = std::min(selection.anchor, viewport_text_.size());
   selection.cursor = std::min(selection.cursor, viewport_text_.size());
   if (document_selection_valid_ && selection.anchor == selection_.anchor &&
@@ -60,6 +61,7 @@ void LargeDocumentSession::set_selection(Selection selection) {
 }
 
 void LargeDocumentSession::clear_document_selection() {
+  if (pending_stream_id_ != 0) return;
   document_selection_valid_ = false;
 }
 
@@ -130,7 +132,8 @@ RequestStatus LargeDocumentSession::request_view() {
 }
 
 RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
-  if (pending_operation_id_ != 0 || deferred_edit_view_pending_)
+  if (pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
+      deferred_edit_view_pending_)
     return RequestStatus::queue_full;
   const SourceProgress current = source_.progress();
   std::uint64_t next = desired_first_line_;
@@ -164,7 +167,8 @@ RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
 
 RequestStatus LargeDocumentSession::navigate_to_line(
     std::uint64_t one_based_line) {
-  if (pending_operation_id_ != 0 || deferred_edit_view_pending_)
+  if (pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
+      deferred_edit_view_pending_)
     return RequestStatus::queue_full;
   if (one_based_line == 0) return RequestStatus::invalid_argument;
   const SourceProgress current = source_.progress();
@@ -229,6 +233,7 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
 
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
+  if (pending_stream_id_ != 0) return RequestStatus::queue_full;
   const bool edit_in_flight = pending_operation_id_ != 0 &&
                               pending_edit_view_match_;
   const bool pending_view_is_append =
@@ -304,7 +309,7 @@ RequestStatus LargeDocumentSession::replace_view(
 
 RequestStatus LargeDocumentSession::undo() {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
-      pending_find_id_ != 0 || pending_find_view_)
+      pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
   pending_history_line_count_ = source_.progress().known_line_starts;
@@ -320,7 +325,7 @@ RequestStatus LargeDocumentSession::undo() {
 
 RequestStatus LargeDocumentSession::redo() {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
-      pending_find_id_ != 0 || pending_find_view_)
+      pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
   pending_history_line_count_ = source_.progress().known_line_starts;
@@ -336,7 +341,7 @@ RequestStatus LargeDocumentSession::redo() {
 
 RequestStatus LargeDocumentSession::revert() {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
-      pending_find_id_ != 0 || pending_find_view_)
+      pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_revert(revision_, &request_id);
@@ -348,7 +353,7 @@ RequestStatus LargeDocumentSession::revert() {
 RequestStatus LargeDocumentSession::save_as(std::string_view path,
                                             bool allow_overwrite) {
   if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
-      pending_find_id_ != 0 || pending_find_view_)
+      pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
   const auto result = source_.request_save_as(path, revision_, allow_overwrite,
@@ -537,6 +542,15 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       update->save_conflict = completion.save_conflict;
       update->source_changed = completion.source_changed;
       if (completion.save_committed) dirty_ = false;
+    } else if (completion.kind == CompletionKind::stream_range &&
+               completion.request_id == pending_stream_id_) {
+      pending_stream_id_ = 0;
+      update->stream_finished = true;
+      update->stream_bytes_written = completion.stream_bytes_written;
+      update->stream_succeeded =
+          completion.error == SourceError::none &&
+          completion.stream_bytes_written == pending_stream_length_;
+      pending_stream_length_ = 0;
     } else if (completion.request_id == pending_operation_id_) {
       pending_operation_id_ = 0;
       update->operation = completion.kind;

@@ -230,8 +230,8 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
       (event->key == PLAINROOT_UI_KEY_COPY ||
        event->key == PLAINROOT_UI_KEY_CUT)) {
     *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
-    self->set_status(_("Copy and Cut are not available for selections beyond "
-                       "the visible text window yet."));
+    (void)self->queue_large_document_clipboard(
+        event->key == PLAINROOT_UI_KEY_CUT);
     return PLAINROOT_UI_RESULT_OK;
   }
 
@@ -617,6 +617,8 @@ void EditorUi::dispatch_large_document_completions() {
       sync_large_document_text_area();
       set_status(_("Unable to display the document."));
     }
+    if (update.stream_finished)
+      complete_large_document_clipboard(*opened, update);
     if (update.operation_finished && is_active) {
       if (!update.operation_succeeded) {
         set_status(_("The document change could not be recorded."));
@@ -660,6 +662,16 @@ void EditorUi::dispatch_large_document_completions() {
             finish_large_document_replace(
                 *opened, update.viewport_matches_submitted_edit);
         }
+      }
+    }
+    if (update.operation_finished &&
+        opened->pending_large_clipboard_cut_edit &&
+        update.operation == prototype::CompletionKind::edit) {
+      opened->pending_large_clipboard_cut_edit = false;
+      if (is_active) {
+        sync_large_document_text_area(false);
+        set_status(update.operation_succeeded ? _("Selection cut.")
+                                               : _("Unable to cut the selection."));
       }
     }
     if (update.deferred_edit_failed && is_active) {

@@ -23,7 +23,8 @@ bool LargeDocumentSession::document_selection_is_all() const {
 
 bool LargeDocumentSession::select_all() {
   if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
-      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      pending_save_id_ != 0 || pending_stream_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_ ||
       deferred_edit_view_pending_ || !viewport_ready())
     return false;
 
@@ -41,7 +42,8 @@ bool LargeDocumentSession::select_all() {
 RequestStatus LargeDocumentSession::replace_document_selection(
     std::string_view inserted) {
   if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
-      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      pending_save_id_ != 0 || pending_stream_id_ != 0 ||
+      pending_find_id_ != 0 || pending_find_view_ ||
       deferred_edit_view_pending_ || !document_selection_valid_ ||
       inserted.size() > LargeDocumentSource::kMaximumEditBytes)
     return RequestStatus::invalid_argument;
@@ -148,6 +150,33 @@ RequestStatus LargeDocumentSession::replace_document_selection(
   if (whole_document) viewport_first_line_ = 0;
   pending_edit_view_text_.clear();
   pending_edit_view_match_ = false;
+  return result;
+}
+
+RequestStatus LargeDocumentSession::stream_document_selection(
+    int output_fd, std::uint64_t *byte_length) {
+  if (byte_length != nullptr) *byte_length = 0;
+  if (byte_length == nullptr || output_fd < 0 || pending_view_id_ != 0 ||
+      pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+      pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_ || !document_selection_valid_)
+    return RequestStatus::invalid_argument;
+
+  const std::uint64_t begin = std::min(document_selection_.anchor,
+                                       document_selection_.cursor);
+  const std::uint64_t end = std::max(document_selection_.anchor,
+                                     document_selection_.cursor);
+  const SourceProgress current = source_.progress();
+  if (!current.size_known || begin == end || end > current.source_size_bytes)
+    return RequestStatus::invalid_argument;
+
+  std::uint64_t request_id = 0;
+  const auto result = source_.request_stream_range(
+      begin, end - begin, revision_, output_fd, &request_id);
+  if (result != RequestStatus::queued) return result;
+  pending_stream_id_ = request_id;
+  pending_stream_length_ = end - begin;
+  *byte_length = pending_stream_length_;
   return result;
 }
 

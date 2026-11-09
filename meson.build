@@ -12,7 +12,7 @@ project(
   ],
 )
 
-toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.21.0')
+toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.22.0')
 ui_dep = dependency('plainroot-ui', version: '>= 0.26.0')
 core_dep = dependency('plainroot-core', version: '>= 0.7.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
@@ -84,6 +84,7 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_history_profile.cpp',
     'src/editor_ui_large_document_pending_view_profile.cpp',
     'src/editor_ui_large_document_window_profile.cpp',
+    'src/editor_ui_large_document_clipboard.cpp',
     'src/editor_ui_large_document.cpp',
   ]
   editor_dependencies += [prototype_threads_dep]

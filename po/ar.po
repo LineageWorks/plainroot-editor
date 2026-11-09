@@ -745,9 +745,21 @@ msgstr "لا يمكن تعديل هذا التحديد في السطر الطو�
 msgid "Line breaks cannot be inserted into a long-line selection yet."
 msgstr "لا يمكن إدراج فواصل أسطر في تحديد ضمن سطر طويل بعد."
 
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to cut the selection."
+msgstr "تعذّر قص التحديد."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to copy the selection."
+msgstr "تعذّر نسخ التحديد."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Selection copied."
+msgstr "تم نسخ التحديد."
+
 #: src/editor_ui_large_document.cpp
-msgid "Copy and Cut are not available for selections beyond the visible text window yet."
-msgstr "لا يتوفر نسخ التحديدات التي تتجاوز نافذة النص المرئية أو قصّها بعد."
+msgid "Selection cut."
+msgstr "تم قص التحديد."
 
 #: src/editor_ui_large_document.cpp
 msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."

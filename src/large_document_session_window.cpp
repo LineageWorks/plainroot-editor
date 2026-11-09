@@ -42,7 +42,7 @@ RequestStatus LargeDocumentSession::navigate_line_window(
       viewport_first_line_ == desired_first_line_;
   if ((direction != -1 && direction != 0 && direction != 1) ||
       (pending_view_id_ != 0 && !waiting_for_append) ||
-      pending_operation_id_ != 0 ||
+      pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
       pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
       deferred_edit_view_pending_ || lines_.empty() ||
       (extend_selection && direction == 0) ||

@@ -23,12 +23,15 @@ struct SessionUpdate final {
   bool save_finished = false;
   bool save_conflict = false;
   bool source_changed = false;
+  bool stream_finished = false;
+  bool stream_succeeded = false;
   bool source_failed = false;
   bool find_finished = false;
   bool find_found = false;
   bool find_match_not_displayable = false;
   CompletionKind operation = CompletionKind::view;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
+  std::uint64_t stream_bytes_written = 0;
   SourceError source_error = SourceError::none;
   EditResult edit_result = EditResult::io_error;
 };
@@ -81,6 +84,8 @@ class LargeDocumentSession final {
   RequestStatus revert();
   RequestStatus save_as(std::string_view path,
                        bool allow_overwrite = false);
+  RequestStatus stream_document_selection(int output_fd,
+                                          std::uint64_t *byte_length);
 
   const std::string &viewport_text() const { return viewport_text_; }
   bool viewport_ready() const { return !lines_.empty(); }
@@ -96,12 +101,15 @@ class LargeDocumentSession final {
   std::uint64_t revision() const { return revision_; }
   const std::string &source_path() const { return source_path_; }
   bool dirty() const { return dirty_; }
-  bool operation_pending() const { return pending_operation_id_ != 0; }
+  bool operation_pending() const {
+    return pending_operation_id_ != 0 || pending_stream_id_ != 0;
+  }
   bool can_accept_view_edits() const {
-    return viewport_editable() &&
+    return viewport_editable() && pending_stream_id_ == 0 &&
            (pending_operation_id_ == 0 || pending_edit_view_match_);
   }
   bool save_pending() const { return pending_save_id_ != 0; }
+  bool stream_pending() const { return pending_stream_id_ != 0; }
   bool search_pending() const {
     return pending_find_id_ != 0 || pending_find_view_;
   }
@@ -140,6 +148,8 @@ class LargeDocumentSession final {
   std::uint64_t pending_view_anchor_line_ = 0;
   std::uint64_t pending_operation_id_ = 0;
   std::uint64_t pending_save_id_ = 0;
+  std::uint64_t pending_stream_id_ = 0;
+  std::uint64_t pending_stream_length_ = 0;
   std::uint64_t pending_find_id_ = 0;
   Selection selection_{};
   DocumentSelection document_selection_{};

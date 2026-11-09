@@ -749,9 +749,21 @@ msgstr "Это выделение в длинной строке пока нел
 msgid "Line breaks cannot be inserted into a long-line selection yet."
 msgstr "Пока нельзя вставлять разрывы строк в выделение в длинной строке."
 
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to cut the selection."
+msgstr "Не удалось вырезать выделенный фрагмент."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to copy the selection."
+msgstr "Не удалось скопировать выделенный фрагмент."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Selection copied."
+msgstr "Выделенный фрагмент скопирован."
+
 #: src/editor_ui_large_document.cpp
-msgid "Copy and Cut are not available for selections beyond the visible text window yet."
-msgstr "Пока нельзя копировать и вырезать выделение за пределами видимой области текста."
+msgid "Selection cut."
+msgstr "Выделенный фрагмент вырезан."
 
 #: src/editor_ui_large_document.cpp
 msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."

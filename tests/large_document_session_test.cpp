@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -11,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <unistd.h>
 
 namespace {
 
@@ -1211,6 +1213,43 @@ int main(int argc, char **argv) {
       std::cerr << "select-all did not map the entire document to the viewport\n";
       return 1;
     }
+
+    const auto exported_path = normal_path.string() + ".selection-export";
+    const int exported_fd = open(exported_path.c_str(),
+                                 O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC,
+                                 0600);
+    std::uint64_t exported_size = 0;
+    if (exported_fd < 0 ||
+        session.stream_document_selection(exported_fd, &exported_size) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        exported_size != expected.size() || !session.stream_pending() ||
+        session.replace_document_selection("must not race clipboard export") ==
+            plainroot::editor::prototype::RequestStatus::queued) {
+      if (exported_fd >= 0) close(exported_fd);
+      std::filesystem::remove(exported_path);
+      std::cerr << "selection export was not streamed or allowed a racing edit\n";
+      return 1;
+    }
+    SessionUpdate exported;
+    const auto stream_deadline = std::chrono::steady_clock::now() + 10s;
+    while (!exported.stream_finished &&
+           std::chrono::steady_clock::now() < stream_deadline) {
+      (void)session.wait_for_update(10ms);
+      (void)session.take_update(&exported);
+    }
+    std::string exported_text(expected.size(), '\0');
+    const ssize_t exported_read =
+        pread(exported_fd, exported_text.data(), exported_text.size(), 0);
+    close(exported_fd);
+    std::filesystem::remove(exported_path);
+    if (!exported.stream_finished || !exported.stream_succeeded ||
+        exported.stream_bytes_written != expected.size() ||
+        exported_read != static_cast<ssize_t>(expected.size()) ||
+        exported_text != expected || session.stream_pending()) {
+      std::cerr << "selected document range was not exported exactly\n";
+      return 1;
+    }
+
     if (session.replace_document_selection("replacement\nsecond") !=
             plainroot::editor::prototype::RequestStatus::queued) {
       std::cerr << "select-all replacement was not queued\n";

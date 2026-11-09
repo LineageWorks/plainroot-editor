@@ -91,10 +91,18 @@ class EditorUi final {
   };
 
   struct OpenDocument final {
+    OpenDocument() = default;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    ~OpenDocument();
+#endif
     std::uint64_t id = 0;
     Document document;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     std::unique_ptr<prototype::LargeDocumentSession> large_document;
+    int pending_large_clipboard_fd = -1;
+    std::uint64_t pending_large_clipboard_bytes = 0;
+    bool pending_large_clipboard_cut = false;
+    bool pending_large_clipboard_cut_edit = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_first_view_started_at;
     std::optional<std::chrono::steady_clock::time_point>
@@ -316,6 +324,9 @@ class EditorUi final {
       float delta_y, uint8_t *handled);
   bool start_large_document(std::string path, bool replace_active);
   void dispatch_large_document_completions();
+  bool queue_large_document_clipboard(bool cut);
+  void complete_large_document_clipboard(
+      OpenDocument& opened, const prototype::SessionUpdate& update);
   void update_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);

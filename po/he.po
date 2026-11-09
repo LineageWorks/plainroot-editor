@@ -745,9 +745,21 @@ msgstr "עדיין אי אפשר לערוך את הבחירה הזאת בשור�
 msgid "Line breaks cannot be inserted into a long-line selection yet."
 msgstr "עדיין אי אפשר להוסיף מעברי שורה לבחירה בשורה ארוכה."
 
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to cut the selection."
+msgstr "לא ניתן לגזור את הבחירה."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Unable to copy the selection."
+msgstr "לא ניתן להעתיק את הבחירה."
+
+#: src/editor_ui_large_document_clipboard.cpp
+msgid "Selection copied."
+msgstr "הבחירה הועתקה."
+
 #: src/editor_ui_large_document.cpp
-msgid "Copy and Cut are not available for selections beyond the visible text window yet."
-msgstr "עדיין אי אפשר להעתיק או לגזור בחירות שחורגות מחלון הטקסט הגלוי."
+msgid "Selection cut."
+msgstr "הבחירה נגזרה."
 
 #: src/editor_ui_large_document.cpp
 msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
