@@ -93,7 +93,7 @@ int main(int argc, char **argv) {
 
     const auto edit_started = std::chrono::steady_clock::now();
     std::uint64_t edit_id = 0;
-    ok &= check(source.request_replace(0, 1, "X", 1, &edit_id) ==
+    ok &= check(source.request_replace(0, 1, "X", 1, &edit_id, 1, 16) ==
                     RequestStatus::queued,
                 "queue a visible-prefix edit during background indexing");
     ViewCompletion edit;
@@ -105,6 +105,10 @@ int main(int argc, char **argv) {
                     edit.edit.document_revision == 2 &&
                     !edit.edit.line_count_exact,
                 "partial-index edit commits with a provisional line count");
+    ok &= check(edit.viewport_included && edit.first_line == 1 &&
+                    !edit.lines.empty() &&
+                    edit.lines.front().utf8 == "X123456789abcdef",
+                "partial-index edit returns its bounded updated viewport row");
     ok &= check(edit_elapsed < 2s,
                 "edit completion does not wait for a full 128 MiB scan");
 

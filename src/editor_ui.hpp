@@ -101,6 +101,8 @@ class EditorUi final {
         profile_interaction_started_at;
     std::vector<double> profile_interaction_navigation_ms;
     std::vector<double> profile_interaction_edit_ms;
+    std::string profile_interaction_expected_view;
+    bool profile_pending_view_edit_started = false;
     bool large_document_restore_focus_after_edit = false;
     std::uint32_t large_search_progress_percent = 0;
     bool large_search_progress_shown = false;
@@ -262,6 +264,9 @@ class EditorUi final {
   bool start_large_document(std::string path, bool replace_active);
   void dispatch_large_document_completions();
   void update_large_document_interaction_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session,
+      const prototype::SessionUpdate* update);
+  void update_large_document_pending_view_edit_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
   void advance_large_document_interaction_profile(

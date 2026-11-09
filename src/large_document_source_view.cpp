@@ -10,6 +10,7 @@
 namespace plainroot::editor::prototype {
 using detail::accept_utf8_byte;
 using detail::kScanChunkBytes;
+using detail::kSparseLineStride;
 
 SourceError LargeDocumentSource::read_view(const Request &request,
                                            ViewCompletion *completion) {
@@ -28,9 +29,6 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   }
   if (request.first_line > known_lines && current_progress.line_count_exact)
     return SourceError::out_of_range;
-  if (request.first_line > current_progress.indexed_line_starts &&
-      !current_progress.index_complete)
-    return SourceError::out_of_range;
   const std::uint64_t last_requested =
       request.first_line + static_cast<std::uint64_t>(request.line_count) - 1;
   const std::uint64_t completed_lines =
@@ -44,7 +42,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       utf8_remaining_ == 0;
   const std::uint64_t available_lines =
       current_row_is_placeholder ? next_line_number_ : completed_lines;
-  const std::uint64_t last_line = std::min(last_requested, available_lines);
+  const std::uint64_t last_line =
+      std::min(last_requested, std::max(available_lines, request.first_line));
   completion->range_complete = last_requested <= completed_lines ||
                                (current_progress.index_complete &&
                                 last_line == known_lines);
@@ -57,6 +56,10 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   if (anchor_after == anchors_.begin())
     return SourceError::io_error;
   const Anchor anchor = *(anchor_after - 1);
+  if (!current_progress.index_complete &&
+      request.first_line > current_progress.indexed_line_starts &&
+      request.first_line - anchor.line_number > kSparseLineStride)
+    return SourceError::out_of_range;
   auto oversized_after = std::lower_bound(
       oversized_lines_.begin(), oversized_lines_.end(), anchor.line_number,
       [](const OversizedLine &line, std::uint64_t number) {
@@ -65,6 +68,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
 
   std::int32_t native_error = 0;
   std::uint64_t byte_offset = anchor.byte_offset;
+  std::size_t current_bytes = 0;
   for (std::uint64_t line_number = anchor.line_number;; ++line_number) {
     if (oversized_after != oversized_lines_.end() &&
         oversized_after->line_number == line_number) {
@@ -103,13 +107,11 @@ SourceError LargeDocumentSource::read_view(const Request &request,
     }
 
     if (line_number >= request.first_line) {
-      std::size_t current_bytes = 0;
-      for (const auto &line : completion->lines)
-        current_bytes += line.utf8.size();
       if (text.size() > kMaximumResultBytes - current_bytes) {
         text.clear();
         oversized = true;
       }
+      current_bytes += text.size();
       completion->lines.push_back(
           {line_number, byte_offset, line_byte_length, oversized,
            std::move(text)});
