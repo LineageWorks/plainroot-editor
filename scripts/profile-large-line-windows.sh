@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
+BUILD_ROOT="$WORKSPACE_ROOT/build"
+EDITOR="$BUILD_ROOT/plainroot-editor/plainroot-editor"
+PROFILE_DIR="$BUILD_ROOT/large-document-measurements/line-window-profile"
+FIXTURE_DIR="$PROFILE_DIR/fixtures"
+FIXTURE="$FIXTURE_DIR/oversized-single-line.txt"
+LOG_DIR="$PROFILE_DIR/runs"
+
+if [[ ! -x "$EDITOR" ]]; then
+  printf 'error: editor is not built: %s\n' "$EDITOR" >&2
+  exit 2
+fi
+
+python3 "$EDITOR_ROOT/scripts/generate-large-document-workloads.py" \
+  --output-dir "$FIXTURE_DIR" --large-mib 16 --dense-mib 16
+mkdir -p -- "$LOG_DIR"
+
+for ((run = 1; run <= 30; ++run)); do
+  log_file="$LOG_DIR/run-$run.log"
+  if ! env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
+      "$EDITOR" "$FIXTURE" >"$log_file" 2>&1; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u failed\n' "$run" >&2
+    exit 1
+  fi
+  if ! rg -q -F \
+      'op=line-window-key-profile success=1 enter_guard=1 shift_enter_guard=1' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not complete\n' "$run" >&2
+    exit 1
+  fi
+done
+
+python3 - "$LOG_DIR" "$FIXTURE" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+log_dir = Path(sys.argv[1])
+fixture = Path(sys.argv[2])
+steps = {name: [] for name in ("enter", "right", "left")}
+pattern = re.compile(
+    r"step=(enter|right|left) success=1 elapsed_ms=([0-9.]+) text_bytes=8192"
+)
+for run in range(1, 31):
+    log_path = log_dir / f"run-{run}.log"
+    for step, duration in pattern.findall(log_path.read_text()):
+        steps[step].append(float(duration))
+
+print(
+    f"profile=large-line-window runs=30 fixture_bytes={fixture.stat().st_size} "
+    "editable_window_bytes=8192"
+)
+for step, durations in steps.items():
+    if len(durations) != 30:
+        print(
+            f"error: step={step} expected=30 actual={len(durations)} "
+            f"logs={log_dir}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    durations.sort()
+
+    def nearest_rank(percentile: int) -> float:
+        index = max(0, (len(durations) * percentile + 99) // 100 - 1)
+        return durations[index]
+
+    print(
+        f"step={step} samples=30 p50_ms={nearest_rank(50):.3f} "
+        f"p95_ms={nearest_rank(95):.3f} p99_ms={nearest_rank(99):.3f} "
+        f"max_ms={durations[-1]:.3f}"
+    )
+print(f"per_run_logs={log_dir}")
+PY

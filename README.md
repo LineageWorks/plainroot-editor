@@ -154,13 +154,19 @@ UI dispatch and window refresh, not compositor presentation latency. Prepare a
 
 ```sh
 python3 ./plainroot-editor/scripts/generate-large-document-workloads.py \
-  --output-dir ./build/large-document-measurements/fixtures \
+  --output-dir ./build/large-document-measurements/line-window-profile/fixtures \
   --large-mib 16 --dense-mib 16
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
   just debug-session -- ./build/plainroot-editor/plainroot-editor \
-  ./build/large-document-measurements/fixtures/oversized-single-line.txt
+  ./build/large-document-measurements/line-window-profile/fixtures/oversized-single-line.txt
 ```
+
+For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run
+`just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh`.
+The script prepares an isolated profile fixture and writes per-run logs under
+`build/large-document-measurements/line-window-profile/runs/`, preserving other
+generated measurement fixtures.
 
 To profile interactive search cancellation, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another
