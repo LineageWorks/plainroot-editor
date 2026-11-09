@@ -3,10 +3,9 @@
 #include "large_document_piece_table_prototype.hpp"
 
 #include <algorithm>
-#include <array>
 #include <limits>
-#include <span>
-#include <vector>
+#include <mutex>
+#include <string_view>
 
 namespace plainroot::editor::prototype {
 
@@ -17,25 +16,6 @@ SourceError LargeDocumentSource::process_replace_all_request(
 
   const std::string_view needle(request.search_text);
   const std::uint64_t document_bytes = editable_->size_bytes();
-  std::vector<std::size_t> prefix;
-  std::vector<std::uint64_t> offsets;
-  try {
-    prefix.resize(needle.size());
-    const std::uint64_t possible = document_bytes / needle.size();
-    offsets.reserve(static_cast<std::size_t>(std::min<std::uint64_t>(
-        possible, LargeDocumentPieceTable::kMaximumReplaceAllMatches)));
-  } catch (...) {
-    completion->edit.result = EditResult::out_of_memory;
-    completion->edit.document_revision = document_revision_;
-    return SourceError::out_of_memory;
-  }
-  for (std::size_t index = 1, matched = 0; index < needle.size(); ++index) {
-    while (matched > 0 && needle[index] != needle[matched])
-      matched = prefix[matched - 1];
-    if (needle[index] == needle[matched]) ++matched;
-    prefix[index] = matched;
-  }
-
   {
     std::lock_guard lock(mutex_);
     if (active_find_request_id_ != request.request_id || stop_requested_ ||
@@ -46,81 +26,57 @@ SourceError LargeDocumentSource::process_replace_all_request(
     progress_.search_bytes_total = document_bytes;
   }
 
-  std::array<char, detail::kScanChunkBytes> buffer{};
-  std::size_t matched = 0;
-  std::uint64_t byte_offset = 0;
+  completion->search_bytes_scanned = 0;
   std::uint64_t last_reported = 0;
-  const auto publish_progress = [&](bool force) {
-    constexpr std::uint64_t interval = 1024 * 1024;
-    if (!force && completion->search_bytes_scanned - last_reported < interval)
-      return;
+  bool cancelled = false;
+  const auto report_progress = [&](std::uint64_t scanned,
+                                   std::uint64_t total) {
+    bool should_wake = false;
     {
       std::lock_guard lock(mutex_);
-      if (active_find_request_id_ != request.request_id) return;
-      progress_.search_bytes_scanned = completion->search_bytes_scanned;
-      progress_.search_bytes_total = document_bytes;
+      if (active_find_request_id_ != request.request_id || stop_requested_ ||
+          cancel_active_find_) {
+        cancelled = true;
+        return false;
+      }
+      constexpr std::uint64_t interval = 1024 * 1024;
+      if (scanned == 0 || scanned == total || scanned - last_reported >= interval) {
+        progress_.search_bytes_scanned = scanned;
+        progress_.search_bytes_total = total;
+        last_reported = scanned;
+        should_wake = true;
+      }
     }
-    last_reported = completion->search_bytes_scanned;
-    notify_wakeup();
+    completion->search_bytes_scanned = scanned;
+    if (should_wake) notify_wakeup();
+    return true;
+  };
+  const auto commit_gate = [&] {
+    std::lock_guard lock(mutex_);
+    if (active_find_request_id_ != request.request_id || stop_requested_ ||
+        cancel_active_find_) {
+      cancelled = true;
+      return false;
+    }
+    /* A cancellation arriving after this gate is too late: the worker has
+     * finished all fallible preparation and is entering the atomic commit. */
+    active_find_request_id_ = 0;
+    cancel_active_find_ = false;
+    return true;
   };
 
-  while (byte_offset < document_bytes) {
-    {
-      std::lock_guard lock(mutex_);
-      if (stop_requested_ || cancel_active_find_ ||
-          active_find_request_id_ != request.request_id)
-        return SourceError::cancelled;
-    }
-    const std::size_t requested = static_cast<std::size_t>(
-        std::min<std::uint64_t>(buffer.size(), document_bytes - byte_offset));
-    std::size_t bytes_read = 0;
-    std::int32_t native_error = 0;
-    const SourceError read_error = editable_->read(
-        byte_offset, std::span<char>(buffer.data(), requested), &bytes_read,
-        &native_error);
-    if (read_error != SourceError::none || bytes_read == 0) {
-      completion->native_error = native_error;
-      completion->edit.result = EditResult::io_error;
-      completion->edit.document_revision = document_revision_;
-      return read_error == SourceError::none ? SourceError::io_error
-                                             : read_error;
-    }
-
-    for (std::size_t index = 0; index < bytes_read; ++index) {
-      const char value = buffer[index];
-      ++completion->search_bytes_scanned;
-      while (matched > 0 && value != needle[matched])
-        matched = prefix[matched - 1];
-      if (value == needle[matched]) ++matched;
-      if (matched != needle.size()) continue;
-      const std::uint64_t match_end = byte_offset + index + 1;
-      offsets.push_back(match_end - needle.size());
-      if (offsets.size() > LargeDocumentPieceTable::kMaximumReplaceAllMatches) {
-        completion->edit.result = EditResult::limit_exceeded;
-        completion->edit.document_revision = document_revision_;
-        completion->edit.document_bytes = document_bytes;
-        return SourceError::result_too_large;
-      }
-      matched = 0;
-    }
-    byte_offset += bytes_read;
-    publish_progress(false);
-  }
-  completion->search_bytes_scanned = document_bytes;
-  publish_progress(true);
+  completion->edit = editable_->replace_all(
+      needle, request.inserted, request.document_revision, report_progress,
+      commit_gate, &cancelled, &completion->native_error);
+  if (cancelled) return SourceError::cancelled;
 
   {
     std::lock_guard lock(mutex_);
-    if (stop_requested_ || cancel_active_find_ ||
-        active_find_request_id_ != request.request_id)
-      return SourceError::cancelled;
-    completion->edit = editable_->replace_all(
-        offsets, needle.size(), request.inserted, request.document_revision);
-    active_find_request_id_ = 0;
-    cancel_active_find_ = false;
+    if (active_find_request_id_ == request.request_id)
+      active_find_request_id_ = 0;
   }
   completion->document_revision = completion->edit.document_revision;
-  completion->match_found = !offsets.empty();
+  completion->match_found = completion->edit.match_count != 0;
   if (completion->edit.result != EditResult::applied) {
     switch (completion->edit.result) {
     case EditResult::stale_revision:

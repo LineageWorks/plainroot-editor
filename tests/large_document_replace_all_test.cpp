@@ -105,10 +105,9 @@ bool test_piece_table_snapshots() {
         return plainroot::editor::prototype::SourceError::none;
       });
   table.set_line_count(3);
-  const std::vector<std::uint64_t> offsets{0, 4, 8};
-  const auto replaced = table.replace_all(offsets, 3, "owl", 1);
+  const auto replaced = table.replace_all("cat", "owl", 1);
   if (!check(replaced.result == EditResult::applied && replaced.undoable &&
-                 replaced.match_count == offsets.size() &&
+                 replaced.match_count == 3 &&
                  table.revision() == 2 && read_table(table) ==
                      "owl\nowl\nowl",
              "Replace All did not atomically update the piece table"))
@@ -126,36 +125,84 @@ bool test_piece_table_snapshots() {
              "Replace All snapshot could not be redone"))
     return false;
 
-  const auto unchanged = table.replace_all({}, 3, "fox", redone.document_revision);
+  const auto unchanged =
+      table.replace_all("not-present", "fox", redone.document_revision);
   if (!check(unchanged.result == EditResult::applied && unchanged.no_op &&
                  !unchanged.undoable && table.revision() == 4 &&
                  read_table(table) == "owl\nowl\nowl",
              "A zero-match Replace All changed document state"))
     return false;
 
-  std::string capped_source(LargeDocumentPieceTable::kMaximumReplaceAllMatches +
-                                1,
-                            'x');
-  LargeDocumentPieceTable capped(
-      capped_source.size(),
-      [&capped_source](std::uint64_t offset, std::span<char> output,
-                       std::size_t *bytes_read, std::int32_t *) {
-        if (bytes_read == nullptr || offset > capped_source.size())
+  std::string many_match_source(32768, 'x');
+  LargeDocumentPieceTable many_matches(
+      many_match_source.size(),
+      [&many_match_source](std::uint64_t offset, std::span<char> output,
+                           std::size_t *bytes_read, std::int32_t *) {
+        if (bytes_read == nullptr || offset > many_match_source.size())
           return plainroot::editor::prototype::SourceError::out_of_range;
         const std::size_t count = std::min<std::size_t>(
             output.size(),
-            capped_source.size() - static_cast<std::size_t>(offset));
-        std::memcpy(output.data(), capped_source.data() + offset, count);
+            many_match_source.size() - static_cast<std::size_t>(offset));
+        std::memcpy(output.data(), many_match_source.data() + offset, count);
         *bytes_read = count;
         return plainroot::editor::prototype::SourceError::none;
       });
-  std::vector<std::uint64_t> too_many(capped_source.size());
-  for (std::size_t index = 0; index < too_many.size(); ++index)
-    too_many[index] = index;
-  const auto rejected = capped.replace_all(too_many, 1, "y", 1);
+  const auto replaced_many = many_matches.replace_all("x", "y", 1);
+  if (!check(replaced_many.result == EditResult::applied &&
+                 replaced_many.match_count == many_match_source.size() &&
+                 many_matches.revision() == 2 &&
+                 read_table(many_matches) ==
+                     std::string(many_match_source.size(), 'y'),
+             "Replace All retained the previous 32,767-match ceiling"))
+    return false;
+
+  std::string too_many_pieces_source(
+      LargeDocumentPieceTable::kMaximumPieces + 1, 'x');
+  LargeDocumentPieceTable too_many_pieces(
+      too_many_pieces_source.size(),
+      [&too_many_pieces_source](std::uint64_t offset,
+                                std::span<char> output,
+                                std::size_t *bytes_read, std::int32_t *) {
+        if (bytes_read == nullptr || offset > too_many_pieces_source.size())
+          return plainroot::editor::prototype::SourceError::out_of_range;
+        const std::size_t count = std::min<std::size_t>(
+            output.size(), too_many_pieces_source.size() -
+                              static_cast<std::size_t>(offset));
+        std::memcpy(output.data(), too_many_pieces_source.data() + offset,
+                    count);
+        *bytes_read = count;
+        return plainroot::editor::prototype::SourceError::none;
+      });
+  const auto rejected = too_many_pieces.replace_all("x", "y", 1);
   if (!check(rejected.result == EditResult::limit_exceeded &&
-                 capped.revision() == 1 && read_table(capped) == capped_source,
-             "An over-limit Replace All partially modified the document"))
+                 too_many_pieces.revision() == 1 &&
+                 read_table(too_many_pieces) == too_many_pieces_source,
+             "A piece-limit Replace All partially modified the document"))
+    return false;
+
+  bool cancelled = false;
+  std::string cancel_source(2 * 64 * 1024, 'q');
+  LargeDocumentPieceTable cancelled_table(
+      cancel_source.size(),
+      [&cancel_source](std::uint64_t offset, std::span<char> output,
+                       std::size_t *bytes_read, std::int32_t *) {
+        if (bytes_read == nullptr || offset > cancel_source.size())
+          return plainroot::editor::prototype::SourceError::out_of_range;
+        const std::size_t count = std::min<std::size_t>(
+            output.size(), cancel_source.size() -
+                              static_cast<std::size_t>(offset));
+        std::memcpy(output.data(), cancel_source.data() + offset, count);
+        *bytes_read = count;
+        return plainroot::editor::prototype::SourceError::none;
+      });
+  const auto cancelled_result = cancelled_table.replace_all(
+      "q", "r", 1,
+      [](std::uint64_t scanned, std::uint64_t) { return scanned == 0; }, {},
+      &cancelled);
+  if (!check(cancelled && cancelled_result.result == EditResult::not_ready &&
+                 cancelled_table.revision() == 1 &&
+                 read_table(cancelled_table) == cancel_source,
+             "Cancelled streaming Replace All changed the document"))
     return false;
   return true;
 }

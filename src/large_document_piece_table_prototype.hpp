@@ -21,11 +21,13 @@ class LargeDocumentPieceTable final {
 public:
   using OriginalRead = std::function<SourceError(
       std::uint64_t, std::span<char>, std::size_t *, std::int32_t *)>;
+  using ReplaceAllProgressCallback =
+      std::function<bool(std::uint64_t scanned, std::uint64_t total)>;
+  using ReplaceAllCommitGate = std::function<bool()>;
 
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumAddedBytes = 12 * 1024 * 1024;
   static constexpr std::size_t kMaximumPieces = 65536;
-  static constexpr std::size_t kMaximumReplaceAllMatches = 32767;
   /* The active history payload is charged once. Undo and redo vectors can
    * retain descriptor capacity simultaneously, so this leaves room for both. */
   static constexpr std::size_t kHistoryBudgetBytes = 4 * 1024 * 1024;
@@ -39,10 +41,12 @@ public:
   EditCompletion replace(std::uint64_t offset, std::uint64_t remove_bytes,
                          std::string_view inserted,
                          std::uint64_t expected_revision);
-  EditCompletion replace_all(std::span<const std::uint64_t> match_offsets,
-                             std::uint64_t match_bytes,
-                             std::string_view replacement,
-                             std::uint64_t expected_revision);
+  EditCompletion replace_all(
+      std::string_view needle, std::string_view replacement,
+      std::uint64_t expected_revision,
+      const ReplaceAllProgressCallback &progress = {},
+      const ReplaceAllCommitGate &commit_gate = {}, bool *cancelled = nullptr,
+      std::int32_t *native_error = nullptr);
   EditCompletion undo(std::uint64_t expected_revision);
   EditCompletion redo(std::uint64_t expected_revision);
 
