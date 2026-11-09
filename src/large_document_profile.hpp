@@ -40,6 +40,21 @@ inline bool large_document_profile_pending_view_edit() {
   return setting == "1" || setting == "true";
 }
 
+inline std::uint32_t large_document_profile_pending_view_edit_row() {
+  if (!large_document_profile_enabled()) return 1;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT_ROW");
+  if (value == nullptr) return 1;
+  const std::string_view setting(value);
+  std::uint32_t row = 0;
+  const auto parsed =
+      std::from_chars(setting.data(), setting.data() + setting.size(), row);
+  if (parsed.ec != std::errc{} || parsed.ptr != setting.data() + setting.size() ||
+      row == 0 || row > 64)
+    return 0;
+  return row;
+}
+
 inline std::uint64_t large_document_profile_interaction_count() {
   if (!large_document_profile_enabled()) return 0;
   const char *value =

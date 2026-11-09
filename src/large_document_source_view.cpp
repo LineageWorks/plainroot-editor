@@ -40,10 +40,10 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       scan_offset_ >= current_line_start_ &&
       scan_offset_ - current_line_start_ > kMaximumLineBytes &&
       utf8_remaining_ == 0;
-  const std::uint64_t available_lines =
-      current_row_is_placeholder ? next_line_number_ : completed_lines;
   const std::uint64_t last_line =
-      std::min(last_requested, std::max(available_lines, request.first_line));
+      current_progress.index_complete
+          ? std::min(last_requested, known_lines)
+          : last_requested;
   completion->range_complete = last_requested <= completed_lines ||
                                (current_progress.index_complete &&
                                 last_line == known_lines);
@@ -97,13 +97,29 @@ SourceError LargeDocumentSource::read_view(const Request &request,
     std::uint64_t next_byte_offset = byte_offset;
     std::uint64_t line_byte_length = 0;
     bool oversized = false;
+    bool line_complete = false;
     const SourceError error = read_line(
         byte_offset, &text, &next_byte_offset, &line_byte_length, &oversized,
-        &native_error, line_number >= request.first_line);
+        &line_complete, &native_error, line_number >= request.first_line);
     if (error != SourceError::none) {
       completion->native_error = native_error;
       completion->lines.clear();
       return error;
+    }
+
+    if (byte_offset == editable_->size_bytes() &&
+        next_byte_offset == byte_offset && line_byte_length == 0 &&
+        line_number > next_line_number_)
+      break;
+
+    if (!line_complete) {
+      if (line_number < request.first_line) {
+        completion->lines.clear();
+        return SourceError::out_of_range;
+      }
+      completion->lines.push_back(
+          {line_number, byte_offset, 0, true, {}});
+      break;
     }
 
     if (line_number >= request.first_line) {
@@ -129,14 +145,17 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
                                            std::uint64_t *next_byte_offset,
                                            std::uint64_t *line_byte_length,
                                            bool *oversized,
+                                           bool *line_complete,
                                            std::int32_t *native_error,
                                            bool retain_text) {
   if (line == nullptr || next_byte_offset == nullptr ||
-      line_byte_length == nullptr || oversized == nullptr)
+      line_byte_length == nullptr || oversized == nullptr ||
+      line_complete == nullptr)
     return SourceError::io_error;
   line->clear();
   *line_byte_length = 0;
   *oversized = false;
+  *line_complete = false;
   if (editable_ == nullptr || byte_offset > editable_->size_bytes())
     return SourceError::out_of_range;
 
@@ -156,6 +175,7 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
       *next_byte_offset = pending_carriage_return
                               ? carriage_return_offset + 1
                               : buffer_offset;
+      *line_complete = true;
       return SourceError::none;
     }
     const SourceError read_error = editable_->read(
@@ -175,9 +195,11 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
       if (pending_carriage_return) {
         if (value == '\n') {
           *next_byte_offset = offset + 1;
+          *line_complete = true;
           return SourceError::none;
         }
         *next_byte_offset = offset;
+        *line_complete = true;
         return SourceError::none;
       }
 
@@ -186,18 +208,19 @@ SourceError LargeDocumentSource::read_line(std::uint64_t byte_offset,
         carriage_return_offset = offset;
       } else if (value == '\n') {
         *next_byte_offset = offset + 1;
+        *line_complete = true;
         return SourceError::none;
       } else {
         if (*line_byte_length == std::numeric_limits<std::uint64_t>::max())
           return SourceError::io_error;
         ++*line_byte_length;
+        if (*line_byte_length > kMaximumLineBytes) {
+          *oversized = true;
+          *next_byte_offset = offset + 1;
+          return SourceError::none;
+        }
         if (retain_text && !*oversized) {
-          if (line->size() == kMaximumLineBytes) {
-            *oversized = true;
-            line->clear();
-          } else {
-            line->push_back(static_cast<char>(value));
-          }
+          line->push_back(static_cast<char>(value));
         }
       }
     }

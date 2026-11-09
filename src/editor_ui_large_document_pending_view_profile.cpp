@@ -32,7 +32,14 @@ void EditorUi::update_large_document_pending_view_edit_profile(
       return;
 
     const std::string& viewport = session.viewport_text();
+    const auto requested_row =
+        prototype::large_document_profile_pending_view_edit_row();
+    if (requested_row == 0) {
+      abort_profile("invalid_visible_row");
+      return;
+    }
     std::size_t editable_offset = std::string::npos;
+    std::uint32_t editable_row = 0;
     std::size_t line_start = 0;
     while (line_start < viewport.size()) {
       const auto newline = viewport.find('\n', line_start);
@@ -42,8 +49,11 @@ void EditorUi::update_large_document_pending_view_edit_profile(
       const std::string_view line(viewport.data() + line_start,
                                   line_end - line_start);
       if (!line.empty() && line != "\xe2\x80\xa6") {
-        editable_offset = line_start;
-        break;
+        ++editable_row;
+        if (editable_row == requested_row) {
+          editable_offset = line_start;
+          break;
+        }
       }
       if (newline == std::string::npos) break;
       line_start = newline + 1;
@@ -87,10 +97,11 @@ void EditorUi::update_large_document_pending_view_edit_profile(
 
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
-                 "op=pending-view-edit-start line=%llu "
+                 "op=pending-view-edit-start line=%llu visible_row=%u "
                  "source_bytes=%llu bytes_scanned=%llu "
                  "viewport_pending=1 viewport_editable=1 edit_bytes=%zu\n",
                  static_cast<unsigned long long>(session.first_line()),
+                 requested_row,
                  static_cast<unsigned long long>(progress.source_size_bytes),
                  static_cast<unsigned long long>(progress.bytes_scanned),
                  opened.profile_interaction_insert_text.size());

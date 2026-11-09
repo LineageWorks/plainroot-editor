@@ -129,7 +129,10 @@ each edited row within the prototype's 8 KiB per-line limit.
 To profile an edit while an appended viewport is pending, also set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT=1`. The real-window
 driver edits a visible row as soon as the page is editable and indexing is
-still in progress, then verifies that the updated row reaches the UI.
+still in progress, then verifies that the updated row reaches the UI. By
+default it edits the first non-placeholder row; set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT_ROW` to a 1-based
+editable row number (up to 64) to exercise another row in the viewport.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true

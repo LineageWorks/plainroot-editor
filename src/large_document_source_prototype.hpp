@@ -267,7 +267,8 @@ private:
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
                         std::uint64_t *line_byte_length, bool *oversized,
-                        std::int32_t *native_error, bool retain_text);
+                        bool *line_complete, std::int32_t *native_error,
+                        bool retain_text);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
   void publish_failure(SourceError error, std::int32_t native_error);
   void complete_request(ViewCompletion completion);

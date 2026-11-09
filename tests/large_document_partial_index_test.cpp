@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -16,6 +17,7 @@ using plainroot::editor::prototype::EditResult;
 using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SourceError;
+using plainroot::editor::prototype::SourceProgress;
 using plainroot::editor::prototype::ViewCompletion;
 
 bool check(bool condition, std::string_view message) {
@@ -40,6 +42,40 @@ bool make_fixture(const std::filesystem::path &path) {
     written += static_cast<std::uint64_t>(count);
   }
   return true;
+}
+
+bool make_long_line_fixture(const std::filesystem::path &path,
+                            std::uint64_t *later_row_offset) {
+  constexpr std::uint64_t kLongLineBytes = 12ULL * 1024 * 1024;
+  std::array<char, 64 * 1024> chunk{};
+  chunk.fill('L');
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) return false;
+
+  std::uint64_t prefix_bytes = 0;
+  for (std::uint32_t row = 0; row < 14; ++row) {
+    if (row == 13 && later_row_offset != nullptr)
+      *later_row_offset = prefix_bytes;
+    std::string line = "visible row ";
+    if (row < 10) line.push_back('0');
+    line += std::to_string(row);
+    line.push_back('\n');
+    output.write(line.data(), static_cast<std::streamsize>(line.size()));
+    if (!output) return false;
+    prefix_bytes += line.size();
+  }
+
+  for (std::uint64_t written = 0; written < kLongLineBytes;) {
+    const auto count = static_cast<std::streamsize>(
+        std::min<std::uint64_t>(chunk.size(), kLongLineBytes - written));
+    output.write(chunk.data(), count);
+    if (!output) return false;
+    written += static_cast<std::uint64_t>(count);
+  }
+  output.put('\n');
+  for (std::uint32_t row = 0; row < 64; ++row)
+    output << "tail row " << row << '\n';
+  return static_cast<bool>(output);
 }
 
 bool await_request(LargeDocumentSource &source, std::uint64_t request_id,
@@ -77,6 +113,9 @@ int main(int argc, char **argv) {
 
   const std::filesystem::path fixture =
       std::filesystem::path(argv[1]) / "large-document-partial-index.txt";
+  const std::filesystem::path long_line_fixture =
+      std::filesystem::path(argv[1]) /
+      "large-document-partial-long-line.txt";
   if (!check(make_fixture(fixture), "write 128 MiB UTF-8 fixture")) return 1;
 
   bool ok = true;
@@ -136,7 +175,57 @@ int main(int argc, char **argv) {
     source.stop();
   }
 
+  std::uint64_t later_row_offset = 0;
+  ok &= check(make_long_line_fixture(long_line_fixture, &later_row_offset),
+              "write visible rows followed by a 12 MiB physical line");
+  if (ok) {
+    LargeDocumentSource source(long_line_fixture.string());
+    ok &= check(source.start(), "start the large-line file-backed worker");
+
+    ViewCompletion initial;
+    ok &= check(request_lines(source, 1, &initial),
+                "read visible rows and a bounded oversized-line placeholder");
+    ok &= check(initial.error == SourceError::none &&
+                    initial.lines.size() == 15 &&
+                    initial.lines.back().oversized &&
+                    initial.lines.back().byte_length == 0,
+                "large line becomes an elision row without reading its tail");
+
+    const auto scan_deadline = std::chrono::steady_clock::now() + 2s;
+    SourceProgress progress;
+    do {
+      source.wait_for_completion(2ms);
+      progress = source.progress();
+    } while (progress.bytes_scanned <= later_row_offset &&
+             !progress.index_complete &&
+             std::chrono::steady_clock::now() < scan_deadline);
+    ok &= check(progress.bytes_scanned > later_row_offset &&
+                    !progress.index_complete,
+                "index remains partial when a later visible row is edited");
+
+    const auto edit_started = std::chrono::steady_clock::now();
+    std::uint64_t edit_id = 0;
+    ok &= check(source.request_replace(later_row_offset, 0, "X", 1, &edit_id,
+                                       1, 16) == RequestStatus::queued,
+                "queue an edit in the last visible row during partial indexing");
+    ViewCompletion edit;
+    ok &= check(await_request(source, edit_id, &edit),
+                "receive the later-row edit with its viewport");
+    const auto edit_elapsed = std::chrono::steady_clock::now() - edit_started;
+    ok &= check(edit.edit.result == EditResult::applied &&
+                    edit.error == SourceError::none && edit.viewport_included &&
+                    edit.lines.size() == 15 &&
+                    edit.lines[13].utf8 == "Xvisible row 13" &&
+                    edit.lines.back().oversized &&
+                    edit.lines.back().byte_length == 0,
+                "edited later row and surrounding elision remain in viewport");
+    ok &= check(edit_elapsed < 2s,
+                "later-row edit does not scan the 12 MiB line to its end");
+    source.stop();
+  }
+
   std::error_code ignored;
   std::filesystem::remove(fixture, ignored);
+  std::filesystem::remove(long_line_fixture, ignored);
   return ok ? 0 : 1;
 }
