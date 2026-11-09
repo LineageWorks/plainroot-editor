@@ -184,7 +184,8 @@ PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS=25 \
 
 The profile checks placeholder expansion, adjacent-window navigation, the
 unsupported newline guards, one text insertion through the focused text area,
-and asynchronous Save through the editor UI. It then attempts Save As to a
+and that undo and redo restore the expected viewport and caret. It then
+exercises asynchronous Save through the editor UI and attempts Save As to a
 pre-existing target, verifies that the conflict preserves the target and
 retains the editable document, and follows the normal Save action to confirm
 the explicit overwrite. The profile drives the existing save path directly;

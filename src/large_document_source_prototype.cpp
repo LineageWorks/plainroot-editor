@@ -406,6 +406,11 @@ void LargeDocumentSource::worker_main() {
           completion.edit.document_revision = document_revision_;
           completion.error = SourceError::io_error;
         } else {
+          const SourceProgress previous =
+              request.kind == Request::Kind::undo ||
+                      request.kind == Request::Kind::redo
+                  ? progress()
+                  : SourceProgress{};
           if (request.kind == Request::Kind::undo) {
             completion.edit = editable_->undo(request.document_revision);
           } else if (request.kind == Request::Kind::revert) {
@@ -417,9 +422,20 @@ void LargeDocumentSource::worker_main() {
           switch (completion.edit.result) {
           case EditResult::applied:
             document_revision_ = completion.edit.document_revision;
-            completion.error = request.kind == Request::Kind::revert
-                                   ? reset_index_after_revert()
-                                   : repair_index_after_edit(completion.edit);
+            if (request.kind == Request::Kind::revert) {
+              completion.error = reset_index_after_revert();
+            } else if (request.kind == Request::Kind::undo ||
+                       request.kind == Request::Kind::redo) {
+              OversizedLine line;
+              const auto plan = plan_oversized_line_history_edit(
+                  completion.edit, previous, &line);
+              completion.error =
+                  plan == OversizedEditPlan::flat_content
+                      ? repair_flat_oversized_line_edit(line, completion.edit)
+                      : repair_index_after_edit(completion.edit);
+            } else {
+              completion.error = repair_index_after_edit(completion.edit);
+            }
             break;
           case EditResult::stale_revision:
             completion.error = SourceError::stale_revision;

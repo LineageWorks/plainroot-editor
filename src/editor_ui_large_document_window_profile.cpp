@@ -321,6 +321,7 @@ void EditorUi::update_large_document_line_window_profile(
     }
     const std::size_t edit_cursor =
         opened.profile_line_window_row_start + line.size() / 2;
+    opened.profile_line_window_original_view = viewport_before;
     opened.profile_line_window_expected_cursor = edit_cursor + 1;
     if (!set_selection(edit_cursor)) {
       fail("edit_selection_failed");
@@ -396,6 +397,52 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("edit", session.viewport_text().size());
+    begin_action();
+    activate_button(undo_button_);
+    if (!session.operation_pending()) {
+      fail("undo_was_not_queued");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_undo;
+    return;
+  }
+
+  case Phase::waiting_for_undo: {
+    if (session.operation_pending() || session.viewport_pending())
+      return;
+    const Selection selection = session.selection();
+    if (!session.dirty() ||
+        !session.line_window_active_at(opened.profile_line_window_row_start) ||
+        session.viewport_text() != opened.profile_line_window_original_view ||
+        selection.anchor != opened.profile_line_window_expected_cursor - 1 ||
+        selection.cursor != opened.profile_line_window_expected_cursor - 1) {
+      fail("undo_state_mismatch");
+      return;
+    }
+    log_step("undo", session.viewport_text().size());
+    begin_action();
+    activate_button(redo_button_);
+    if (!session.operation_pending()) {
+      fail("redo_was_not_queued");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_redo;
+    return;
+  }
+
+  case Phase::waiting_for_redo: {
+    if (session.operation_pending() || session.viewport_pending())
+      return;
+    const Selection selection = session.selection();
+    if (!session.dirty() ||
+        !session.line_window_active_at(opened.profile_line_window_row_start) ||
+        session.viewport_text() != opened.profile_line_window_expected_view ||
+        selection.anchor != opened.profile_line_window_expected_cursor ||
+        selection.cursor != opened.profile_line_window_expected_cursor) {
+      fail("redo_state_mismatch");
+      return;
+    }
+    log_step("redo", session.viewport_text().size());
     begin_action();
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
@@ -498,7 +545,7 @@ void EditorUi::update_large_document_line_window_profile(
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr, "plainroot-editor-large-profile "
                          "op=line-window-key-profile success=1 "
-                         "edit=1 save=1 conflict=1 overwrite=1 "
+                         "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
                          "enter_guard=1 shift_enter_guard=1\n");
     plainroot_toolkit_application_quit(application_);
     return;

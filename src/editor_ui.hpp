@@ -39,6 +39,8 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_next_window,
   waiting_for_previous_window,
   waiting_for_edit,
+  waiting_for_undo,
+  waiting_for_redo,
   waiting_for_save,
   waiting_for_conflict,
   waiting_for_overwrite,
@@ -144,6 +146,7 @@ class EditorUi final {
         LargeLineWindowProfilePhase::waiting_for_index;
     std::size_t profile_line_window_row_start = 0;
     std::size_t profile_line_window_expected_cursor = 0;
+    std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;
     std::optional<std::chrono::steady_clock::time_point>

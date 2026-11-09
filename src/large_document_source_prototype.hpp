@@ -260,6 +260,9 @@ private:
   SourceError repair_index_after_edit(const EditCompletion &change);
   SourceError repair_flat_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change);
+  OversizedEditPlan plan_oversized_line_history_edit(
+      const EditCompletion &change, const SourceProgress &previous,
+      OversizedLine *line) const;
   SourceError restart_partial_index_after_edit(
       const EditCompletion &change, const SourceProgress &previous);
   SourceError reset_index_after_revert();

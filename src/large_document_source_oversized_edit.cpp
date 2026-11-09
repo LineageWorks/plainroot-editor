@@ -45,6 +45,42 @@ LargeDocumentSource::plan_oversized_line_edit(
   return found ? OversizedEditPlan::flat_content : OversizedEditPlan::none;
 }
 
+LargeDocumentSource::OversizedEditPlan
+LargeDocumentSource::plan_oversized_line_history_edit(
+    const EditCompletion &change, const SourceProgress &previous,
+    OversizedLine *target) const {
+  if (editable_ == nullptr || target == nullptr ||
+      !previous.index_complete || !previous.line_count_exact ||
+      change.line_count != previous.known_line_starts ||
+      change.change_offset > previous.source_size_bytes ||
+      change.removed_bytes >
+          previous.source_size_bytes - change.change_offset)
+    return OversizedEditPlan::none;
+
+  const std::uint64_t end = change.change_offset + change.removed_bytes;
+  bool found = false;
+  for (const OversizedLine &line : oversized_lines_) {
+    if (line.byte_length >
+        std::numeric_limits<std::uint64_t>::max() - line.byte_offset)
+      return OversizedEditPlan::unsupported;
+    const std::uint64_t content_end = line.byte_offset + line.byte_length;
+    const bool touches = change.removed_bytes == 0
+                             ? change.change_offset >= line.byte_offset &&
+                                   change.change_offset <= content_end
+                             : change.change_offset < content_end &&
+                                   end > line.byte_offset;
+    if (!touches) continue;
+
+    const bool within_content = change.change_offset >= line.byte_offset &&
+                                end <= content_end;
+    if (!within_content || found)
+      return OversizedEditPlan::unsupported;
+    found = true;
+    *target = line;
+  }
+  return found ? OversizedEditPlan::flat_content : OversizedEditPlan::none;
+}
+
 SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
     const OversizedLine &line, const EditCompletion &change) {
   if (editable_ == nullptr || change.removed_bytes > line.byte_length ||

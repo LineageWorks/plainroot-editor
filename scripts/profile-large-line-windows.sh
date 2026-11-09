@@ -84,7 +84,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     done < <(tail -n +2 "$run_memory")
   } >> "$memory_samples"
   if ! rg -q -F \
-      'op=line-window-key-profile success=1 edit=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1' \
+      'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1' \
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
@@ -150,13 +150,15 @@ steps = {
         "right",
         "left",
         "edit",
+        "undo",
+        "redo",
         "save",
         "save-conflict",
         "save-overwrite",
     )
 }
 pattern = re.compile(
-    r"step=(enter|right|left|edit|save-conflict|save-overwrite|save) "
+    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):

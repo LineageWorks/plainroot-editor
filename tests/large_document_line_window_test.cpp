@@ -15,6 +15,7 @@ using plainroot::editor::prototype::CompletionKind;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
+using plainroot::editor::Selection;
 
 bool check(bool condition, std::string_view message) {
   if (!condition) std::cerr << "FAIL: " << message << '\n';
@@ -134,7 +135,8 @@ int main(int argc, char** argv) {
              "backward navigation retains the same document cursor"))
     return 1;
 
-  std::string edited = session.viewport_text();
+  const std::string original_view = session.viewport_text();
+  std::string edited = original_view;
   std::size_t insertion = next_row_start + 20;
   while (insertion < edited.size() &&
          (static_cast<unsigned char>(edited[insertion]) & 0xc0U) == 0x80U)
@@ -191,6 +193,64 @@ int main(int argc, char** argv) {
                    edited_window.substr(0, retained_bytes));
   if (!check(session.viewport_text() == expected,
              "long-line edit returns the exact updated bounded viewport"))
+    return 1;
+
+  const auto wait_for_history = [&](CompletionKind operation,
+                                    std::string_view expected_view) {
+    bool operation_succeeded = false;
+    const auto deadline = std::chrono::steady_clock::now() + 15s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      SessionUpdate update;
+      if (session.take_update(&update)) {
+        if (update.source_failed) return false;
+        if (update.operation_finished && update.operation == operation) {
+          if (!update.operation_succeeded) return false;
+          operation_succeeded = true;
+        }
+      }
+      if (operation_succeeded && !session.operation_pending() &&
+          !session.viewport_pending() &&
+          session.viewport_text() == expected_view)
+        return true;
+      (void)session.wait_for_update(10ms);
+    }
+    return false;
+  };
+  if (!check(session.undo() == RequestStatus::queued,
+             "queue undo for a windowed oversized-line edit"))
+    return 1;
+  const bool undo_view_restored =
+      wait_for_history(CompletionKind::undo, original_view);
+  const Selection undo_selection = session.selection();
+  if (!undo_view_restored ||
+      !session.line_window_active_at(next_row_start) ||
+      undo_selection.anchor != insertion ||
+      undo_selection.cursor != insertion) {
+    std::cerr << "undo state: view_restored=" << undo_view_restored
+              << " window_active="
+              << session.line_window_active_at(next_row_start)
+              << " anchor=" << undo_selection.anchor
+              << " cursor=" << undo_selection.cursor
+              << " reindex_bytes="
+              << session.progress().last_edit_reindex_bytes
+              << " expected=" << insertion << '\n';
+  }
+  if (!check(undo_view_restored &&
+                 session.line_window_active_at(next_row_start) &&
+                 undo_selection.anchor == insertion &&
+                 undo_selection.cursor == insertion &&
+                 session.progress().last_edit_reindex_bytes == 0,
+             "undo restores caret without rescanning the oversized line"))
+    return 1;
+  if (!check(session.redo() == RequestStatus::queued,
+             "queue redo for a windowed oversized-line edit"))
+    return 1;
+  if (!check(wait_for_history(CompletionKind::redo, expected) &&
+                 session.line_window_active_at(next_row_start) &&
+                 session.selection().anchor == insertion + 1 &&
+                 session.selection().cursor == insertion + 1 &&
+                 session.progress().last_edit_reindex_bytes == 0,
+             "redo restores caret without rescanning the oversized line"))
     return 1;
 
   session.stop();
