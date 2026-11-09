@@ -247,6 +247,20 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     }
     return PLAINROOT_UI_RESULT_OK;
   }
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 &&
+      (event->key == PLAINROOT_UI_KEY_PAGE_UP ||
+       event->key == PLAINROOT_UI_KEY_PAGE_DOWN)) {
+    *handled = 1;
+    const std::int64_t delta =
+        event->key == PLAINROOT_UI_KEY_PAGE_UP ? -48 : 48;
+    if (session->extend_selection_lines(delta) ==
+        prototype::RequestStatus::queued)
+      self->sync_large_document_text_area(false);
+    else
+      self->set_status(
+          _("Selection cannot be extended from this position yet."));
+    return PLAINROOT_UI_RESULT_OK;
+  }
   if (event->key == PLAINROOT_UI_KEY_ENTER &&
       session->line_window_active_at(cursor)) {
     *handled = 1;

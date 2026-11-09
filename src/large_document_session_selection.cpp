@@ -35,6 +35,8 @@ bool LargeDocumentSession::select_all() {
 
   document_selection_ = {0, current.source_size_bytes};
   document_selection_valid_ = true;
+  document_selection_anchor_line_ = 1;
+  document_selection_cursor_line_ = current.known_line_starts;
   selection_ = {0, viewport_text_.size()};
   return true;
 }
@@ -65,6 +67,7 @@ RequestStatus LargeDocumentSession::replace_document_selection(
     return RequestStatus::invalid_argument;
 
   const ViewLine *selected_line = nullptr;
+  bool window_range = false;
   std::uint64_t line_begin = 0;
   std::uint64_t window_offset = 0;
   if (!whole_document) {
@@ -74,16 +77,15 @@ RequestStatus LargeDocumentSession::replace_document_selection(
         break;
       }
     }
-    if (selected_line == nullptr ||
-        selected_line->byte_length >
+    if (selected_line != nullptr &&
+        selected_line->byte_length <=
             std::numeric_limits<std::uint64_t>::max() -
-                selected_line->document_byte_offset)
-      return RequestStatus::invalid_argument;
-    line_begin = selected_line->document_byte_offset;
-    const std::uint64_t line_end = line_begin + selected_line->byte_length;
-    if (begin < line_begin || end > line_end)
-      return RequestStatus::invalid_argument;
-    window_offset = begin - line_begin;
+                selected_line->document_byte_offset) {
+      line_begin = selected_line->document_byte_offset;
+      const std::uint64_t line_end = line_begin + selected_line->byte_length;
+      window_range = begin >= line_begin && end <= line_end;
+      if (window_range) window_offset = begin - line_begin;
+    }
   }
 
   std::uint64_t inserted_line_breaks = 0;
@@ -99,13 +101,20 @@ RequestStatus LargeDocumentSession::replace_document_selection(
     final_line_start = index + 1;
   }
 
-  const std::uint64_t base_line = whole_document ? 1 : selected_line->line_number;
+  std::uint64_t base_line = 1;
+  if (!whole_document) {
+    base_line = document_selection_.anchor <= document_selection_.cursor
+                    ? document_selection_anchor_line_
+                    : document_selection_cursor_line_;
+    if (base_line == 0) base_line = desired_first_line_;
+  }
   if (inserted_line_breaks >
       std::numeric_limits<std::uint64_t>::max() - base_line)
     return RequestStatus::invalid_argument;
   const std::uint64_t next_cursor =
       begin + static_cast<std::uint64_t>(inserted.size());
-  const std::uint64_t next_window_line = base_line + inserted_line_breaks;
+  const std::uint64_t next_cursor_line = base_line + inserted_line_breaks;
+  const std::uint64_t next_window_line = next_cursor_line;
   std::uint64_t next_window_offset = 0;
   if (whole_document) {
     const std::size_t final_line_bytes = inserted.size() - final_line_start;
@@ -116,33 +125,40 @@ RequestStatus LargeDocumentSession::replace_document_selection(
                  inserted[final_line_start + next_window_offset]))
         ++next_window_offset;
     }
-  } else {
+  } else if (window_range) {
     next_window_offset = inserted_line_breaks == 0
                              ? window_offset
                              : inserted.size() - final_line_start;
   }
 
-  const std::uint64_t next_first_line = whole_document
+  const std::uint64_t next_first_line = whole_document || window_range
       ? (next_window_line > kViewportLines
              ? next_window_line - kViewportLines + 1
              : 1)
-      : desired_first_line_;
+      : (next_cursor_line > kViewportLines / 2
+             ? next_cursor_line - kViewportLines / 2
+             : 1);
 
   std::uint64_t request_id = 0;
   const RequestStatus result = source_.request_replace(
       begin, end - begin, inserted, revision_, &request_id, next_first_line,
       kViewportLines, whole_document && next_window_offset == 0
                           ? 0
-                          : next_window_line,
+                          : ((whole_document || window_range)
+                                 ? next_window_line
+                                 : 0),
       next_window_offset);
   if (result != RequestStatus::queued) return result;
 
   pending_operation_id_ = request_id;
   pending_document_anchor_ = next_cursor;
   pending_document_cursor_ = next_cursor;
+  pending_document_anchor_line_ = next_cursor_line;
+  pending_document_cursor_line_ = next_cursor_line;
   pending_document_selection_valid_ = true;
   pending_document_range_edit_ = true;
-  line_window_line_ = whole_document && next_window_offset == 0
+  line_window_line_ = (whole_document && next_window_offset == 0) ||
+                              (!whole_document && !window_range)
                           ? 0
                           : next_window_line;
   line_window_offset_ = next_window_offset;

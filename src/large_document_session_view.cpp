@@ -310,6 +310,57 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
       };
       selection_.anchor = map_or_clamp(pending_document_anchor_);
       selection_.cursor = map_or_clamp(pending_document_cursor_);
+      if (pending_selection_target_valid_) {
+        const auto target = std::find_if(
+            lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+              return line.line_number == pending_selection_target_line_;
+            });
+        if (target == lines_.end()) {
+          pending_selection_target_valid_ = false;
+          pending_document_selection_valid_ = false;
+          return false;
+        }
+
+        std::uint64_t target_offset = target->document_byte_offset;
+        if (target->oversized) {
+          const std::uint64_t edge =
+              pending_selection_target_column_ > target->byte_length / 2
+                  ? target->byte_length
+                  : 0;
+          if (!add_document_offset_u64(target_offset, edge, &target_offset)) {
+            pending_selection_target_valid_ = false;
+            pending_document_selection_valid_ = false;
+            return false;
+          }
+        } else {
+          std::size_t column = static_cast<std::size_t>(
+              std::min<std::uint64_t>(pending_selection_target_column_,
+                                      target->utf8.size()));
+          while (column > 0 && column < target->utf8.size() &&
+                 (static_cast<unsigned char>(target->utf8[column]) & 0xc0U) ==
+                     0x80U)
+            --column;
+          if (target->windowed &&
+              !add_document_offset_u64(target_offset, target->window_offset,
+                                       &target_offset)) {
+            pending_selection_target_valid_ = false;
+            pending_document_selection_valid_ = false;
+            return false;
+          }
+          if (!add_document_offset(target_offset, column, &target_offset)) {
+            pending_selection_target_valid_ = false;
+            pending_document_selection_valid_ = false;
+            return false;
+          }
+        }
+        if (!map_document_offset(target_offset, &selection_.cursor)) {
+          pending_selection_target_valid_ = false;
+          pending_document_selection_valid_ = false;
+          return false;
+        }
+        pending_document_cursor_ = target_offset;
+        pending_document_cursor_line_ = target->line_number;
+      }
       if (pending_window_selection_step_ != 0) {
         const std::size_t stepped_cursor = pending_window_selection_step_ > 0
             ? next_codepoint_boundary(viewport_text_, selection_.cursor)
@@ -325,7 +376,10 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
       document_selection_ = {pending_document_anchor_,
                              pending_document_cursor_};
       document_selection_valid_ = true;
+      document_selection_anchor_line_ = pending_document_anchor_line_;
+      document_selection_cursor_line_ = pending_document_cursor_line_;
       pending_document_selection_valid_ = false;
+      pending_selection_target_valid_ = false;
     } else if (!pending_find_view_) {
       selection_.anchor = std::min(selection_.anchor, viewport_text_.size());
       selection_.cursor = std::min(selection_.cursor, viewport_text_.size());

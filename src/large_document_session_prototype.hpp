@@ -71,6 +71,7 @@ class LargeDocumentSession final {
   RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
+  RequestStatus extend_selection_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus navigate_line_window(std::size_t view_offset,
                                      int direction,
@@ -165,9 +166,16 @@ class LargeDocumentSession final {
   bool pending_document_selection_valid_ = false;
   bool document_selection_valid_ = false;
   bool pending_document_range_edit_ = false;
+  bool pending_selection_target_valid_ = false;
   int pending_window_selection_step_ = 0;
   std::uint64_t pending_document_anchor_ = 0;
   std::uint64_t pending_document_cursor_ = 0;
+  std::uint64_t document_selection_anchor_line_ = 0;
+  std::uint64_t document_selection_cursor_line_ = 0;
+  std::uint64_t pending_document_anchor_line_ = 0;
+  std::uint64_t pending_document_cursor_line_ = 0;
+  std::uint64_t pending_selection_target_line_ = 0;
+  std::uint64_t pending_selection_target_column_ = 0;
   std::uint64_t pending_find_line_ = 0;
   bool dirty_ = false;
 };

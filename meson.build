@@ -76,6 +76,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_session_memory.cpp',
     'src/large_document_session_prototype.cpp',
     'src/large_document_session_selection.cpp',
+    'src/large_document_session_selection_navigation.cpp',
     'src/large_document_session_search.cpp',
     'src/large_document_session_view.cpp',
     'src/large_document_session_window.cpp',
@@ -232,6 +233,7 @@ if get_option('build_large_document_prototype')
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
       'src/large_document_session_selection.cpp',
+      'src/large_document_session_selection_navigation.cpp',
       'src/large_document_session_memory.cpp',
       'src/large_document_session_search.cpp',
       'src/large_document_session_view.cpp',

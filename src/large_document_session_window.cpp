@@ -108,6 +108,10 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   const std::uint64_t previous_window_offset = line_window_offset_;
   const DocumentSelection previous_selection = document_selection_;
   const bool previous_document_selection_valid = document_selection_valid_;
+  const std::uint64_t previous_anchor_line =
+      document_selection_anchor_line_;
+  const std::uint64_t previous_cursor_line =
+      document_selection_cursor_line_;
   line_window_line_ = selected_line->line_number;
   line_window_offset_ = requested_offset;
   pending_document_anchor_ = extend_selection
@@ -117,6 +121,12 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   pending_window_selection_step_ = extend_selection ? direction : 0;
   document_selection_ = {pending_document_anchor_, pending_document_cursor_};
   document_selection_valid_ = true;
+  document_selection_anchor_line_ = extend_selection
+      ? previous_anchor_line
+      : selected_line->line_number;
+  document_selection_cursor_line_ = selected_line->line_number;
+  pending_document_anchor_line_ = document_selection_anchor_line_;
+  pending_document_cursor_line_ = document_selection_cursor_line_;
 
   if (waiting_for_append)
     return RequestStatus::queued;
@@ -132,6 +142,8 @@ RequestStatus LargeDocumentSession::navigate_line_window(
     pending_window_selection_step_ = 0;
     document_selection_ = previous_selection;
     document_selection_valid_ = previous_document_selection_valid;
+    document_selection_anchor_line_ = previous_anchor_line;
+    document_selection_cursor_line_ = previous_cursor_line;
     return result;
   }
   pending_view_id_ = request_id;

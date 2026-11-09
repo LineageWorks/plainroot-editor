@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-09 14:23+0200\n"
+"POT-Creation-Date: 2026-11-09 18:17+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Hebrew\n"
@@ -13,113 +13,118 @@ msgstr ""
 "Plural-Forms: nplurals=4; plural=(n==1 ? 0 : n==2 ? 1 : n!=0 && n%10==0 ? "
 "2 : 3);\n"
 
-#: src/editor_ui_actions.cpp:79 src/editor_ui_actions.cpp:88
-#: src/editor_ui_actions.cpp:100 src/editor_ui_large_document.cpp:188
+#: src/editor_ui_actions.cpp:83 src/editor_ui_actions.cpp:93
+#: src/editor_ui_actions.cpp:108 src/editor_ui_actions.cpp:256
+#: src/editor_ui_dirty.cpp:136 src/editor_ui_large_document.cpp:638
 msgid "The document change could not be recorded."
 msgstr "לא ניתן לתעד את השינוי במסמך."
 
-#: src/editor_ui_large_document.cpp:514
-msgid "The latest document change could not be recorded."
-msgstr "לא ניתן להחיל את שינוי המסמך האחרון."
-
-#: src/editor_ui_actions.cpp:122
+#: src/editor_ui_actions.cpp:130
 msgid "Unable to close the save decision dialog."
 msgstr "לא ניתן לסגור את תיבת הדו־שיח להחלטה על שמירת השינויים."
 
-#: src/editor_ui_actions.cpp:184 src/editor_ui_actions.cpp:286
-#: src/editor_ui_actions.cpp:421 src/editor_ui_files.cpp:80
-#: src/editor_ui_files.cpp:108 src/editor_ui_files.cpp:154
-#: src/editor_ui_files.cpp:319 src/editor_ui_menu.cpp:240
-#: src/editor_ui_menu.cpp:263 src/editor_ui_search.cpp:89
-#: src/editor_ui_search.cpp:111 src/editor_ui_search.cpp:140
-#: src/editor_ui_search.cpp:181
+#: src/editor_ui_actions.cpp:192 src/editor_ui_actions.cpp:309
+#: src/editor_ui_actions.cpp:442 src/editor_ui_files.cpp:83
+#: src/editor_ui_files.cpp:111 src/editor_ui_files.cpp:163
+#: src/editor_ui_files.cpp:341 src/editor_ui_menu.cpp:240
+#: src/editor_ui_menu.cpp:263 src/editor_ui_search.cpp:120
+#: src/editor_ui_search.cpp:160 src/editor_ui_search.cpp:218
+#: src/editor_ui_search.cpp:323
 msgid "No file is open."
 msgstr "אין קובץ פתוח."
 
-#: src/editor_ui_actions.cpp:194 src/editor_ui_actions.cpp:204
+#: src/editor_ui_actions.cpp:202 src/editor_ui_actions.cpp:212
 msgid "Nothing to undo."
 msgstr "אין שינויים לביטול."
 
-#: src/editor_ui_actions.cpp:202 src/editor_ui_large_document.cpp:190
+#: src/editor_ui_actions.cpp:210 src/editor_ui_large_document.cpp:646
 msgid "Edit undone."
 msgstr "העריכה בוטלה."
 
-#: src/editor_ui_actions.cpp:215 src/editor_ui_actions.cpp:225
+#: src/editor_ui_actions.cpp:223 src/editor_ui_actions.cpp:233
 msgid "Nothing to redo."
 msgstr "אין שינויים לביצוע מחדש."
 
-#: src/editor_ui_actions.cpp:223 src/editor_ui_large_document.cpp:192
+#: src/editor_ui_actions.cpp:231 src/editor_ui_large_document.cpp:648
 msgid "Edit redone."
 msgstr "העריכה בוצעה מחדש."
 
-#: src/editor_ui_actions.cpp:239
+#: src/editor_ui_actions.cpp:247
 msgid "The document has no unsaved changes."
 msgstr "אין במסמך שינויים שלא נשמרו."
 
-#: src/editor_ui_actions.cpp:245
-msgid "Changes reverted."
-msgstr "השינויים בוטלו."
-
-#: src/editor_ui_actions.cpp:307 src/editor_ui_documents.cpp:70
-#: src/editor_ui_documents.cpp:125 src/editor_ui_documents.cpp:134
-#: src/editor_ui_folder.cpp:71 src/editor_ui_files.cpp:188
-#: src/editor_ui_files.cpp:201 src/editor_ui_files.cpp:221
-#: src/editor_ui_files.cpp:231 src/editor_ui_menu.cpp:225
-#: src/editor_ui_menu.cpp:229 src/editor_ui_large_document.cpp:160
-#: src/editor_ui_large_document.cpp:170
+#: src/editor_ui_actions.cpp:254 src/editor_ui_actions.cpp:330
+#: src/editor_ui_documents.cpp:70 src/editor_ui_documents.cpp:125
+#: src/editor_ui_documents.cpp:134 src/editor_ui_folder.cpp:71
+#: src/editor_ui_files.cpp:197 src/editor_ui_files.cpp:210
+#: src/editor_ui_files.cpp:230 src/editor_ui_files.cpp:240
+#: src/editor_ui_dirty.cpp:133 src/editor_ui_menu.cpp:225
+#: src/editor_ui_menu.cpp:229 src/editor_ui_search.cpp:179
+#: src/editor_ui_search.cpp:185 src/editor_ui_search.cpp:200
+#: src/editor_ui_search.cpp:226 src/editor_ui_search.cpp:265
+#: src/editor_ui_search.cpp:281 src/editor_ui_large_document.cpp:211
+#: src/editor_ui_large_document.cpp:223 src/editor_ui_large_document.cpp:337
+#: src/editor_ui_large_document.cpp:480 src/editor_ui_large_document.cpp:513
+#: src/editor_ui_large_document.cpp:526
 msgid "Please wait for the current file operation to finish."
 msgstr "יש להמתין לסיום פעולת הקובץ הנוכחית."
 
-#: src/editor_ui_actions.cpp:355 src/editor_ui_actions.cpp:362
-#: src/editor_ui_async.cpp:132 src/editor_ui_drafts.cpp:177
+#: src/editor_ui_actions.cpp:264 src/editor_ui_large_document.cpp:650
+msgid "Changes reverted."
+msgstr "השינויים בוטלו."
+
+#: src/editor_ui_actions.cpp:378 src/editor_ui_actions.cpp:385
+#: src/editor_ui_async.cpp:164 src/editor_ui_drafts.cpp:177
 #: src/editor_ui_drafts.cpp:196 src/editor_ui_drafts.cpp:212
 #: src/editor_ui_drafts.cpp:227 src/editor_ui_drafts.cpp:234
 msgid "Unable to save the recovery draft."
 msgstr "לא ניתן לשמור את טיוטת השחזור."
 
-#: src/editor_ui_actions.cpp:380 src/main.cpp:135
+#: src/editor_ui_actions.cpp:403 src/main.cpp:182
 msgid "Plainroot Editor"
 msgstr "Plainroot Editor"
 
-#: src/editor_ui_actions.cpp:388 src/editor_ui.cpp:101
+#: src/editor_ui_actions.cpp:411 src/editor_ui.cpp:101
 msgid "Untitled"
 msgstr "ללא שם"
 
-#: src/editor_ui_actions.cpp:399 src/editor_ui_dirty.cpp:99
+#: src/editor_ui_actions.cpp:422 src/editor_ui_dirty.cpp:99
 msgid "Overwrite"
 msgstr "החלפה"
 
-#: src/editor_ui_actions.cpp:400 src/editor_ui_chooser.cpp:77
+#: src/editor_ui_actions.cpp:423 src/editor_ui_chooser.cpp:77
 #: src/editor_ui_dirty.cpp:37 src/editor_ui_dirty.cpp:98
 #: src/editor_ui_menu.cpp:34
 msgid "Save"
 msgstr "שמירה"
 
-#: src/editor_ui_actions.cpp:425
+#: src/editor_ui_actions.cpp:446
 msgid "File changed on disk"
 msgstr "הקובץ השתנה בדיסק"
 
-#: src/editor_ui_actions.cpp:429
+#: src/editor_ui_actions.cpp:450
 msgid "File change monitoring unavailable"
 msgstr "לא ניתן לעקוב אחר שינויים בקובץ"
 
-#: src/editor_ui_actions.cpp:456 src/editor_ui_actions.cpp:471
+#: src/editor_ui_actions.cpp:477 src/editor_ui_actions.cpp:492
 #, c-format
 msgid "Line %zu, column %zu · ASCII"
 msgstr "שורה %zu, עמודה %zu · ASCII"
 
-#: src/editor_ui_actions.cpp:457 src/editor_ui_actions.cpp:472
+#: src/editor_ui_actions.cpp:478 src/editor_ui_actions.cpp:493
 #, c-format
 msgid "Line %zu, column %zu · UTF-8"
 msgstr "שורה %zu, עמודה %zu · UTF-8"
 
-#: src/editor_ui_actions.cpp:460 src/editor_ui_actions.cpp:476
+#: src/editor_ui_actions.cpp:481 src/editor_ui_actions.cpp:497
 msgid "Modified"
 msgstr "נערך"
 
-#: src/editor_ui_actions.cpp:536 src/editor_ui_large_document.cpp:48
-#: src/editor_ui_large_document.cpp:52 src/editor_ui_large_document.cpp:140
-#: src/editor_ui_large_document.cpp:260
+#: src/editor_ui_actions.cpp:558 src/editor_ui_search.cpp:187
+#: src/editor_ui_large_document.cpp:41 src/editor_ui_large_document.cpp:45
+#: src/editor_ui_large_document.cpp:391 src/editor_ui_large_document.cpp:632
+#: src/editor_ui_large_document.cpp:769 src/editor_ui_large_document.cpp:795
+#: src/editor_ui_large_document.cpp:810
 msgid "Unable to display the document."
 msgstr "לא ניתן להציג את המסמך."
 
@@ -147,37 +152,37 @@ msgstr "סגירת %s"
 msgid "Unable to update open documents."
 msgstr "לא ניתן לעדכן את רשימת המסמכים הפתוחים."
 
-#: src/editor_ui_async.cpp:20 src/editor_ui_async.cpp:39
+#: src/editor_ui_async.cpp:25 src/editor_ui_async.cpp:44
 msgid "Unable to initialize file loading."
 msgstr "לא ניתן לאתחל טעינת קבצים."
 
-#: src/editor_ui_async.cpp:47
+#: src/editor_ui_async.cpp:52
 msgid "Unable to prepare the draft cache."
 msgstr "לא ניתן להכין את מטמון הטיוטות."
 
-#: src/editor_ui_async.cpp:49
+#: src/editor_ui_async.cpp:54
 msgid "Unable to read recoverable drafts."
 msgstr "לא ניתן לקרוא טיוטות שניתן לשחזר."
 
-#: src/editor_ui_async.cpp:131
+#: src/editor_ui_async.cpp:163
 msgid "Unable to remove the saved recovery draft."
 msgstr "לא ניתן למחוק את טיוטת השחזור השמורה."
 
-#: src/editor_ui_async.cpp:180 src/editor_ui_drafts.cpp:261
+#: src/editor_ui_async.cpp:284 src/editor_ui_drafts.cpp:261
 msgid "Unable to recover this draft."
 msgstr "לא ניתן לשחזר טיוטה זו."
 
-#: src/editor_ui_async.cpp:201 src/editor_ui_chooser.cpp:204
-#: src/editor_ui_files.cpp:203 src/editor_ui_files.cpp:226
-#: src/editor_ui_large_document.cpp:72
+#: src/editor_ui_async.cpp:308 src/editor_ui_chooser.cpp:204
+#: src/editor_ui_files.cpp:212 src/editor_ui_files.cpp:235
+#: src/editor_ui_large_document.cpp:65
 msgid "Unable to open another document."
 msgstr "לא ניתן לפתוח מסמך נוסף."
 
-#: src/editor_ui_async.cpp:218
+#: src/editor_ui_async.cpp:325
 msgid "Draft recovered."
 msgstr "הטיוטה שוחזרה."
 
-#: src/editor_ui_async.cpp:218 src/editor_ui_large_document.cpp:88
+#: src/editor_ui_async.cpp:325 src/editor_ui_large_document.cpp:164
 msgid "File opened."
 msgstr "הקובץ נפתח."
 
@@ -194,7 +199,7 @@ msgid "Unable to create the editor interface."
 msgstr "לא ניתן ליצור את ממשק העורך."
 
 #: src/editor_ui.cpp:92 src/editor_ui.cpp:130 src/editor_ui.cpp:234
-#: src/editor_ui.cpp:275 src/editor_ui_menu.cpp:135 src/main.cpp:162
+#: src/editor_ui.cpp:275 src/editor_ui_menu.cpp:135 src/main.cpp:209
 msgid "Unable to assemble the editor interface."
 msgstr "לא ניתן להרכיב את ממשק העורך."
 
@@ -245,9 +250,8 @@ msgid "Show Files"
 msgstr "הצגת קבצים"
 
 #: src/editor_ui.cpp:244
-#, fuzzy
 msgid "Unable to add the folder close action."
-msgstr "לא ניתן ליצור את רשימת הקבצים בתיקייה."
+msgstr "לא ניתן להוסיף את פעולת סגירת התיקייה."
 
 #: src/editor_ui.cpp:281
 msgid "Editor sidebar"
@@ -288,7 +292,6 @@ msgid "New document"
 msgstr "מסמך חדש"
 
 #: src/editor_ui_welcome.cpp:39 src/editor_ui_welcome.cpp:66
-#, fuzzy
 msgid "Open folder"
 msgstr "פתיחת תיקייה"
 
@@ -364,130 +367,130 @@ msgstr "התיקייה נסגרה."
 msgid "Folder opened."
 msgstr "התיקייה נפתחה."
 
-#: src/editor_ui_files.cpp:45 src/editor_ui_files.cpp:83
+#: src/editor_ui_files.cpp:48 src/editor_ui_files.cpp:86
 #: src/editor_ui_menu.cpp:87
 msgid "Go to Line"
 msgstr "מעבר לשורה"
 
-#: src/editor_ui_files.cpp:47 src/editor_ui_files.cpp:68
-#: src/editor_ui_files.cpp:88
+#: src/editor_ui_files.cpp:50 src/editor_ui_files.cpp:71
+#: src/editor_ui_files.cpp:91
 msgid "Line number"
 msgstr "מספר שורה"
 
-#: src/editor_ui_files.cpp:53 src/editor_ui_files.cpp:84
+#: src/editor_ui_files.cpp:56 src/editor_ui_files.cpp:87
 msgid "Go"
 msgstr "מעבר"
 
-#: src/editor_ui_files.cpp:56 src/editor_ui_dirty.cpp:32
+#: src/editor_ui_files.cpp:59 src/editor_ui_dirty.cpp:32
 msgid "Cancel"
 msgstr "ביטול"
 
-#: src/editor_ui_files.cpp:70
+#: src/editor_ui_files.cpp:73
 msgid "Unable to create the file prompt."
 msgstr "לא ניתן ליצור את בקשת נתיב הקובץ."
 
-#: src/editor_ui_files.cpp:102
+#: src/editor_ui_files.cpp:105
 msgid "Unable to open the requested prompt."
 msgstr "לא ניתן לפתוח את חלון הקלט המבוקש."
 
-#: src/editor_ui_files.cpp:115
+#: src/editor_ui_files.cpp:118
 msgid "Unable to read the prompt value."
 msgstr "לא ניתן לקרוא את הערך שהוזן."
 
-#: src/editor_ui_files.cpp:125
+#: src/editor_ui_files.cpp:128
 msgid "Enter a positive line number."
 msgstr "יש להזין מספר שורה חיובי."
 
-#: src/editor_ui_files.cpp:132 src/editor_ui_files.cpp:141
+#: src/editor_ui_files.cpp:140 src/editor_ui_files.cpp:150
 msgid "That line is outside the document."
 msgstr "השורה הזו נמצאת מחוץ למסמך."
 
-#: src/editor_ui_files.cpp:135 src/editor_ui_files.cpp:149
+#: src/editor_ui_files.cpp:144 src/editor_ui_files.cpp:158
 msgid "Moved to the requested line."
 msgstr "המעבר לשורה המבוקשת הושלם."
 
-#: src/editor_ui_files.cpp:192 src/editor_ui_files.cpp:271
-#: src/editor_ui_files.cpp:323
+#: src/editor_ui_files.cpp:201 src/editor_ui_files.cpp:280
+#: src/editor_ui_files.cpp:345
 msgid "Enter a file path."
 msgstr "יש להזין נתיב לקובץ."
 
-#: src/editor_ui_files.cpp:294
+#: src/editor_ui_files.cpp:309
 msgid "Loading file…"
 msgstr "הקובץ נטען…"
 
-#: src/editor_ui_files.cpp:328
+#: src/editor_ui_files.cpp:350
 msgid "That file is already open."
 msgstr "הקובץ הזה כבר פתוח."
 
-#: src/editor_ui_files.cpp:343 src/editor_ui_large_document.cpp:204
+#: src/editor_ui_files.cpp:365 src/editor_ui_large_document.cpp:702
 msgid "File changed on disk. Press Overwrite to replace it."
 msgstr "הקובץ השתנה בדיסק. יש ללחוץ על „החלפה” כדי להחליף אותו."
 
-#: src/editor_ui_files.cpp:351 src/editor_ui_large_document.cpp:234
-#: src/editor_ui_large_document.cpp:242
+#: src/editor_ui_files.cpp:373 src/editor_ui_large_document.cpp:741
+#: src/editor_ui_large_document.cpp:749
 msgid "File was saved, but disk durability could not be confirmed."
 msgstr "הקובץ נשמר, אך לא ניתן לאשר שהנתונים נכתבו לדיסק."
 
-#: src/editor_ui_files.cpp:367 src/editor_ui_large_document.cpp:232
+#: src/editor_ui_files.cpp:389 src/editor_ui_large_document.cpp:739
 msgid "File saved."
 msgstr "הקובץ נשמר."
 
-#: src/editor_ui_files.cpp:377
+#: src/editor_ui_files.cpp:399
 msgid "This storage location is read-only. Changes were not saved."
 msgstr "מיקום האחסון מוגדר לקריאה בלבד. השינויים לא נשמרו."
 
-#: src/editor_ui_files.cpp:382
+#: src/editor_ui_files.cpp:404
 msgid "The storage location is busy. Try again."
 msgstr "מיקום האחסון תפוס. יש לנסות שוב."
 
-#: src/editor_ui_files.cpp:383
+#: src/editor_ui_files.cpp:405
 msgid "The storage location is busy. Your changes were not saved; try again."
 msgstr "מיקום האחסון תפוס. השינויים לא נשמרו; יש לנסות שוב."
 
-#: src/editor_ui_files.cpp:389
+#: src/editor_ui_files.cpp:411
 msgid "The storage device or network location is unavailable."
 msgstr "התקן האחסון או מיקום הרשת אינם זמינים."
 
-#: src/editor_ui_files.cpp:390
+#: src/editor_ui_files.cpp:412
 msgid ""
 "The storage device or network location is unavailable. Your changes remain "
 "unsaved."
 msgstr "התקן האחסון או מיקום הרשת אינם זמינים. השינויים שלך עדיין לא נשמרו."
 
-#: src/editor_ui_files.cpp:396
+#: src/editor_ui_files.cpp:418
 msgid "File not found."
 msgstr "הקובץ לא נמצא."
 
-#: src/editor_ui_files.cpp:399
+#: src/editor_ui_files.cpp:421
 msgid "Permission denied while accessing the file."
 msgstr "אין הרשאה לגשת לקובץ."
 
-#: src/editor_ui_files.cpp:402
+#: src/editor_ui_files.cpp:424
 msgid "This file is not valid UTF-8 text."
 msgstr "הקובץ אינו מכיל טקסט תקין בקידוד UTF-8."
 
-#: src/editor_ui_files.cpp:405
+#: src/editor_ui_files.cpp:427
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "קבצים שגודלם עולה על 64 MiB אינם נתמכים עדיין."
 
-#: src/editor_ui_files.cpp:408
+#: src/editor_ui_files.cpp:430
 msgid "This file contains unsupported binary data."
 msgstr "הקובץ מכיל נתונים בינאריים שאינם נתמכים."
 
-#: src/editor_ui_files.cpp:411
+#: src/editor_ui_files.cpp:433
 msgid "A directory cannot be opened as a text document."
 msgstr "לא ניתן לפתוח תיקייה כמסמך טקסט."
 
-#: src/editor_ui_files.cpp:414
+#: src/editor_ui_files.cpp:436
 msgid "Saving through a symbolic link is not supported."
 msgstr "שמירה דרך קישור סמלי אינה נתמכת."
 
-#: src/editor_ui_files.cpp:417
+#: src/editor_ui_files.cpp:439
 msgid "Unable to open this file."
 msgstr "לא ניתן לפתוח את הקובץ."
 
-#: src/editor_ui_files.cpp:418 src/editor_ui_large_document.cpp:165
-#: src/editor_ui_large_document.cpp:237
+#: src/editor_ui_files.cpp:440 src/editor_ui_large_document.cpp:518
+#: src/editor_ui_large_document.cpp:744
 msgid "Unable to save this file."
 msgstr "לא ניתן לשמור את הקובץ."
 
@@ -529,7 +532,7 @@ msgstr "טעינה מחדש מהדיסק"
 msgid "Save As"
 msgstr "שמירה בשם"
 
-#: src/editor_ui_menu.cpp:41 src/editor_ui_search.cpp:58
+#: src/editor_ui_menu.cpp:41 src/editor_ui_search.cpp:61
 msgid "Close"
 msgstr "סגירה"
 
@@ -590,11 +593,11 @@ msgstr "נוצר מסמך חדש."
 msgid "This document has no associated file."
 msgstr "אין למסמך הזה קובץ משויך."
 
-#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:74 src/main.cpp:43
+#: src/editor_ui_search.cpp:39 src/editor_ui_search.cpp:79 src/main.cpp:90
 msgid "Find text"
 msgstr "חיפוש טקסט"
 
-#: src/editor_ui_search.cpp:40 src/editor_ui_search.cpp:77
+#: src/editor_ui_search.cpp:40 src/editor_ui_search.cpp:82
 msgid "Replace with"
 msgstr "החלפה ב־"
 
@@ -610,160 +613,177 @@ msgstr "החלפה"
 msgid "Replace All"
 msgstr "החלפת הכול"
 
-#: src/editor_ui_search.cpp:79
-msgid "Unable to create the search controls."
-msgstr "לא ניתן ליצור את שדות החיפוש."
-
-#: src/editor_ui_search.cpp:94
-msgid "Search and replace are not available in large document preview yet."
-msgstr "חיפוש והחלפה עדיין אינם זמינים בתצוגה המקדימה למסמכים גדולים."
-
-#: src/editor_ui_search.cpp:106
-msgid "Unable to open find and replace."
-msgstr "לא ניתן לפתוח חיפוש והחלפה."
-
-#: src/editor_ui_search.cpp:116
-msgid "Unable to read the search text."
-msgstr "לא ניתן לקרוא את טקסט החיפוש."
-
-#: src/editor_ui_search.cpp:120 src/editor_ui_search.cpp:151
-#: src/editor_ui_search.cpp:192
-msgid "Enter text to find."
-msgstr "יש להזין טקסט לחיפוש."
-
-#: src/editor_ui_search.cpp:128 src/editor_ui_search.cpp:164
-#: src/editor_ui_search.cpp:202
-msgid "No match found."
-msgstr "לא נמצאה התאמה."
-
-#: src/editor_ui_large_document.cpp
-msgid "Searching"
-msgstr "מתבצע חיפוש"
-
-#: src/editor_ui_search.cpp
+#: src/editor_ui_search.cpp:58
 msgid "Cancel Search"
 msgstr "ביטול החיפוש"
 
-#: src/editor_ui_search.cpp
-msgid "Search cancelled."
-msgstr "החיפוש בוטל."
+#: src/editor_ui_search.cpp:84
+msgid "Unable to create the search controls."
+msgstr "לא ניתן ליצור את שדות החיפוש."
 
-#: src/editor_ui_search.cpp
+#: src/editor_ui_search.cpp:110
 msgid "Cancelling search..."
 msgstr "החיפוש מתבטל..."
 
-#: src/editor_ui_large_document.cpp
-msgid "Loading search result..."
-msgstr "תוצאת החיפוש נטענת..."
+#: src/editor_ui_search.cpp:155
+msgid "Unable to open find and replace."
+msgstr "לא ניתן לפתוח חיפוש והחלפה."
 
-#: src/editor_ui_search.cpp:135
+#: src/editor_ui_search.cpp:165
+msgid "Unable to read the search text."
+msgstr "לא ניתן לקרוא את טקסט החיפוש."
+
+#: src/editor_ui_search.cpp:169 src/editor_ui_search.cpp:237
+#: src/editor_ui_search.cpp:293 src/editor_ui_search.cpp:340
+msgid "Enter text to find."
+msgstr "יש להזין טקסט לחיפוש."
+
+#: src/editor_ui_search.cpp:206 src/editor_ui_search.cpp:306
+#: src/editor_ui_search.cpp:350 src/editor_ui_large_document.cpp:793
+#: src/editor_ui_large_document.cpp:808
+msgid "No match found."
+msgstr "לא נמצאה התאמה."
+
+#: src/editor_ui_search.cpp:213 src/editor_ui_large_document.cpp:442
+#: src/editor_ui_large_document.cpp:805
 msgid "Match selected."
 msgstr "ההתאמה נבחרה."
 
-#: src/editor_ui_search.cpp:147 src/editor_ui_search.cpp:188
+#: src/editor_ui_search.cpp:233 src/editor_ui_search.cpp:289
+#: src/editor_ui_search.cpp:336
 msgid "Unable to read the search fields."
 msgstr "לא ניתן לקרוא את שדות החיפוש."
 
-#: src/editor_ui_search.cpp:172
+#: src/editor_ui_search.cpp:253 src/editor_ui_search.cpp:267
+#: src/editor_ui_search.cpp:314 src/editor_ui_large_document.cpp:503
 msgid "The replacement could not be applied."
 msgstr "לא ניתן לבצע את ההחלפה."
 
-#: src/editor_ui_search.cpp:176
+#: src/editor_ui_search.cpp:318 src/editor_ui_large_document.cpp:502
 msgid "Text replaced."
 msgstr "הטקסט הוחלף."
 
-#: src/editor_ui_search.cpp:198
+#: src/editor_ui_search.cpp:328 src/editor_ui_search.cpp:346
 msgid "The replacements could not be applied."
 msgstr "לא ניתן לבצע את ההחלפות."
 
-#: src/editor_ui_search.cpp:207
+#: src/editor_ui_search.cpp:355
 #, c-format
 msgid "Replaced %zu matches."
 msgstr "מספר ההתאמות שהוחלפו: %zu."
 
-#: src/main.cpp:24
+#: src/main.cpp:27
 msgid "Usage: plainroot-editor [--font FONT_PATH] [FILE]"
 msgstr "שימוש: plainroot-editor [--font נתיב_גופן] [קובץ]"
 
-#: src/main.cpp:36
+#: src/main.cpp:83
 msgid "Create a new document"
 msgstr "יצירת מסמך חדש"
 
-#: src/main.cpp:37
+#: src/main.cpp:84
 msgid "Open a document"
 msgstr "פתיחת מסמך"
 
-#: src/main.cpp:38
+#: src/main.cpp:85
 msgid "Save the document"
 msgstr "שמירת המסמך"
 
-#: src/main.cpp:39
+#: src/main.cpp:86
 msgid "Save the document to another path"
 msgstr "שמירת המסמך בנתיב אחר"
 
-#: src/main.cpp:41
+#: src/main.cpp:88
 msgid "Undo the last edit"
 msgstr "ביטול העריכה האחרונה"
 
-#: src/main.cpp:42
+#: src/main.cpp:89
 msgid "Redo the last edit"
 msgstr "ביצוע מחדש של העריכה האחרונה"
 
-#: src/main.cpp:44
+#: src/main.cpp:91
 msgid "Find and replace text"
 msgstr "חיפוש והחלפת טקסט"
 
-#: src/main.cpp:46
+#: src/main.cpp:93
 msgid "Go to a line"
 msgstr "מעבר לשורה"
 
-#: src/main.cpp:47
+#: src/main.cpp:94
 msgid "Toggle file navigation"
 msgstr "הצגה או הסתרה של ניווט הקבצים"
 
-#: src/main.cpp:145
+#: src/main.cpp:192
 msgid "Unable to read the active theme."
 msgstr "לא ניתן לקרוא את ערכת הנושא הפעילה."
 
-#: src/main.cpp:168
+#: src/main.cpp:215
 msgid "Unable to register editor shortcuts."
 msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך."
 
-#: src/editor_ui_large_document.cpp:211 src/editor_ui_large_document.cpp:258
-msgid "The source file changed in place. Reopen it before saving."
-msgstr "קובץ המקור שונה במקומו. פתחו אותו מחדש לפני השמירה."
+#: src/main.cpp:231
+msgid "Unable to initialize the editor window."
+msgstr "לא ניתן לאתחל את חלון העורך."
 
-#: src/editor_ui_large_document.cpp
+#: src/editor_ui_large_document.cpp:198
 msgid "Please wait for the document index to finish before selecting all."
 msgstr "יש להמתין לסיום יצירת האינדקס של המסמך לפני בחירת הכול."
 
-#: src/editor_ui_large_document.cpp
+#: src/editor_ui_large_document.cpp:213 src/editor_ui_large_document.cpp:225
+#: src/editor_ui_large_document.cpp:329 src/editor_ui_large_document.cpp:339
 msgid "This long-line selection cannot be edited yet."
 msgstr "עדיין אי אפשר לערוך את הבחירה הזאת בשורה הארוכה."
 
-#: src/editor_ui_large_document.cpp
-msgid "Line breaks cannot be inserted into a long-line selection yet."
-msgstr "עדיין אי אפשר להוסיף מעברי שורה לבחירה בשורה ארוכה."
+#: src/editor_ui_large_document.cpp:261
+msgid "Selection cannot be extended from this position yet."
+msgstr "עדיין אי אפשר להרחיב את הבחירה מהמיקום הזה."
 
-#: src/editor_ui_large_document_clipboard.cpp
-msgid "Unable to cut the selection."
-msgstr "לא ניתן לגזור את הבחירה."
+#: src/editor_ui_large_document.cpp:428
+msgid ""
+"Copy and Replace Current are not available for selections beyond the visible "
+"text window yet."
+msgstr ""
+"עדיין אי אפשר להעתיק בחירות שחורגות מחלון הטקסט הגלוי או להחליף אותן באמצעות "
+"„החלפת הנוכחי”."
 
-#: src/editor_ui_large_document_clipboard.cpp
-msgid "Unable to copy the selection."
-msgstr "לא ניתן להעתיק את הבחירה."
+#: src/editor_ui_large_document.cpp:567
+msgid "Searching"
+msgstr "מתבצע חיפוש"
 
-#: src/editor_ui_large_document_clipboard.cpp
-msgid "Selection copied."
-msgstr "הבחירה הועתקה."
+#: src/editor_ui_large_document.cpp:587
+msgid "Loading search result..."
+msgstr "תוצאת החיפוש נטענת..."
 
-#: src/editor_ui_large_document.cpp
+#: src/editor_ui_large_document.cpp:687
 msgid "Selection cut."
 msgstr "הבחירה נגזרה."
 
-#: src/editor_ui_large_document.cpp
-msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
-msgstr "עדיין אי אפשר להעתיק בחירות שחורגות מחלון הטקסט הגלוי או להחליף אותן באמצעות „החלפת הנוכחי”."
+#: src/editor_ui_large_document.cpp:688
+msgid "Unable to cut the selection."
+msgstr "לא ניתן לגזור את הבחירה."
+
+#: src/editor_ui_large_document.cpp:693
+msgid "The latest document change could not be recorded."
+msgstr "לא ניתן להחיל את שינוי המסמך האחרון."
+
+#: src/editor_ui_large_document.cpp:710 src/editor_ui_large_document.cpp:767
+msgid "The source file changed in place. Reopen it before saving."
+msgstr "קובץ המקור שונה במקומו. פתחו אותו מחדש לפני השמירה."
+
+#: src/editor_ui_large_document.cpp:790 src/editor_ui_large_document.cpp:803
+msgid "Search cancelled."
+msgstr "החיפוש בוטל."
+
+#~ msgid "Search and replace are not available in large document preview yet."
+#~ msgstr "חיפוש והחלפה עדיין אינם זמינים בתצוגה המקדימה למסמכים גדולים."
+
+#~ msgid "Line breaks cannot be inserted into a long-line selection yet."
+#~ msgstr "עדיין אי אפשר להוסיף מעברי שורה לבחירה בשורה ארוכה."
+
+#~ msgid "Unable to copy the selection."
+#~ msgstr "לא ניתן להעתיק את הבחירה."
+
+#~ msgid "Selection copied."
+#~ msgstr "הבחירה הועתקה."
 
 #~ msgid "View menu"
 #~ msgstr "תפריט תצוגה"

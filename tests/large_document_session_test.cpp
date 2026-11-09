@@ -324,6 +324,8 @@ int main(int argc, char **argv) {
       build_dir / "large-document-session-select-all-saved.txt";
   const auto select_all_large_save_path =
       build_dir / "large-document-session-select-all-large-saved.txt";
+  const auto page_selection_save_path =
+      build_dir / "large-document-session-page-selection-saved.txt";
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
@@ -508,6 +510,72 @@ int main(int argc, char **argv) {
       std::cerr << "go-to-line did not place the cursor at the viewport start\n";
       return 1;
     }
+  }
+
+  {
+    std::string expected;
+    std::error_code remove_error;
+    std::filesystem::remove(page_selection_save_path, remove_error);
+    if (!read_text(normal_path, &expected)) {
+      std::cerr << "unable to read the page-selection fixture\n";
+      return 1;
+    }
+    LargeDocumentSession session(normal_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_ready() && !session.viewport_pending();
+        })) {
+      std::cerr << "page-selection session did not finish indexing\n";
+      return 1;
+    }
+
+    constexpr std::size_t row_bytes =
+        std::string_view("row 000 contents").size();
+    const std::size_t anchor = 4 * (row_bytes + 1) + 2;
+    const std::size_t cursor = 19 * (row_bytes + 1) + 2;
+    session.set_selection({anchor, anchor});
+    SessionUpdate selected;
+    if (session.extend_selection_lines(15) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &selected) || session.first_line() != 16 ||
+        !session.selection_extends_past_viewport()) {
+      std::cerr << "page selection did not extend across physical lines\n";
+      return 1;
+    }
+    plainroot::editor::prototype::DocumentSelection document_selection;
+    if (!session.document_selection(&document_selection) ||
+        document_selection.anchor != anchor ||
+        document_selection.cursor != cursor) {
+      std::cerr << "page selection did not preserve absolute byte offsets\n";
+      return 1;
+    }
+
+    const std::string replacement = "X";
+    std::string expected_after_edit = expected;
+    expected_after_edit.replace(anchor, cursor - anchor, replacement);
+    if (session.replace_document_selection(replacement) !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "cross-line document selection was not editable\n";
+      return 1;
+    }
+    SessionUpdate edited;
+    if (!wait_for_operation(session, CompletionKind::edit, &edited) ||
+        !edited.operation_succeeded ||
+        session.save_as(page_selection_save_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "cross-line selection replacement did not complete\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    std::string actual;
+    if (!wait_for_save(session, &saved) || !saved.operation_succeeded ||
+        !read_text(page_selection_save_path, &actual) ||
+        actual != expected_after_edit) {
+      std::cerr << "cross-line selection replacement changed wrong bytes\n";
+      return 1;
+    }
+    std::filesystem::remove(page_selection_save_path, remove_error);
   }
 
   {
