@@ -268,6 +268,8 @@ int main(int argc, char **argv) {
   }
   const std::filesystem::path build_dir(argv[1]);
   const auto normal_path = build_dir / "large-document-session.txt";
+  const auto short_document_path =
+      build_dir / "large-document-session-short.txt";
   const auto search_path = build_dir / "large-document-session-search.txt";
   const auto oversized_path =
       build_dir / "large-document-session-oversized.txt";
@@ -296,6 +298,7 @@ int main(int argc, char **argv) {
   std::string utf8_long_line;
   std::uint64_t early_oversized_bytes = 0;
   if (!write_normal_fixture(normal_path) ||
+      !write_text(short_document_path, "before\nmiddle\nafter\nlast") ||
       !write_normal_fixture(search_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
@@ -311,6 +314,20 @@ int main(int argc, char **argv) {
       !write_text(arena_growth_path, "")) {
     std::cerr << "unable to create session fixtures\n";
     return 1;
+  }
+
+  {
+    LargeDocumentSession session(short_document_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_ready() && !session.viewport_pending();
+        }) ||
+        session.first_line() != 1 ||
+        session.viewport_text() != "before\nmiddle\nafter\nlast") {
+      std::cerr << "short document did not settle after exact line indexing\n";
+      return 1;
+    }
   }
 
   {
@@ -904,7 +921,7 @@ int main(int argc, char **argv) {
     if (!session.start() ||
         !wait_until(session, [&session] {
           return session.viewport_text().starts_with("\xe2\x80\xa6\n") &&
-                 session.viewport_pending() && session.viewport_editable();
+                 session.viewport_editable();
         }) ||
         !valid_utf8(session.viewport_text())) {
       std::cerr << "over-limit UTF-8 row did not become a valid placeholder\n";
@@ -1142,6 +1159,7 @@ int main(int argc, char **argv) {
 
   std::error_code ignored;
   std::filesystem::remove(normal_path, ignored);
+  std::filesystem::remove(short_document_path, ignored);
   std::filesystem::remove(oversized_path, ignored);
   std::filesystem::remove(source_change_path, ignored);
   std::filesystem::remove(source_revert_path, ignored);

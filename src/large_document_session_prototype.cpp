@@ -62,10 +62,13 @@ bool LargeDocumentSession::wait_for_update(
 RequestStatus LargeDocumentSession::request_view() {
   if (pending_view_id_ != 0 || pending_operation_id_ != 0)
     return RequestStatus::queued;
+  const SourceProgress current = source_.progress();
   const bool append = line_window_line_ == 0 &&
                       viewport_first_line_ == desired_first_line_ &&
                       !lines_.empty() &&
-                      lines_.size() < kViewportLines;
+                      lines_.size() < kViewportLines &&
+                      (!current.line_count_exact ||
+                       lines_.back().line_number < current.known_line_starts);
   const std::uint64_t first_line =
       append ? lines_.back().line_number + 1 : desired_first_line_;
   const std::uint32_t line_count =

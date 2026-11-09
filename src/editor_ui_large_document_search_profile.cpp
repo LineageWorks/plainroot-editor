@@ -42,7 +42,8 @@ void EditorUi::advance_large_document_search_cancel_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session) {
   const auto progress = session.progress();
   if (!progress.index_complete || !session.viewport_ready() ||
-      session.search_pending() || session.operation_pending() ||
+      session.viewport_pending() || session.search_pending() ||
+      session.operation_pending() ||
       session.save_pending())
     return;
 
