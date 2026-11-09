@@ -164,6 +164,24 @@ PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
 
 For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run
 `just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh`.
+The script creates its own oversized-line fixture. Configure the run count,
+fixture size, output directory, and save-memory sampling interval with
+`PLAINROOT_LINE_WINDOW_PROFILE_RUNS` (default 30),
+`PLAINROOT_LINE_WINDOW_PROFILE_MIB` (default 16),
+`PLAINROOT_LINE_WINDOW_PROFILE_DIR` (default
+`build/large-document-measurements/line-window-profile`), and
+`PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS` (default 25 ms).
+
+For example, the five-run 256 MiB save profile is:
+
+```sh
+PLAINROOT_LINE_WINDOW_PROFILE_DIR=build/large-document-measurements/line-window-save-memory-256m \
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=5 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
+PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS=25 \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
+```
+
 The profile checks placeholder expansion, adjacent-window navigation, the
 unsupported newline guards, one text insertion through the focused text area,
 and asynchronous Save through the editor UI. It then attempts Save As to a
@@ -172,13 +190,16 @@ retains the editable document, and follows the normal Save action to confirm
 the explicit overwrite. The profile drives the existing save path directly;
 the native file-chooser interaction is not measured. For each run, the script
 compares both the same-path save and the overwritten target byte-for-byte with
-the expected insertion (60 full-file comparisons across 30 runs). It verifies
-the edited viewport, cursor, clean state after each successful save, and fixed
-8 KiB window bound. It does not measure physical input or presented frames.
-The script prepares an isolated profile fixture and writes per-run logs under
-`build/large-document-measurements/line-window-profile/runs/`, preserving other
-generated measurement fixtures. Successful temporary document copies are
-removed; copies are retained if a run fails.
+the expected insertion in bounded 64 KiB chunks. It verifies the edited
+viewport, cursor, clean state after each successful save, and fixed 8 KiB
+window bound. A separate sampler reads process private memory and `VmHWM` from
+`/proc` while each save phase is active; the per-run data is written to
+`save-memory-samples.tsv`. Sampling is periodic and can miss short-lived peaks,
+so treat these memory values as observed samples rather than exact peaks. The
+profile does not measure the native file chooser, physical input, or presented
+frames. It writes per-run logs under the selected profile directory's `runs/`
+subdirectory, preserving other generated measurement fixtures. Successful
+temporary document copies are removed; copies are retained if a run fails.
 
 To profile interactive search cancellation, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another

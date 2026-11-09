@@ -5,7 +5,10 @@ EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 BUILD_ROOT="$WORKSPACE_ROOT/build"
 EDITOR="$BUILD_ROOT/plainroot-editor/plainroot-editor"
-PROFILE_DIR="$BUILD_ROOT/large-document-measurements/line-window-profile"
+PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
+PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
+PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
+SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}"
 FIXTURE_DIR="$PROFILE_DIR/fixtures"
 FIXTURE="$FIXTURE_DIR/oversized-single-line.txt"
 LOG_DIR="$PROFILE_DIR/runs"
@@ -14,24 +17,72 @@ if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
   exit 2
 fi
+if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
+      ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
+      ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric\n' >&2
+  exit 2
+fi
+if ((PROFILE_RUNS > 100 || PROFILE_MIB > 4096)); then
+  printf 'error: profile runs must be <= 100 and fixture size <= 4096 MiB\n' >&2
+  exit 2
+fi
 
-python3 "$EDITOR_ROOT/scripts/generate-large-document-workloads.py" \
-  --output-dir "$FIXTURE_DIR" --large-mib 16 --dense-mib 16
+mkdir -p -- "$FIXTURE_DIR"
+python3 - "$FIXTURE" "$PROFILE_MIB" <<'PY'
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+remaining = int(sys.argv[2]) * 1024 * 1024
+block = b"x" * (1024 * 1024)
+with path.open("wb") as output:
+    output.write(b"before\n")
+    while remaining >= len(block):
+        output.write(block)
+        remaining -= len(block)
+    if remaining:
+        output.write(block[:remaining])
+    output.write(b"\nafter\nlast")
+print(f"fixture={path} bytes={path.stat().st_size}")
+PY
 mkdir -p -- "$LOG_DIR"
+memory_samples="$PROFILE_DIR/save-memory-samples.tsv"
+printf '%s\n' \
+  $'run\tstage\tsamples\tinterval_ms\tprivate_start_kib\tprivate_peak_kib\tprivate_end_kib\tprivate_peak_delta_kib\tvmhwm_start_kib\tvmhwm_peak_kib\tvmhwm_end_kib' \
+  > "$memory_samples"
 
-for ((run = 1; run <= 30; ++run)); do
+for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   log_file="$LOG_DIR/run-$run.log"
   working_file="$LOG_DIR/document-$run.txt"
   save_as_target="$working_file.save-as-target"
+  run_memory="$LOG_DIR/run-$run.memory.tsv"
+  insert_at=$((7 + 8192 / 2 + 4))
   cp -- "$FIXTURE" "$working_file"
   printf 'external save target\n' >"$save_as_target"
-  if ! env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
+  env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
-      "$EDITOR" "$working_file" >"$log_file" 2>&1; then
+      "$EDITOR" "$working_file" >"$log_file" 2>&1 &
+  editor_pid=$!
+  python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
+    "$editor_pid" "$log_file" "$run_memory" \
+    --interval-ms "$SAMPLE_INTERVAL_MS" &
+  sampler_pid=$!
+  editor_status=0
+  wait "$editor_pid" || editor_status=$?
+  sampler_status=0
+  wait "$sampler_pid" || sampler_status=$?
+  if ((editor_status != 0 || sampler_status != 0)); then
     cat -- "$log_file" >&2
-    printf 'error: editor profile process %u failed\n' "$run" >&2
+    printf 'error: editor profile process %u failed (editor=%u sampler=%u)\n' \
+      "$run" "$editor_status" "$sampler_status" >&2
     exit 1
   fi
+  {
+    while IFS= read -r memory_row; do
+      printf '%s\t%s\n' "$run" "$memory_row"
+    done < <(tail -n +2 "$run_memory")
+  } >> "$memory_samples"
   if ! rg -q -F \
       'op=line-window-key-profile success=1 edit=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1' \
       "$log_file"; then
@@ -39,25 +90,37 @@ for ((run = 1; run <= 30; ++run)); do
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
     exit 1
   fi
-  if ! python3 - "$FIXTURE" "$working_file" <<'PY'
+  if ! python3 - "$FIXTURE" "$working_file" "$insert_at" <<'PY'
 import sys
 from pathlib import Path
 
-source_path, saved_path = map(Path, sys.argv[1:])
-source = source_path.read_bytes()
+source_path, saved_path = map(Path, sys.argv[1:3])
+insert_at = int(sys.argv[3])
 saved_files = (saved_path, Path(str(saved_path) + ".save-as-target"))
-prefix = b"before\n"
-insert_at = len(prefix) + 8192 // 2
-# Moving backward keeps a four-byte overlap with the previous source window.
-insert_at += 4
-expected = source[:insert_at] + b"z" + source[insert_at:]
+
+def matches_inserted_source(target_path: Path) -> bool:
+    with source_path.open("rb") as source, target_path.open("rb") as target:
+        remaining = insert_at
+        while remaining:
+            expected = source.read(min(64 * 1024, remaining))
+            if not expected or target.read(len(expected)) != expected:
+                return False
+            remaining -= len(expected)
+        if target.read(1) != b"z":
+            return False
+        while True:
+            expected = source.read(64 * 1024)
+            if not expected:
+                return target.read(1) == b""
+            if target.read(len(expected)) != expected:
+                return False
+
 for saved_file in saved_files:
-    saved = saved_file.read_bytes()
-    if saved != expected:
+    if not matches_inserted_source(saved_file):
         print(
             f"error: saved file mismatch: path={saved_file} "
-            f"source={len(source)} saved={len(saved)} "
-            f"expected={len(expected)} insert_at={insert_at}",
+            f"source={source_path.stat().st_size} "
+            f"saved={saved_file.stat().st_size} insert_at={insert_at}",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -70,13 +133,16 @@ PY
   rm -- "$save_as_target"
 done
 
-python3 - "$LOG_DIR" "$FIXTURE" <<'PY'
+python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" <<'PY'
+import csv
 import re
 import sys
 from pathlib import Path
 
 log_dir = Path(sys.argv[1])
 fixture = Path(sys.argv[2])
+run_count = int(sys.argv[3])
+memory_path = Path(sys.argv[4])
 steps = {
     name: []
     for name in (
@@ -93,19 +159,20 @@ pattern = re.compile(
     r"step=(enter|right|left|edit|save-conflict|save-overwrite|save) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
-for run in range(1, 31):
+for run in range(1, run_count + 1):
     log_path = log_dir / f"run-{run}.log"
     for step, duration in pattern.findall(log_path.read_text()):
         steps[step].append(float(duration))
 
 print(
-    f"profile=large-line-window runs=30 fixture_bytes={fixture.stat().st_size} "
-    "editable_window_bytes=8192 exact_saved_byte_checks=60"
+    f"profile=large-line-window runs={run_count} "
+    f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=8192 "
+    f"exact_saved_byte_checks={run_count * 2}"
 )
 for step, durations in steps.items():
-    if len(durations) != 30:
+    if len(durations) != run_count:
         print(
-            f"error: step={step} expected=30 actual={len(durations)} "
+            f"error: step={step} expected={run_count} actual={len(durations)} "
             f"logs={log_dir}",
             file=sys.stderr,
         )
@@ -117,9 +184,36 @@ for step, durations in steps.items():
         return durations[index]
 
     print(
-        f"step={step} samples=30 p50_ms={nearest_rank(50):.3f} "
+        f"step={step} samples={run_count} p50_ms={nearest_rank(50):.3f} "
         f"p95_ms={nearest_rank(95):.3f} p99_ms={nearest_rank(99):.3f} "
         f"max_ms={durations[-1]:.3f}"
     )
+with memory_path.open(newline="") as stream:
+    memory_rows = list(csv.DictReader(stream, delimiter="\t"))
+for stage in ("same-path", "overwrite"):
+    rows = [row for row in memory_rows if row["stage"] == stage]
+    if len(rows) != run_count:
+        print(
+            f"error: save memory phase={stage} expected={run_count} "
+            f"actual={len(rows)} file={memory_path}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    deltas = sorted(int(row["private_peak_delta_kib"]) for row in rows)
+    sample_counts = sorted(int(row["samples"]) for row in rows)
+
+    def memory_percentile(percentile: int) -> int:
+        index = max(0, (len(deltas) * percentile + 99) // 100 - 1)
+        return deltas[index]
+
+    print(
+        f"save_private_sampled_peak stage={stage} samples={len(rows)} "
+        f"p50_delta_kib={memory_percentile(50)} "
+        f"p95_delta_kib={memory_percentile(95)} "
+        f"p99_delta_kib={memory_percentile(99)} "
+        f"max_samples_per_save={sample_counts[-1]} "
+        f"interval_ms={rows[0]['interval_ms']}"
+    )
 print(f"per_run_logs={log_dir}")
+print(f"save_memory_samples={memory_path}")
 PY

@@ -163,6 +163,15 @@ void EditorUi::update_large_document_line_window_profile(
                  static_cast<unsigned>(handled));
     return event_result == PLAINROOT_UI_RESULT_OK && handled != 0;
   };
+  const auto window_bounds_ready = [this]() {
+    if (window_ == nullptr) return false;
+    plainroot_ui_rect_v1 bounds{};
+    bounds.struct_size = sizeof(bounds);
+    const auto result =
+        plainroot_toolkit_window_get_content_bounds_v1(window_, &bounds);
+    return result == PLAINROOT_TOOLKIT_RESULT_OK && bounds.width > 0 &&
+           bounds.height > 0;
+  };
   const auto set_selection = [this, &session](std::size_t cursor) {
     session.set_selection({cursor, cursor});
     return plainroot_ui_text_area_set_selection_v1(
@@ -192,7 +201,8 @@ void EditorUi::update_large_document_line_window_profile(
 
   switch (opened.profile_line_window_phase) {
   case Phase::waiting_for_index: {
-    if (!session.progress().index_complete || !session.viewport_ready())
+    if (!session.progress().index_complete || !session.viewport_ready() ||
+        !window_bounds_ready())
       return;
     const std::string &viewport = session.viewport_text();
     std::size_t line_start = 0;
@@ -387,6 +397,10 @@ void EditorUi::update_large_document_line_window_profile(
     }
     log_step("edit", session.viewport_text().size());
     begin_action();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile save-memory "
+                 "stage=same-path event=start\n");
     save(false);
     if (!session.save_pending()) {
       fail("save_was_not_queued");
@@ -412,6 +426,10 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("save", session.progress().source_size_bytes);
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile save-memory "
+                 "stage=same-path event=complete\n");
     opened.profile_line_window_save_as_path =
         document_->path() + ".save-as-target";
     if (!file_contents_match(opened.profile_line_window_save_as_path,
@@ -445,6 +463,10 @@ void EditorUi::update_large_document_line_window_profile(
     }
     log_step("save-conflict", session.progress().source_size_bytes);
     begin_action();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile save-memory "
+                 "stage=overwrite event=start\n");
     save(false);
     if (!session.save_pending()) {
       fail("explicit_overwrite_not_queued");
@@ -468,6 +490,10 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("save-overwrite", session.progress().source_size_bytes);
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile save-memory "
+                 "stage=overwrite event=complete\n");
     opened.profile_line_window_phase = Phase::complete;
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr, "plainroot-editor-large-profile "
