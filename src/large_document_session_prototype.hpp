@@ -59,6 +59,8 @@ class LargeDocumentSession final {
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
+  RequestStatus navigate_line_window(std::size_t view_offset,
+                                     int direction);
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
   RequestStatus undo();
@@ -72,7 +74,7 @@ class LargeDocumentSession final {
   bool viewport_pending() const { return pending_view_id_ != 0; }
   bool viewport_editable() const {
     return pending_view_id_ == 0 ||
-           (pending_view_append_ &&
+           (line_window_line_ == 0 && pending_view_append_ &&
             pending_view_anchor_line_ == desired_first_line_ &&
             viewport_first_line_ == desired_first_line_);
   }
@@ -117,6 +119,8 @@ class LargeDocumentSession final {
   std::string viewport_text_;
   std::uint64_t revision_ = 1;
   std::uint64_t desired_first_line_ = 1;
+  std::uint64_t line_window_line_ = 0;
+  std::uint64_t line_window_offset_ = 0;
   std::uint64_t viewport_first_line_ = 0;
   std::uint64_t pending_view_id_ = 0;
   std::uint64_t pending_view_anchor_line_ = 0;

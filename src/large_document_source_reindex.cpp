@@ -15,27 +15,6 @@ using detail::kSparseByteStride;
 using detail::kSparseIndexBudgetBytes;
 using detail::kSparseLineStride;
 
-bool LargeDocumentSource::edit_touches_oversized_line(
-    std::uint64_t offset, std::uint64_t remove_bytes) const {
-  if (editable_ == nullptr || offset > editable_->size_bytes() ||
-      remove_bytes > editable_->size_bytes() - offset)
-    return true;
-  const std::uint64_t end = offset + remove_bytes;
-  for (const OversizedLine &line : oversized_lines_) {
-    if (remove_bytes == 0) {
-      if (offset >= line.byte_offset && offset < line.next_byte_offset)
-        return true;
-      continue;
-    }
-    const bool intersects = offset < line.next_byte_offset &&
-                            end > line.byte_offset;
-    if (intersects &&
-        !(offset <= line.byte_offset && end >= line.next_byte_offset))
-      return true;
-  }
-  return false;
-}
-
 SourceError LargeDocumentSource::repair_index_after_edit(
     const EditCompletion &change) {
   const auto fail = [this](SourceError error, std::int32_t native_error = 0) {

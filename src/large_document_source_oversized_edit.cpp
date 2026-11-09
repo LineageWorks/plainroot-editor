@@ -1,0 +1,148 @@
+#include "large_document_source_prototype.hpp"
+#include "large_document_piece_table_prototype.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace plainroot::editor::prototype {
+
+LargeDocumentSource::OversizedEditPlan
+LargeDocumentSource::plan_oversized_line_edit(
+    std::uint64_t offset, std::uint64_t remove_bytes,
+    std::string_view inserted, OversizedLine *target) const {
+  if (editable_ == nullptr || offset > editable_->size_bytes() ||
+      remove_bytes > editable_->size_bytes() - offset)
+    return OversizedEditPlan::unsupported;
+  const std::uint64_t end = offset + remove_bytes;
+  const SourceProgress current = progress();
+  bool found = false;
+  for (const OversizedLine &line : oversized_lines_) {
+    const std::uint64_t content_end = line.byte_offset + line.byte_length;
+    const bool touches = remove_bytes == 0
+                             ? offset >= line.byte_offset &&
+                                   offset <= content_end
+                             : offset < content_end && end > line.byte_offset;
+    if (!touches)
+      continue;
+
+    const bool removes_entire_row = remove_bytes != 0 &&
+                                    offset <= line.byte_offset &&
+                                    end >= line.next_byte_offset;
+    if (removes_entire_row)
+      continue;
+
+    const bool within_content = offset >= line.byte_offset &&
+                                end <= content_end;
+    const bool flat_text = inserted.find_first_of("\r\n") ==
+                           std::string_view::npos;
+    if (!within_content || !flat_text || !current.index_complete ||
+        !current.line_count_exact || found)
+      return OversizedEditPlan::unsupported;
+    found = true;
+    if (target != nullptr)
+      *target = line;
+  }
+  return found ? OversizedEditPlan::flat_content : OversizedEditPlan::none;
+}
+
+SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
+    const OversizedLine &line, const EditCompletion &change) {
+  if (editable_ == nullptr || change.removed_bytes > line.byte_length ||
+      change.change_offset < line.byte_offset ||
+      change.change_offset - line.byte_offset > line.byte_length ||
+      change.removed_bytes >
+          line.byte_length - (change.change_offset - line.byte_offset))
+    return SourceError::io_error;
+
+  const SourceProgress current = progress();
+  if (!current.index_complete || !current.line_count_exact ||
+      current.source_size_bytes < change.removed_bytes ||
+      current.source_size_bytes - change.removed_bytes >
+          std::numeric_limits<std::uint64_t>::max() - change.inserted_bytes)
+    return SourceError::io_error;
+  const std::uint64_t new_size = current.source_size_bytes -
+                                 change.removed_bytes + change.inserted_bytes;
+  if (new_size != editable_->size_bytes() ||
+      editable_->line_count() != current.known_line_starts)
+    return SourceError::io_error;
+
+  const std::uint64_t new_line_length = line.byte_length -
+                                        change.removed_bytes +
+                                        change.inserted_bytes;
+  const auto shift_offset = [&change](std::uint64_t old_offset,
+                                      std::uint64_t *new_offset) {
+    if (new_offset == nullptr) return false;
+    if (change.inserted_bytes >= change.removed_bytes) {
+      const std::uint64_t delta =
+          change.inserted_bytes - change.removed_bytes;
+      if (delta > std::numeric_limits<std::uint64_t>::max() - old_offset)
+        return false;
+      *new_offset = old_offset + delta;
+      return true;
+    }
+    const std::uint64_t delta =
+        change.removed_bytes - change.inserted_bytes;
+    if (old_offset < delta) return false;
+    *new_offset = old_offset - delta;
+    return true;
+  };
+
+  const auto target = std::lower_bound(
+      oversized_lines_.begin(), oversized_lines_.end(), line.line_number,
+      [](const OversizedLine &item, std::uint64_t number) {
+        return item.line_number < number;
+      });
+  if (target == oversized_lines_.end() ||
+      target->line_number != line.line_number ||
+      target->byte_offset != line.byte_offset ||
+      target->byte_length != line.byte_length ||
+      target->next_byte_offset != line.next_byte_offset)
+    return SourceError::io_error;
+
+  std::uint64_t shifted_next = 0;
+  if (!shift_offset(line.next_byte_offset, &shifted_next))
+    return SourceError::io_error;
+  const std::size_t target_index =
+      static_cast<std::size_t>(target - oversized_lines_.begin());
+  if (new_line_length > kMaximumLineBytes) {
+    oversized_lines_[target_index].byte_length = new_line_length;
+    oversized_lines_[target_index].next_byte_offset = shifted_next;
+  } else {
+    oversized_lines_.erase(oversized_lines_.begin() + target_index);
+  }
+  for (std::size_t index = target_index + 1;
+       index < oversized_lines_.size(); ++index) {
+    if (!shift_offset(oversized_lines_[index].byte_offset,
+                      &oversized_lines_[index].byte_offset) ||
+        !shift_offset(oversized_lines_[index].next_byte_offset,
+                      &oversized_lines_[index].next_byte_offset))
+      return SourceError::io_error;
+  }
+  for (Anchor &anchor : anchors_) {
+    if (anchor.byte_offset >= line.next_byte_offset &&
+        !shift_offset(anchor.byte_offset, &anchor.byte_offset))
+      return SourceError::io_error;
+  }
+  if (current_line_start_ >= line.next_byte_offset &&
+      !shift_offset(current_line_start_, &current_line_start_))
+    return SourceError::io_error;
+
+  scan_offset_ = new_size;
+  {
+    std::lock_guard lock(mutex_);
+    progress_.document_revision = document_revision_;
+    progress_.bytes_scanned = new_size;
+    progress_.source_size_bytes = new_size;
+    progress_.known_line_starts = editable_->line_count();
+    progress_.indexed_line_starts = editable_->line_count();
+    progress_.oversized_line_count = oversized_lines_.size();
+    progress_.last_edit_reindex_bytes = 0;
+    progress_.sparse_index_bytes = index_storage_bytes();
+    progress_.line_count_exact = true;
+    progress_.index_complete = true;
+  }
+  condition_.notify_all();
+  return SourceError::none;
+}
+
+}  // namespace plainroot::editor::prototype

@@ -52,6 +52,28 @@ RequestStatus LargeDocumentSource::request_lines(
   return queue_request(std::move(request), request_id);
 }
 
+RequestStatus LargeDocumentSource::request_line_window(
+    std::uint64_t first_line, std::uint32_t line_count,
+    std::uint64_t line_number, std::uint64_t window_offset,
+    std::uint64_t document_revision, std::uint64_t *request_id) {
+  if (request_id != nullptr)
+    *request_id = 0;
+  if (request_id == nullptr || line_number < first_line || line_count == 0 ||
+      line_count > kMaximumRequestLines ||
+      add_would_overflow(first_line, line_count - 1) ||
+      line_number > first_line + line_count - 1)
+    return RequestStatus::invalid_argument;
+
+  Request request;
+  request.kind = Request::Kind::view;
+  request.document_revision = document_revision;
+  request.first_line = first_line;
+  request.line_count = line_count;
+  request.window_line = line_number;
+  request.window_offset = window_offset;
+  return queue_request(std::move(request), request_id);
+}
+
 RequestStatus LargeDocumentSource::request_find_next(
     std::string_view needle, std::uint64_t from_offset,
     std::uint64_t from_line,
@@ -82,7 +104,9 @@ RequestStatus LargeDocumentSource::request_replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
     std::uint64_t expected_revision, std::uint64_t *request_id,
     std::uint64_t viewport_first_line,
-    std::uint32_t viewport_line_count) {
+    std::uint32_t viewport_line_count,
+    std::uint64_t viewport_window_line,
+    std::uint64_t viewport_window_offset) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr || inserted.size() > kMaximumEditBytes)
@@ -92,11 +116,19 @@ RequestStatus LargeDocumentSource::request_replace(
       (viewport_line_count != 0 &&
        add_would_overflow(viewport_first_line, viewport_line_count - 1)))
     return RequestStatus::invalid_argument;
+  if (viewport_window_line != 0 &&
+      (viewport_first_line == 0 ||
+        viewport_window_line < viewport_first_line ||
+        viewport_window_line >
+            viewport_first_line + viewport_line_count - 1))
+    return RequestStatus::invalid_argument;
   Request request;
   request.kind = Request::Kind::replace;
   request.document_revision = expected_revision;
   request.first_line = viewport_first_line;
   request.line_count = viewport_line_count;
+  request.window_line = viewport_window_line;
+  request.window_offset = viewport_window_offset;
   request.offset = offset;
   request.remove_bytes = remove_bytes;
   try {
@@ -252,6 +284,9 @@ void LargeDocumentSource::worker_main() {
               utf8_remaining_ == 0;
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
+          if (candidate.window_line != 0) {
+            return candidate.window_line <= completed_line_count;
+          }
           return candidate.document_revision != document_revision_ ||
                  candidate.first_line <= completed_line_count ||
                  current_row_is_placeholder || progress_.index_complete;

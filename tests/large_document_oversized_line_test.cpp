@@ -59,6 +59,16 @@ bool read_lines(LargeDocumentSource& source, std::uint64_t revision,
   return await_request(source, request_id, completion);
 }
 
+bool read_line_window(LargeDocumentSource& source, std::uint64_t revision,
+                      std::uint64_t window_offset,
+                      ViewCompletion* completion) {
+  std::uint64_t request_id = 0;
+  if (source.request_line_window(1, 4, 2, window_offset, revision,
+                                 &request_id) != RequestStatus::queued)
+    return false;
+  return await_request(source, request_id, completion);
+}
+
 bool replace(LargeDocumentSource& source, std::uint64_t offset,
              std::uint64_t removed, std::string_view inserted,
              std::uint64_t revision, ViewCompletion* completion) {
@@ -143,44 +153,65 @@ bool run_source_contract(const std::filesystem::path& fixture,
                             "after"))
     return false;
 
-  if (!check(replace(source, 7 + long_line_bytes / 2, 0, "x", 1,
-                     &completion),
-             "request an edit inside the oversized row") ||
-      !check(completion.edit.result == EditResult::limit_exceeded &&
-                 completion.error == SourceError::result_too_large &&
-                 completion.edit.document_revision == 1,
-             "oversized row is preserved until a bounded edit contract exists"))
+  if (!check(read_line_window(source, 1, 8192, &completion),
+             "read a bounded window from the oversized row"))
+    return false;
+  if (!check(completion.error == SourceError::none &&
+                 completion.lines.size() == 4 &&
+                 completion.lines[1].windowed &&
+                 !completion.lines[1].oversized &&
+                 completion.lines[1].window_offset <= 8192 &&
+                 completion.lines[1].byte_length == long_line_bytes &&
+                 completion.lines[1].utf8 ==
+                     std::string_view(document).substr(
+                         7 + completion.lines[1].window_offset,
+                         completion.lines[1].utf8.size()),
+             "long-line window is bounded, valid, and source-mapped"))
     return false;
 
-  if (!check(replace(source, 0, 6, "prior", 1, &completion),
+  const std::uint64_t window_offset = completion.lines[1].window_offset;
+  const std::uint64_t long_line_insert = 7 + window_offset + 4;
+  if (!check(replace(source, long_line_insert, 0, "x", 1, &completion),
+             "request a bounded flat-text edit inside the oversized row") ||
+      !check(completion.edit.result == EditResult::applied &&
+                 completion.edit.document_revision == 2 &&
+                 completion.edit.undoable,
+             "flat-text edit updates the oversized row without rejecting it"))
+    return false;
+  if (!check(source.progress().index_complete &&
+                 source.progress().last_edit_reindex_bytes == 0,
+             "oversized-row edit repairs its index without rescanning the row"))
+    return false;
+
+  if (!check(replace(source, 0, 6, "prior", 2, &completion),
              "replace a line before the oversized row"))
     return false;
   if (!check(completion.edit.result == EditResult::applied &&
-                 completion.edit.document_revision == 2 &&
+                 completion.edit.document_revision == 3 &&
                  completion.edit.line_count_exact &&
                  completion.edit.line_count == 4,
              "edit before the oversized row preserves the exact line count"))
     return false;
 
-  const std::uint64_t following_line_offset = long_line_bytes + 7;
+  const std::uint64_t following_line_offset = long_line_bytes + 8;
   if (!check(
-          replace(source, following_line_offset, 5, "after!!", 2, &completion),
+          replace(source, following_line_offset, 5, "after!!", 3, &completion),
           "replace a line after the oversized row"))
     return false;
   if (!check(completion.edit.result == EditResult::applied &&
-                 completion.edit.document_revision == 3 &&
-                 completion.edit.document_bytes == document.size() + 1,
+                 completion.edit.document_revision == 4 &&
+                 completion.edit.document_bytes == document.size() + 2,
              "edit after the oversized row advances revision and size"))
     return false;
   if (!check(source.wait_for_index(10s),
              "rebuild the sparse index after adjacent edits"))
     return false;
-  if (!check(read_lines(source, 3, &completion),
+  if (!check(read_lines(source, 4, &completion),
              "read viewport after adjacent edits"))
     return false;
   const bool view_ok = check_oversized_view(
-      completion, 3, long_line_bytes, 6, long_line_bytes + 7,
-      long_line_bytes + 15, "prior", "after!!");
+      completion, 4, long_line_bytes + 1, 6, long_line_bytes + 8,
+      long_line_bytes + 16, "prior", "after!!");
   source.stop();
   return view_ok;
 }
@@ -242,9 +273,10 @@ int main(int argc, char** argv) {
   if (argc != 2)
     return check(false, "expected the Meson build directory argument") ? 0 : 1;
 
-  constexpr std::size_t long_line_bytes =
-      LargeDocumentSource::kMaximumLineBytes + 37;
-  const std::string long_line(long_line_bytes, 'x');
+  std::string long_line = "x";
+  for (std::size_t index = 0; index < 2060; ++index)
+    long_line.append("\xf0\x9f\x8c\x8d");
+  const std::size_t long_line_bytes = long_line.size();
   const std::string document = "before\n" + long_line + "\nafter\nlast";
   const std::filesystem::path fixture =
       std::filesystem::path(argv[1]) /

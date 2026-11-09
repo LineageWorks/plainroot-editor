@@ -74,6 +74,8 @@ struct ViewLine final {
   std::uint64_t byte_length = 0;
   bool oversized = false;
   std::string utf8;
+  bool windowed = false;
+  std::uint64_t window_offset = 0;
 };
 
 struct ViewCompletion final {
@@ -172,6 +174,12 @@ public:
                               std::uint32_t line_count,
                               std::uint64_t document_revision,
                               std::uint64_t *request_id);
+  RequestStatus request_line_window(std::uint64_t first_line,
+                                    std::uint32_t line_count,
+                                    std::uint64_t line_number,
+                                    std::uint64_t window_offset,
+                                    std::uint64_t document_revision,
+                                    std::uint64_t *request_id);
   RequestStatus request_find_next(std::string_view needle,
                                   std::uint64_t from_offset,
                                   std::uint64_t from_line,
@@ -184,7 +192,9 @@ public:
                                 std::uint64_t expected_revision,
                                 std::uint64_t *request_id,
                                 std::uint64_t viewport_first_line = 0,
-                                std::uint32_t viewport_line_count = 0);
+                                std::uint32_t viewport_line_count = 0,
+                                std::uint64_t viewport_window_line = 0,
+                                std::uint64_t viewport_window_offset = 0);
   RequestStatus request_undo(std::uint64_t expected_revision,
                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
@@ -218,6 +228,8 @@ private:
     std::uint64_t next_byte_offset = 0;
   };
 
+  enum class OversizedEditPlan { none, flat_content, unsupported };
+
   struct Request final {
     enum class Kind { view, find_next, replace, undo, redo, revert, save_as };
     Kind kind = Kind::view;
@@ -226,6 +238,8 @@ private:
     bool allow_overwrite = false;
     std::uint64_t first_line = 0;
     std::uint32_t line_count = 0;
+    std::uint64_t window_line = 0;
+    std::uint64_t window_offset = 0;
     std::uint64_t offset = 0;
     std::uint64_t remove_bytes = 0;
     std::string inserted;
@@ -244,11 +258,14 @@ private:
   bool open_source();
   bool scan_chunk();
   SourceError repair_index_after_edit(const EditCompletion &change);
+  SourceError repair_flat_oversized_line_edit(
+      const OversizedLine &line, const EditCompletion &change);
   SourceError restart_partial_index_after_edit(
       const EditCompletion &change, const SourceProgress &previous);
   SourceError reset_index_after_revert();
-  bool edit_touches_oversized_line(std::uint64_t offset,
-                                   std::uint64_t remove_bytes) const;
+  OversizedEditPlan plan_oversized_line_edit(
+      std::uint64_t offset, std::uint64_t remove_bytes,
+      std::string_view inserted, OversizedLine *line) const;
   SourceError read_original(std::uint64_t byte_offset,
                             std::span<char> destination,
                             std::size_t *bytes_read,
@@ -269,6 +286,13 @@ private:
                         std::uint64_t *line_byte_length, bool *oversized,
                         bool *line_complete, std::int32_t *native_error,
                         bool retain_text);
+  SourceError read_line_window(std::uint64_t line_start,
+                               std::uint64_t line_length,
+                               bool line_length_known,
+                               std::uint64_t requested_offset,
+                               std::string *text,
+                               std::uint64_t *actual_offset,
+                               std::int32_t *native_error);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
   void publish_failure(SourceError error, std::int32_t native_error);
   void complete_request(ViewCompletion completion);

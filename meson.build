@@ -57,12 +57,14 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_memory.cpp',
     'src/large_document_source_index.cpp',
     'src/large_document_source_reindex.cpp',
+    'src/large_document_source_oversized_edit.cpp',
     'src/large_document_source_reindex_partial.cpp',
     'src/large_document_source_revert.cpp',
     'src/large_document_source_save.cpp',
     'src/large_document_source_cancel.cpp',
     'src/large_document_source_search.cpp',
     'src/large_document_source_view.cpp',
+    'src/large_document_source_window.cpp',
     'src/large_document_piece_table_prototype.cpp',
     'src/large_document_history_prototype.cpp',
   ]
@@ -72,6 +74,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_session_prototype.cpp',
     'src/large_document_session_search.cpp',
     'src/large_document_session_view.cpp',
+    'src/large_document_session_window.cpp',
     'src/editor_ui_large_document_profile.cpp',
     'src/editor_ui_large_document_search_profile.cpp',
     'src/editor_ui_large_document_history_profile.cpp',
@@ -256,6 +259,27 @@ if get_option('build_large_document_prototype')
     large_document_burst_test,
     args: [meson.current_build_dir()],
     timeout: 30,
+  )
+
+  large_document_line_window_test = executable(
+    'plainroot-editor-large-document-line-window-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'src/large_document_session_window.cpp',
+      'tests/large_document_line_window_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document editable bounded long-line windows',
+    large_document_line_window_test,
+    args: [meson.current_build_dir()],
+    timeout: 45,
   )
 
   large_document_save_race_test = executable(

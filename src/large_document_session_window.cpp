@@ -1,0 +1,116 @@
+#include "large_document_session_prototype.hpp"
+
+#include <limits>
+
+namespace plainroot::editor::prototype {
+namespace {
+
+constexpr std::string_view kElision = "\xe2\x80\xa6";
+constexpr std::size_t kBackwardWindowStep =
+    LargeDocumentSource::kMaximumLineBytes - 4;
+
+std::size_t view_line_bytes(const ViewLine &line) {
+  return line.oversized ? kElision.size() : line.utf8.size();
+}
+
+bool add_u64(std::uint64_t left, std::uint64_t right,
+             std::uint64_t *result) {
+  if (result == nullptr ||
+      right > std::numeric_limits<std::uint64_t>::max() - left)
+    return false;
+  *result = left + right;
+  return true;
+}
+
+}  // namespace
+
+RequestStatus LargeDocumentSession::navigate_line_window(
+    std::size_t view_offset, int direction) {
+  const bool waiting_for_append =
+      pending_view_id_ != 0 && pending_view_append_ &&
+      pending_view_anchor_line_ == desired_first_line_ &&
+      viewport_first_line_ == desired_first_line_;
+  if ((direction != -1 && direction != 0 && direction != 1) ||
+      (pending_view_id_ != 0 && !waiting_for_append) ||
+      pending_operation_id_ != 0 ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_ || lines_.empty() ||
+      selection_.anchor != selection_.cursor ||
+      view_offset != selection_.cursor)
+    return RequestStatus::invalid_argument;
+
+  std::size_t line_view_start = 0;
+  const ViewLine *selected_line = nullptr;
+  for (const ViewLine &line : lines_) {
+    const std::size_t line_view_end = line_view_start + view_line_bytes(line);
+    if (view_offset >= line_view_start && view_offset <= line_view_end) {
+      selected_line = &line;
+      break;
+    }
+    line_view_start = line_view_end + 1;
+  }
+  if (selected_line == nullptr)
+    return RequestStatus::invalid_argument;
+
+  std::uint64_t requested_offset = 0;
+  std::uint64_t selected_document_offset = selected_line->document_byte_offset;
+  if (selected_line->oversized) {
+    requested_offset = 0;
+  } else if (selected_line->windowed && direction > 0) {
+    const std::size_t line_view_end =
+        line_view_start + view_line_bytes(*selected_line);
+    if (view_offset != line_view_end ||
+        selected_line->window_offset >
+            std::numeric_limits<std::uint64_t>::max() -
+                selected_line->utf8.size())
+      return RequestStatus::invalid_argument;
+    requested_offset = selected_line->window_offset +
+                       selected_line->utf8.size();
+    if (selected_line->byte_length != 0 &&
+        requested_offset >= selected_line->byte_length)
+      return RequestStatus::invalid_argument;
+    if (!add_u64(selected_line->document_byte_offset, requested_offset,
+                 &selected_document_offset))
+      return RequestStatus::invalid_argument;
+  } else if (selected_line->windowed && direction < 0) {
+    if (view_offset != line_view_start || selected_line->window_offset == 0)
+      return RequestStatus::invalid_argument;
+    requested_offset = selected_line->window_offset > kBackwardWindowStep
+                           ? selected_line->window_offset -
+                                 kBackwardWindowStep
+                           : 0;
+    if (!add_u64(selected_line->document_byte_offset,
+                 selected_line->window_offset, &selected_document_offset))
+      return RequestStatus::invalid_argument;
+  } else {
+    return RequestStatus::invalid_argument;
+  }
+
+  const std::uint64_t previous_window_line = line_window_line_;
+  const std::uint64_t previous_window_offset = line_window_offset_;
+  line_window_line_ = selected_line->line_number;
+  line_window_offset_ = requested_offset;
+  pending_document_anchor_ = selected_document_offset;
+  pending_document_cursor_ = selected_document_offset;
+  pending_document_selection_valid_ = true;
+
+  if (waiting_for_append)
+    return RequestStatus::queued;
+
+  std::uint64_t request_id = 0;
+  const RequestStatus result = source_.request_line_window(
+      desired_first_line_, kViewportLines, line_window_line_,
+      line_window_offset_, revision_, &request_id);
+  if (result != RequestStatus::queued) {
+    line_window_line_ = previous_window_line;
+    line_window_offset_ = previous_window_offset;
+    pending_document_selection_valid_ = false;
+    return result;
+  }
+  pending_view_id_ = request_id;
+  pending_view_anchor_line_ = desired_first_line_;
+  pending_view_append_ = false;
+  return RequestStatus::queued;
+}
+
+}  // namespace plainroot::editor::prototype

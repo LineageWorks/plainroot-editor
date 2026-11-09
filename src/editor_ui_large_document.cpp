@@ -158,6 +158,22 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor});
+  int window_direction = 2;
+  if (event->key == PLAINROOT_UI_KEY_LEFT)
+    window_direction = -1;
+  else if (event->key == PLAINROOT_UI_KEY_RIGHT)
+    window_direction = 1;
+  else if (event->key == PLAINROOT_UI_KEY_ENTER)
+    window_direction = 0;
+  if (window_direction != 2) {
+    const auto window_result =
+        session->navigate_line_window(cursor, window_direction);
+    if (window_result == prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+  }
   std::int64_t delta = 0;
   if (event->key == PLAINROOT_UI_KEY_PAGE_UP)
     delta = -48;

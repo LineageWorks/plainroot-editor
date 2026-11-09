@@ -18,7 +18,10 @@ SourceError LargeDocumentSource::process_replace_request(
     completion->edit.document_revision = document_revision_;
     return SourceError::io_error;
   }
-  if (edit_touches_oversized_line(request.offset, request.remove_bytes)) {
+  OversizedLine oversized_line;
+  const OversizedEditPlan oversized_plan = plan_oversized_line_edit(
+      request.offset, request.remove_bytes, request.inserted, &oversized_line);
+  if (oversized_plan == OversizedEditPlan::unsupported) {
     completion->edit.result = EditResult::limit_exceeded;
     completion->edit.document_revision = document_revision_;
     completion->edit.document_bytes = editable_->size_bytes();
@@ -44,7 +47,10 @@ SourceError LargeDocumentSource::process_replace_request(
   case EditResult::applied: {
     document_revision_ = completion->edit.document_revision;
     const auto index_started = std::chrono::steady_clock::now();
-    error = repair_index_after_edit(completion->edit);
+    error = oversized_plan == OversizedEditPlan::flat_content
+                ? repair_flat_oversized_line_edit(oversized_line,
+                                                  completion->edit)
+                : repair_index_after_edit(completion->edit);
     index_ms = std::chrono::duration<double, std::milli>(
                    std::chrono::steady_clock::now() - index_started)
                    .count();
@@ -60,6 +66,8 @@ SourceError LargeDocumentSource::process_replace_request(
       viewport_request.document_revision = document_revision_;
       viewport_request.first_line = request.first_line;
       viewport_request.line_count = request.line_count;
+      viewport_request.window_line = request.window_line;
+      viewport_request.window_offset = request.window_offset;
       ViewCompletion viewport;
       viewport.first_line = request.first_line;
       viewport.document_revision = document_revision_;

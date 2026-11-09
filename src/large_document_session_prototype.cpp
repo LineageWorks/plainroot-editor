@@ -38,7 +38,8 @@ bool LargeDocumentSession::wait_for_update(
 RequestStatus LargeDocumentSession::request_view() {
   if (pending_view_id_ != 0 || pending_operation_id_ != 0)
     return RequestStatus::queued;
-  const bool append = viewport_first_line_ == desired_first_line_ &&
+  const bool append = line_window_line_ == 0 &&
+                      viewport_first_line_ == desired_first_line_ &&
                       !lines_.empty() &&
                       lines_.size() < kViewportLines;
   const std::uint64_t first_line =
@@ -47,8 +48,14 @@ RequestStatus LargeDocumentSession::request_view() {
       append ? kViewportLines - static_cast<std::uint32_t>(lines_.size())
              : kViewportLines;
   std::uint64_t request_id = 0;
-  const auto result = source_.request_lines(
-      first_line, line_count, revision_, &request_id);
+  const bool request_window = !append && line_window_line_ >= first_line &&
+                              line_window_line_ < first_line + line_count;
+  const auto result = request_window
+                          ? source_.request_line_window(
+                                first_line, line_count, line_window_line_,
+                                line_window_offset_, revision_, &request_id)
+                          : source_.request_lines(first_line, line_count,
+                                                  revision_, &request_id);
   if (result == RequestStatus::queued) {
     pending_view_id_ = request_id;
     pending_view_anchor_line_ = desired_first_line_;
@@ -82,6 +89,8 @@ RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
     return RequestStatus::queued;
   remember_document_selection_for_view_change();
   desired_first_line_ = next;
+  line_window_line_ = 0;
+  line_window_offset_ = 0;
   const auto result = request_view();
   if (result != RequestStatus::queued && pending_view_id_ == 0)
     pending_document_selection_valid_ = false;
@@ -106,6 +115,8 @@ RequestStatus LargeDocumentSession::navigate_to_line(
   }
   selection_ = {};
   pending_document_selection_valid_ = false;
+  line_window_line_ = 0;
+  line_window_offset_ = 0;
   return request_view();
 }
 
@@ -210,7 +221,8 @@ RequestStatus LargeDocumentSession::replace_view(
   const auto result = source_.request_replace(
       document_begin, document_end - document_begin,
       next_text.substr(prefix, inserted_end - prefix), revision_, &request_id,
-      desired_first_line_, kViewportLines);
+      desired_first_line_, kViewportLines, line_window_line_,
+      line_window_offset_);
   if (result == RequestStatus::queued) {
     pending_operation_id_ = request_id;
     pending_selection_ = next_selection;
@@ -353,8 +365,14 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             pending_document_selection_valid_ = false;
           }
         }
-        if (lines_.size() < kViewportLines && !completion.range_complete &&
-            !completion.index_complete)
+        const bool requested_window_missing =
+            line_window_line_ != 0 &&
+            std::none_of(lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+              return line.line_number == line_window_line_ && line.windowed;
+            });
+        if (requested_window_missing ||
+            (lines_.size() < kViewportLines && !completion.range_complete &&
+             !completion.index_complete))
           (void)request_view();
       } else if (completion.error == SourceError::out_of_range &&
                  completion.index_complete &&

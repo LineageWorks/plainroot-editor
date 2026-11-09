@@ -17,6 +17,15 @@ bool add_document_offset(std::uint64_t base, std::size_t delta,
   return true;
 }
 
+bool add_document_offset_u64(std::uint64_t base, std::uint64_t delta,
+                             std::uint64_t *result) {
+  if (result == nullptr || delta >
+                               std::numeric_limits<std::uint64_t>::max() - base)
+    return false;
+  *result = base + delta;
+  return true;
+}
+
 void enforce_editable_line_limit(ViewLine *line) noexcept {
   if (line == nullptr || line->oversized ||
       line->utf8.size() <= LargeDocumentSession::kMaximumEditableLineBytes)
@@ -101,7 +110,12 @@ bool LargeDocumentSession::map_view_offset(
       }
     } else if (view_offset >= line_view_start &&
                view_offset <= line_view_end) {
-      return add_document_offset(line.document_byte_offset,
+      std::uint64_t line_window_start = line.document_byte_offset;
+      if (line.windowed &&
+          !add_document_offset_u64(line_window_start, line.window_offset,
+                                   &line_window_start))
+        return false;
+      return add_document_offset(line_window_start,
                                  view_offset - line_view_start,
                                  document_offset);
     }
@@ -143,13 +157,16 @@ bool LargeDocumentSession::map_document_offset(
         return true;
       }
     } else {
+      std::uint64_t window_start = line.document_byte_offset;
       std::uint64_t line_end = 0;
-      if (add_document_offset(line.document_byte_offset, line.utf8.size(),
-                              &line_end) &&
-          document_offset >= line.document_byte_offset &&
+      if ((!line.windowed ||
+           add_document_offset_u64(window_start, line.window_offset,
+                                   &window_start)) &&
+          add_document_offset(window_start, line.utf8.size(), &line_end) &&
+          document_offset >= window_start &&
           document_offset <= line_end) {
         *view_offset = line_view_start + static_cast<std::size_t>(
-            document_offset - line.document_byte_offset);
+            document_offset - window_start);
         return true;
       }
     }
@@ -195,6 +212,17 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
     if (!build_text(&next_lines, &next_text)) return false;
     lines_.swap(next_lines);
     viewport_text_.swap(next_text);
+    if (!append) {
+      line_window_line_ = 0;
+      line_window_offset_ = 0;
+    }
+    for (const ViewLine &line : lines_) {
+      if (line.windowed) {
+        line_window_line_ = line.line_number;
+        line_window_offset_ = line.window_offset;
+        break;
+      }
+    }
     if (pending_document_selection_valid_ && !pending_find_view_) {
       const auto map_or_clamp = [this](std::uint64_t document_offset) {
         std::size_t view_offset = 0;
