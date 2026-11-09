@@ -216,7 +216,9 @@ LargeDocumentMemoryProfile LargeDocumentPieceTable::memory_profile() const {
   const auto add_history_piece_capacity = [&profile](const auto &history) {
     for (const Edit &edit : history)
       profile.history_capacity_bytes +=
-          (edit.removed.capacity() + edit.inserted.capacity()) * sizeof(Piece);
+          (edit.removed.capacity() + edit.inserted.capacity() +
+           edit.before_pieces.capacity() + edit.after_pieces.capacity()) *
+          sizeof(Piece);
   };
   add_history_piece_capacity(undo_);
   add_history_piece_capacity(redo_);
@@ -225,10 +227,21 @@ LargeDocumentMemoryProfile LargeDocumentPieceTable::memory_profile() const {
 
 std::size_t LargeDocumentPieceTable::edit_cost(const Edit &edit) {
   constexpr std::size_t kHeader = sizeof(Edit);
-  const std::size_t descriptors = edit.removed.capacity() + edit.inserted.capacity();
-  if (descriptors < edit.removed.capacity() ||
-      descriptors > (std::numeric_limits<std::size_t>::max() - kHeader) /
-                        sizeof(Piece))
+  std::size_t descriptors = edit.removed.capacity();
+  if (edit.inserted.capacity() >
+      std::numeric_limits<std::size_t>::max() - descriptors)
+    return std::numeric_limits<std::size_t>::max();
+  descriptors += edit.inserted.capacity();
+  if (edit.before_pieces.capacity() >
+      std::numeric_limits<std::size_t>::max() - descriptors)
+    return std::numeric_limits<std::size_t>::max();
+  descriptors += edit.before_pieces.capacity();
+  if (edit.after_pieces.capacity() >
+      std::numeric_limits<std::size_t>::max() - descriptors)
+    return std::numeric_limits<std::size_t>::max();
+  descriptors += edit.after_pieces.capacity();
+  if (descriptors >
+      (std::numeric_limits<std::size_t>::max() - kHeader) / sizeof(Piece))
     return std::numeric_limits<std::size_t>::max();
   return kHeader + descriptors * sizeof(Piece);
 }
@@ -524,8 +537,36 @@ EditCompletion LargeDocumentPieceTable::apply_history(
     return completion(EditResult::limit_exceeded);
 
   const Edit &edit = from->back();
-  const std::uint64_t change_offset = edit.offset;
   const bool undoing = from == &undo_;
+  if (edit.snapshot) {
+    std::vector<Piece> restored;
+    try {
+      restored = undoing ? edit.before_pieces : edit.after_pieces;
+      to->reserve(to->size() + 1);
+    } catch (...) {
+      return completion(EditResult::out_of_memory);
+    }
+
+    const std::uint64_t previous_size = size_bytes_;
+    to->push_back(std::move(from->back()));
+    from->pop_back();
+    const Edit &snapshot = to->back();
+    pieces_.swap(restored);
+    size_bytes_ = undoing ? snapshot.before_size_bytes
+                          : snapshot.after_size_bytes;
+    line_count_ = undoing ? snapshot.before_line_count
+                          : snapshot.after_line_count;
+    line_count_exact_ = undoing ? snapshot.before_line_count_exact
+                                : snapshot.after_line_count_exact;
+    ++revision_;
+    EditCompletion applied = completion(EditResult::applied, true);
+    applied.removed_bytes = previous_size;
+    applied.inserted_bytes = size_bytes_;
+    applied.reset_selection = true;
+    return applied;
+  }
+
+  const std::uint64_t change_offset = edit.offset;
   const std::vector<Piece> &removed = undoing ? edit.inserted : edit.removed;
   const std::vector<Piece> &inserted = undoing ? edit.removed : edit.inserted;
   bool valid = false;

@@ -74,7 +74,14 @@ class EditorUi final {
 
  private:
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  enum class LargeReplaceState { none, finding, applying, awaiting_view };
+  enum class LargeReplaceState {
+    none,
+    finding,
+    applying,
+    awaiting_view,
+    replacing_all,
+    awaiting_replace_all_view,
+  };
 #endif
 
   enum class FileAction {

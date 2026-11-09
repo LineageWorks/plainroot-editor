@@ -53,8 +53,11 @@ struct EditCompletion final {
   std::uint64_t change_offset = 0;
   std::uint64_t removed_bytes = 0;
   std::uint64_t inserted_bytes = 0;
+  std::uint64_t match_count = 0;
   bool line_count_exact = false;
   bool undoable = false;
+  bool no_op = false;
+  bool reset_selection = false;
 };
 
 enum class RequestStatus {
@@ -205,6 +208,12 @@ public:
                                   std::uint64_t from_line,
                                   std::uint64_t document_revision,
                                   std::uint64_t *request_id);
+  RequestStatus request_replace_all(std::string_view needle,
+                                    std::string_view replacement,
+                                    std::uint64_t document_revision,
+                                    std::uint64_t viewport_first_line,
+                                    std::uint32_t viewport_line_count,
+                                    std::uint64_t *request_id);
   bool cancel_find_next(std::uint64_t request_id);
   RequestStatus request_replace(std::uint64_t offset,
                                 std::uint64_t remove_bytes,
@@ -267,6 +276,7 @@ private:
     enum class Kind {
       view,
       find_next,
+      replace_all,
       replace,
       undo,
       redo,
@@ -297,6 +307,8 @@ private:
 
   SourceError process_replace_request(const Request &request,
                                       ViewCompletion *completion);
+  SourceError process_replace_all_request(const Request &request,
+                                          ViewCompletion *completion);
   void worker_main();
   RequestStatus queue_request(Request request, std::uint64_t *request_id);
   bool open_source();

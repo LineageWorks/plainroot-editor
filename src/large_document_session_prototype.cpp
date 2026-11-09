@@ -579,10 +579,18 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           completion.stream_bytes_written == pending_stream_length_;
       pending_stream_length_ = 0;
     } else if (completion.request_id == pending_operation_id_) {
+      const bool replace_all = pending_replace_all_;
       pending_operation_id_ = 0;
+      if (replace_all) {
+        pending_replace_all_ = false;
+        pending_find_id_ = 0;
+        update->replace_all_finished = true;
+        update->replace_all_match_count = completion.edit.match_count;
+      }
       update->operation = completion.kind;
       update->operation_finished = true;
       update->edit_result = completion.edit.result;
+      update->source_error = completion.error;
       update->operation_succeeded =
           completion.edit.result == EditResult::applied &&
           completion.error == SourceError::none;
@@ -629,8 +637,22 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           deferred_edit_view_pending_ = false;
           pending_document_selection_valid_ = false;
           pending_document_range_edit_ = false;
-        } else {
+        } else if (!completion.edit.no_op) {
           dirty_ = true;
+        }
+        if (completion.edit.reset_selection) {
+          selection_ = {};
+          document_selection_valid_ = false;
+          document_selection_anchor_line_ = 0;
+          document_selection_cursor_line_ = 0;
+          pending_document_selection_valid_ = false;
+          pending_document_range_edit_ = false;
+          desired_first_line_ = 1;
+          viewport_first_line_ = 0;
+          line_window_line_ = 0;
+          line_window_offset_ = 0;
+          pending_edit_view_text_.clear();
+          pending_edit_view_match_ = false;
         }
         bool attached_viewport_applied = false;
         const bool document_range_edit =
@@ -649,7 +671,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           pending_edit_view_match_ = false;
           attached_viewport_applied = true;
         }
-        if (completion.kind == CompletionKind::edit && !document_range_edit) {
+        if (completion.kind == CompletionKind::edit && !document_range_edit &&
+            !completion.edit.reset_selection && !completion.edit.no_op) {
           selection_ = pending_selection_;
           selection_.anchor =
               std::min(selection_.anchor, viewport_text_.size());
@@ -659,10 +682,11 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           document_selection_anchor_line_ = 0;
           document_selection_cursor_line_ = 0;
         }
-        if (completion.kind == CompletionKind::edit && !document_range_edit)
+        if (completion.kind == CompletionKind::edit && !document_range_edit &&
+            !completion.edit.reset_selection && !completion.edit.no_op)
           pending_document_selection_valid_ = false;
         if (document_range_edit) pending_document_range_edit_ = false;
-        if (!attached_viewport_applied) {
+        if (!attached_viewport_applied && !completion.edit.no_op) {
           viewport_first_line_ = 0;
           (void)request_view();
         }

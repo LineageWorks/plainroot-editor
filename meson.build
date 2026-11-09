@@ -66,9 +66,11 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_stream.cpp',
     'src/large_document_source_cancel.cpp',
     'src/large_document_source_search.cpp',
+    'src/large_document_source_replace_all.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_source_window.cpp',
     'src/large_document_piece_table_prototype.cpp',
+    'src/large_document_piece_table_replace_all.cpp',
     'src/large_document_history_prototype.cpp',
   ]
   editor_sources += large_document_source_files + [
@@ -227,6 +229,28 @@ if get_option('build_large_document_prototype')
     large_document_search_test,
     args: [meson.current_build_dir()],
     timeout: 30,
+  )
+
+  large_document_replace_all_test = executable(
+    'plainroot-editor-large-document-replace-all-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
+      'src/large_document_session_selection_navigation.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'tests/large_document_replace_all_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document bounded atomic Replace All with undo and redo',
+    large_document_replace_all_test,
+    args: [meson.current_build_dir()],
+    timeout: 60,
   )
 
   large_document_session_test = executable(

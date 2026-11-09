@@ -18,6 +18,7 @@ struct SessionUpdate final {
   bool viewport_matches_submitted_edit = false;
   bool operation_finished = false;
   bool operation_succeeded = false;
+  bool replace_all_finished = false;
   bool preserve_optimistic_edit = false;
   bool deferred_edit_failed = false;
   bool save_finished = false;
@@ -32,6 +33,7 @@ struct SessionUpdate final {
   CompletionKind operation = CompletionKind::view;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   std::uint64_t stream_bytes_written = 0;
+  std::uint64_t replace_all_match_count = 0;
   SourceError source_error = SourceError::none;
   EditResult edit_result = EditResult::io_error;
 };
@@ -69,6 +71,8 @@ class LargeDocumentSession final {
   bool selection_extends_past_viewport() const;
   bool select_all();
   RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
+  RequestStatus replace_all(std::string_view needle,
+                            std::string_view replacement);
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus extend_selection_lines(std::int64_t delta);
@@ -105,6 +109,7 @@ class LargeDocumentSession final {
   bool operation_pending() const {
     return pending_operation_id_ != 0 || pending_stream_id_ != 0;
   }
+  bool replace_all_pending() const { return pending_replace_all_; }
   bool can_accept_view_edits() const {
     return viewport_editable() && pending_stream_id_ == 0 &&
            (pending_operation_id_ == 0 || pending_edit_view_match_);
@@ -163,6 +168,7 @@ class LargeDocumentSession final {
   bool pending_edit_view_match_ = false;
   bool deferred_edit_view_pending_ = false;
   bool pending_find_view_ = false;
+  bool pending_replace_all_ = false;
   bool pending_document_selection_valid_ = false;
   bool document_selection_valid_ = false;
   bool pending_document_range_edit_ = false;

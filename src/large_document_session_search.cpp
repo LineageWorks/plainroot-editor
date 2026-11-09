@@ -24,6 +24,26 @@ RequestStatus LargeDocumentSession::find_next(
   return result;
 }
 
+RequestStatus LargeDocumentSession::replace_all(
+    std::string_view needle, std::string_view replacement) {
+  if (pending_find_id_ != 0 || pending_find_view_ ||
+      pending_operation_id_ != 0 || pending_view_id_ != 0 ||
+      pending_save_id_ != 0 || pending_stream_id_ != 0)
+    return RequestStatus::queue_full;
+
+  std::uint64_t request_id = 0;
+  const RequestStatus result = source_.request_replace_all(
+      needle, replacement, revision_, 1, kViewportLines, &request_id);
+  if (result == RequestStatus::queued) {
+    pending_operation_id_ = request_id;
+    pending_find_id_ = request_id;
+    pending_replace_all_ = true;
+    pending_document_range_edit_ = false;
+    pending_document_selection_valid_ = false;
+  }
+  return result;
+}
+
 bool LargeDocumentSession::cancel_find_next() {
   return pending_find_id_ != 0 &&
          source_.cancel_find_next(pending_find_id_);

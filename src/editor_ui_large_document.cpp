@@ -347,7 +347,7 @@ void EditorUi::restore_large_document_replace_controls(OpenDocument& opened) {
   (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
-  (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 1);
 }
 
 void EditorUi::finish_large_document_replace(OpenDocument& opened,
@@ -534,6 +534,24 @@ void EditorUi::dispatch_large_document_completions() {
                 *opened, update.viewport_matches_submitted_edit);
         }
       }
+      if (opened->large_replace_state == LargeReplaceState::replacing_all &&
+          update.replace_all_finished &&
+          update.operation == prototype::CompletionKind::edit) {
+        restore_large_document_replace_controls(*opened);
+        if (!update.operation_succeeded) {
+          set_status(update.source_error == prototype::SourceError::cancelled
+                         ? _("Search cancelled.")
+                         : _("The replacements could not be applied."));
+        } else if (update.replace_all_match_count == 0) {
+          set_status(_("No match found."));
+        } else {
+          char message[128]{};
+          std::snprintf(message, sizeof(message), _("Replaced %zu matches."),
+                        static_cast<std::size_t>(
+                            update.replace_all_match_count));
+          set_status(message);
+        }
+      }
     }
     if (update.operation_finished &&
         opened->pending_large_clipboard_cut_edit &&
@@ -655,7 +673,7 @@ void EditorUi::dispatch_large_document_completions() {
           (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 1);
           (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 1);
           (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 1);
-          (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+          (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 1);
           if (cancelled)
             set_status(_("Search cancelled."));
           else if (update.find_found)

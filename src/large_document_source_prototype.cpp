@@ -100,6 +100,40 @@ RequestStatus LargeDocumentSource::request_find_next(
   return queue_request(std::move(request), request_id);
 }
 
+RequestStatus LargeDocumentSource::request_replace_all(
+    std::string_view needle, std::string_view replacement,
+    std::uint64_t document_revision, std::uint64_t viewport_first_line,
+    std::uint32_t viewport_line_count, std::uint64_t *request_id) {
+  if (request_id != nullptr) *request_id = 0;
+  if (request_id == nullptr || needle.empty() ||
+      needle.size() > kMaximumSearchBytes ||
+      replacement.size() > LargeDocumentPieceTable::kMaximumEditBytes ||
+      needle.find('\0') != std::string_view::npos ||
+      needle.find('\n') != std::string_view::npos ||
+      needle.find('\r') != std::string_view::npos ||
+      replacement.find('\0') != std::string_view::npos ||
+      replacement.find('\n') != std::string_view::npos ||
+      replacement.find('\r') != std::string_view::npos ||
+      !LargeDocumentPieceTable::valid_utf8(needle) ||
+      !LargeDocumentPieceTable::valid_utf8(replacement) ||
+      viewport_first_line != 1 || viewport_line_count == 0 ||
+      viewport_line_count > kMaximumRequestLines)
+    return RequestStatus::invalid_argument;
+
+  Request request;
+  request.kind = Request::Kind::replace_all;
+  request.document_revision = document_revision;
+  request.first_line = viewport_first_line;
+  request.line_count = viewport_line_count;
+  try {
+    request.search_text.assign(needle);
+    request.inserted.assign(replacement);
+  } catch (...) {
+    return RequestStatus::out_of_memory;
+  }
+  return queue_request(std::move(request), request_id);
+}
+
 RequestStatus LargeDocumentSource::request_replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
     std::uint64_t expected_revision, std::uint64_t *request_id,
@@ -324,7 +358,8 @@ void LargeDocumentSource::worker_main() {
         if (large_document_profile_enabled())
           request.profile_worker_started_at =
               std::chrono::steady_clock::now();
-        if (request.kind == Request::Kind::find_next) {
+        if (request.kind == Request::Kind::find_next ||
+            request.kind == Request::Kind::replace_all) {
           active_find_request_id_ = request.request_id;
           cancel_active_find_ = false;
           progress_.search_active = true;
@@ -346,6 +381,9 @@ void LargeDocumentSource::worker_main() {
         break;
       case Request::Kind::find_next:
         completion.kind = CompletionKind::find_next;
+        break;
+      case Request::Kind::replace_all:
+        completion.kind = CompletionKind::edit;
         break;
       case Request::Kind::replace:
         completion.kind = CompletionKind::edit;
@@ -396,6 +434,14 @@ void LargeDocumentSource::worker_main() {
           } else {
             completion.error = find_next(request, &completion);
           }
+        } else if (request.kind == Request::Kind::replace_all) {
+          if (request.document_revision != document_revision_) {
+            completion.document_revision = document_revision_;
+            completion.edit.result = EditResult::stale_revision;
+            completion.error = SourceError::stale_revision;
+          } else {
+            completion.error = process_replace_all_request(request, &completion);
+          }
         } else if (request.kind == Request::Kind::save_as) {
           if (request.document_revision != document_revision_) {
             completion.document_revision = document_revision_;
@@ -438,8 +484,10 @@ void LargeDocumentSource::worker_main() {
               completion.error = reset_index_after_revert();
             } else if (request.kind == Request::Kind::undo ||
                        request.kind == Request::Kind::redo) {
-              completion.error = repair_oversized_line_history_edit(
-                  completion.edit, previous);
+              completion.error = completion.edit.reset_selection
+                                     ? reset_index_after_revert()
+                                     : repair_oversized_line_history_edit(
+                                           completion.edit, previous);
             } else {
               completion.error = repair_index_after_edit(completion.edit);
             }
@@ -473,14 +521,19 @@ void LargeDocumentSource::worker_main() {
         completion.lines.clear();
         completion.error = SourceError::out_of_memory;
       }
-      if (request.kind == Request::Kind::find_next) {
+      if (request.kind == Request::Kind::find_next ||
+          request.kind == Request::Kind::replace_all) {
         std::lock_guard lock(mutex_);
-        if (cancel_active_find_) {
+        if (cancel_active_find_ &&
+            !(request.kind == Request::Kind::replace_all &&
+              completion.edit.result == EditResult::applied)) {
           completion.error = SourceError::cancelled;
-          completion.match_found = false;
-          completion.match_start = 0;
-          completion.match_end = 0;
-          completion.match_line = 0;
+          if (request.kind == Request::Kind::find_next) {
+            completion.match_found = false;
+            completion.match_start = 0;
+            completion.match_end = 0;
+            completion.match_line = 0;
+          }
         }
         if (active_find_request_id_ == request.request_id)
           active_find_request_id_ = 0;

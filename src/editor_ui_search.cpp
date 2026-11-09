@@ -129,9 +129,9 @@ void EditorUi::show_find_dialog() {
                                            operation_pending ? 0 : 1);
   (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_,
                                            operation_pending ? 0 : 1);
+  auto *large_session = active_large_document();
   (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_,
-                                           large_document ? 0 : 1);
-  auto* large_session = active_large_document();
+                                           operation_pending ? 0 : 1);
   const bool search_pending =
       large_document && large_session != nullptr &&
       large_session->search_cancellable();
@@ -325,7 +325,46 @@ void EditorUi::replace_all() {
   }
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (current_document_is_large()) {
-    set_status(_("The replacements could not be applied."));
+    auto *large = active_large_document();
+    if (large == nullptr || current_large_document_busy() ||
+        active_open_document_->large_replace_state != LargeReplaceState::none) {
+      set_status(_("Please wait for the current file operation to finish."));
+      return;
+    }
+    std::string needle;
+    std::string replacement;
+    if (!read_field(find_field_, &needle) ||
+        !read_field(replace_field_, &replacement)) {
+      set_status(_("Unable to read the search fields."));
+      return;
+    }
+    if (needle.empty()) {
+      set_status(_("Enter text to find."));
+      return;
+    }
+    const auto result = large->replace_all(needle, replacement);
+    if (result != prototype::RequestStatus::queued) {
+      if (result == prototype::RequestStatus::queue_full)
+        set_status(_("Please wait for the current file operation to finish."));
+      else
+        set_status(_("The replacements could not be applied."));
+      return;
+    }
+
+    active_open_document_->large_replace_state =
+        LargeReplaceState::replacing_all;
+    active_open_document_->large_search_progress_percent = 0;
+    active_open_document_->large_search_progress_shown = false;
+    active_open_document_->large_search_cancel_requested = false;
+    active_open_document_->large_search_result_loading = false;
+    (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 1);
+    (void)plainroot_ui_widget_set_enabled_v1(find_cancel_search_button_, 1);
+    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(find_next_button_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_field_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_current_button_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(replace_all_button_, 0);
+    set_status(_("Please wait for the current file operation to finish."));
     return;
   }
 #endif

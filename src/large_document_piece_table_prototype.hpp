@@ -25,6 +25,7 @@ public:
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumAddedBytes = 12 * 1024 * 1024;
   static constexpr std::size_t kMaximumPieces = 65536;
+  static constexpr std::size_t kMaximumReplaceAllMatches = 32767;
   /* The active history payload is charged once. Undo and redo vectors can
    * retain descriptor capacity simultaneously, so this leaves room for both. */
   static constexpr std::size_t kHistoryBudgetBytes = 4 * 1024 * 1024;
@@ -38,6 +39,10 @@ public:
   EditCompletion replace(std::uint64_t offset, std::uint64_t remove_bytes,
                          std::string_view inserted,
                          std::uint64_t expected_revision);
+  EditCompletion replace_all(std::span<const std::uint64_t> match_offsets,
+                             std::uint64_t match_bytes,
+                             std::string_view replacement,
+                             std::uint64_t expected_revision);
   EditCompletion undo(std::uint64_t expected_revision);
   EditCompletion redo(std::uint64_t expected_revision);
 
@@ -70,6 +75,15 @@ private:
     std::uint64_t offset = 0;
     std::vector<Piece> removed;
     std::vector<Piece> inserted;
+    std::vector<Piece> before_pieces;
+    std::vector<Piece> after_pieces;
+    std::uint64_t before_size_bytes = 0;
+    std::uint64_t after_size_bytes = 0;
+    std::uint64_t before_line_count = 1;
+    std::uint64_t after_line_count = 1;
+    bool before_line_count_exact = false;
+    bool after_line_count_exact = false;
+    bool snapshot = false;
   };
 
   static std::size_t edit_cost(const Edit &edit);
