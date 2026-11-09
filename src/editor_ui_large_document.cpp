@@ -76,10 +76,14 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_navigation_target_line = 0;
   destination->profile_edit_started_at.reset();
   destination->profile_save_started_at.reset();
+  destination->profile_history_target =
+      prototype::large_document_profile_history_edit_count();
   destination->profile_interaction_target =
-      prototype::large_document_profile_pending_view_edit()
-          ? 1
-          : prototype::large_document_profile_interaction_count();
+      destination->profile_history_target != 0
+          ? 0
+          : (prototype::large_document_profile_pending_view_edit()
+                 ? 1
+                 : prototype::large_document_profile_interaction_count());
   destination->profile_interaction_completed = 0;
   destination->profile_interaction_target_line = 0;
   destination->profile_interaction_insert_text.clear();
@@ -92,6 +96,15 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_interaction_navigation_ms.clear();
   destination->profile_interaction_edit_ms.clear();
   destination->profile_interaction_expected_view.clear();
+  destination->profile_history_completed = 0;
+  destination->profile_history_phase =
+      LargeHistoryProfilePhase::edit;
+  destination->profile_history_started = false;
+  destination->profile_history_action_active = false;
+  destination->profile_history_view_ready = false;
+  destination->profile_history_operation_ready = false;
+  destination->profile_history_finished = false;
+  destination->profile_history_phase_started_at.reset();
   destination->profile_pending_view_edit_started = false;
   destination->large_document_restore_focus_after_edit = false;
   destination->external_change_detected = false;

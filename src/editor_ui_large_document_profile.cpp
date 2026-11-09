@@ -174,6 +174,11 @@ void EditorUi::advance_large_document_interaction_profile(
 void EditorUi::update_large_document_interaction_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session,
     const prototype::SessionUpdate* update) {
+  if (opened.profile_history_target != 0 ||
+      opened.profile_history_started) {
+    update_large_document_history_profile(opened, session, update);
+    return;
+  }
   if (prototype::large_document_profile_pending_view_edit()) {
     update_large_document_pending_view_edit_profile(opened, session, update);
     return;

@@ -133,6 +133,14 @@ still in progress, then verifies that the updated row reaches the UI. By
 default it edits the first non-placeholder row; set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT_ROW` to a 1-based
 editable row number (up to 64) to exercise another row in the viewport.
+To profile retained editor history in the real window, set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_EDITS` to a count from 1 to
+5000. The driver inserts the configured edit payload that many times, undoes
+all edits, then redoes them. It logs tracked memory after each phase and leaves
+the window open after redo. The memory runner records process RSS/PSS/private
+memory and high-water RSS before edits, after edits, after undo, and after redo,
+alongside tracked editor capacities. This mode takes precedence over the other
+interaction drivers.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
@@ -150,11 +158,23 @@ PLAINROOT_REBUILD=0 PLAINROOT_STAGE=0 \
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
   just run-staged ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_EDITS=128 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=32 \
+  just measure-large-document-memory \
+  build/large-document-measurements/history-memory-256m 5 \
+  ./build/plainroot-editor/plainroot-editor \
+  ./build/large-document-measurements/fixtures/ordinary-many-lines.txt
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] [--history-demo BYTES]
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE [FIRST_LINE [COUNT]] --edit-demo
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE --search-benchmark SAMPLES
 ./build/plainroot-editor/plainroot-editor-large-document-probe FILE --save-benchmark NEW_OUTPUT
 ```
+
+For history profiles, the output directory also contains
+`history-samples.tsv` and `history-summary.txt`, including per-phase process
+memory, same-process deltas from before editing, and paired empty-editor
+deltas. The regular `samples.tsv` and `summary.txt` retain the open/index
+measurements and tracked capacities.
 
 The save benchmark refuses an output path that already exists, streams the
 document through the editor's atomic save path, compares source and output in

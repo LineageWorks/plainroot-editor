@@ -31,6 +31,10 @@
 
 namespace plainroot::editor {
 
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+enum class LargeHistoryProfilePhase { edit, undo, redo };
+#endif
+
 class EditorUi final {
  public:
   EditorUi() = default;
@@ -102,6 +106,17 @@ class EditorUi final {
     std::vector<double> profile_interaction_navigation_ms;
     std::vector<double> profile_interaction_edit_ms;
     std::string profile_interaction_expected_view;
+    std::uint32_t profile_history_target = 0;
+    std::uint32_t profile_history_completed = 0;
+    LargeHistoryProfilePhase profile_history_phase =
+        LargeHistoryProfilePhase::edit;
+    bool profile_history_started = false;
+    bool profile_history_action_active = false;
+    bool profile_history_view_ready = false;
+    bool profile_history_operation_ready = false;
+    bool profile_history_finished = false;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_history_phase_started_at;
     bool profile_pending_view_edit_started = false;
     bool large_document_restore_focus_after_edit = false;
     std::uint32_t large_search_progress_percent = 0;
@@ -266,6 +281,11 @@ class EditorUi final {
   void update_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
+  void update_large_document_history_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session,
+      const prototype::SessionUpdate* update);
+  void advance_large_document_history_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
   void update_large_document_pending_view_edit_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
