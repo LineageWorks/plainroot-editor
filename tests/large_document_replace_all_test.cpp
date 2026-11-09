@@ -2,12 +2,15 @@
 #include "large_document_session_prototype.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
+#include <sys/resource.h>
 #include <thread>
 #include <vector>
 
@@ -299,11 +302,133 @@ bool test_async_chunk_boundary(const std::filesystem::path &build_dir) {
   std::filesystem::remove(redone_path, ignored);
   return true;
 }
+
+bool test_256_mib_streaming_replace_all(
+    const std::filesystem::path &build_dir) {
+  constexpr std::size_t match_count = 32768;
+  constexpr std::size_t source_cycle_bytes = 8192;
+  constexpr std::size_t marker_bytes = 5;
+  constexpr std::size_t padding_bytes = source_cycle_bytes - marker_bytes;
+  constexpr std::size_t output_cycle_bytes = padding_bytes + 2;
+  constexpr std::uint64_t source_bytes =
+      static_cast<std::uint64_t>(source_cycle_bytes) * match_count;
+  constexpr std::uint64_t output_bytes =
+      static_cast<std::uint64_t>(output_cycle_bytes) * match_count;
+
+  const auto source_path = build_dir / "large-document-replace-all-256m.txt";
+  const auto output_path =
+      build_dir / "large-document-replace-all-256m-output.txt";
+  struct FixtureFiles final {
+    std::filesystem::path source;
+    std::filesystem::path output;
+    ~FixtureFiles() {
+      std::error_code ignored;
+      std::filesystem::remove(source, ignored);
+      std::filesystem::remove(output, ignored);
+    }
+  } cleanup{source_path, output_path};
+
+  std::array<char, padding_bytes> padding{};
+  padding.fill('a');
+  {
+    std::ofstream output(source_path, std::ios::binary | std::ios::trunc);
+    if (!output) return false;
+    for (std::size_t index = 0; index < match_count; ++index) {
+      output.write("MATCH", marker_bytes);
+      output.write(padding.data(), padding.size());
+    }
+    if (!output) return false;
+  }
+
+  const auto open_started = std::chrono::steady_clock::now();
+  LargeDocumentSession session(source_path.string(), nullptr, nullptr);
+  if (!check(session.start() && wait_ready(session),
+             "The 256 MiB Replace All profile did not finish indexing"))
+    return false;
+  const auto open_finished = std::chrono::steady_clock::now();
+
+  if (!check(session.replace_all("MATCH", "OK") ==
+                 plainroot::editor::prototype::RequestStatus::queued,
+             "The 256 MiB Replace All profile was not queued"))
+    return false;
+  SessionUpdate replaced;
+  if (!check(wait_operation(session, CompletionKind::edit, &replaced) &&
+                 replaced.operation_succeeded && replaced.replace_all_finished &&
+                 replaced.replace_all_match_count == match_count,
+             "The 256 MiB Replace All profile did not replace every marker"))
+    return false;
+  const auto replaced_finished = std::chrono::steady_clock::now();
+
+  if (!check(wait_ready(session) && save_session(session, output_path),
+             "The 256 MiB Replace All result could not be saved"))
+    return false;
+  const auto saved_finished = std::chrono::steady_clock::now();
+  std::error_code file_size_error;
+  if (!check(std::filesystem::file_size(output_path, file_size_error) ==
+                     output_bytes &&
+                 !file_size_error,
+             "The 256 MiB Replace All output has the wrong length"))
+    return false;
+
+  std::ifstream actual(output_path, std::ios::binary);
+  if (!check(static_cast<bool>(actual),
+             "The 256 MiB Replace All output could not be opened"))
+    return false;
+  std::array<char, 64 * 1024> actual_chunk{};
+  std::uint64_t verified_bytes = 0;
+  while (verified_bytes < output_bytes) {
+    const std::size_t requested = static_cast<std::size_t>(
+        std::min<std::uint64_t>(actual_chunk.size(),
+                                output_bytes - verified_bytes));
+    actual.read(actual_chunk.data(), static_cast<std::streamsize>(requested));
+    if (!check(static_cast<std::size_t>(actual.gcount()) == requested,
+               "The 256 MiB Replace All output ended early"))
+      return false;
+    for (std::size_t index = 0; index < requested; ++index) {
+      const std::uint64_t cycle_offset =
+          (verified_bytes + index) % output_cycle_bytes;
+      const char expected = cycle_offset == 0 ? 'O'
+                            : cycle_offset == 1 ? 'K'
+                                                : 'a';
+      if (actual_chunk[index] != expected) {
+        std::cerr << "FAIL: incorrect 256 MiB Replace All byte at offset "
+                  << (verified_bytes + index) << '\n';
+        return false;
+      }
+    }
+    verified_bytes += requested;
+  }
+  char trailing = 0;
+  if (!check(!actual.get(trailing),
+             "The 256 MiB Replace All output contains trailing bytes"))
+    return false;
+
+  const auto milliseconds = [](auto begin, auto end) {
+    return std::chrono::duration<double, std::milli>(end - begin).count();
+  };
+  struct rusage usage {};
+  if (!check(getrusage(RUSAGE_SELF, &usage) == 0,
+             "Unable to read process high-water memory"))
+    return false;
+  std::cout << "256 MiB streaming Replace All profile passed: source="
+            << source_bytes << " output=" << output_bytes
+            << " matches=" << match_count
+            << " max_rss_kib=" << usage.ru_maxrss
+            << " index_ms=" << milliseconds(open_started, open_finished)
+            << " replace_and_reindex_ms="
+            << milliseconds(open_finished, replaced_finished)
+            << " save_ms="
+            << milliseconds(replaced_finished, saved_finished) << '\n';
+  return true;
+}
 }  // namespace
 
 int main(int argc, char **argv) {
+  if (argc == 3 && std::string_view(argv[2]) == "--256m-profile")
+    return test_256_mib_streaming_replace_all(argv[1]) ? 0 : 1;
   if (argc != 2) {
-    std::cerr << "usage: large-document-replace-all-test BUILD_DIR\n";
+    std::cerr << "usage: large-document-replace-all-test BUILD_DIR "
+                 "[--256m-profile]\n";
     return 2;
   }
   if (!test_piece_table_snapshots() ||
