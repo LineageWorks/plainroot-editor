@@ -35,12 +35,14 @@ LargeDocumentSource::plan_oversized_line_edit(
                                 end <= content_end;
     const bool flat_text = inserted.find_first_of("\r\n") ==
                            std::string_view::npos;
-    if (!within_content || !flat_text || !current.index_complete ||
+    if (!within_content || !current.index_complete ||
         !current.line_count_exact || found)
       return OversizedEditPlan::unsupported;
     found = true;
     if (target != nullptr)
       *target = line;
+    if (!flat_text)
+      return OversizedEditPlan::split_content;
   }
   return found ? OversizedEditPlan::flat_content : OversizedEditPlan::none;
 }
@@ -51,10 +53,30 @@ LargeDocumentSource::plan_oversized_line_history_edit(
     OversizedLine *target) const {
   if (editable_ == nullptr || target == nullptr ||
       !previous.index_complete || !previous.line_count_exact ||
-      change.line_count != previous.known_line_starts ||
       change.change_offset > previous.source_size_bytes ||
       change.removed_bytes >
           previous.source_size_bytes - change.change_offset)
+    return OversizedEditPlan::none;
+
+  if (previous.known_line_starts != 0 &&
+      change.line_count == previous.known_line_starts - 1) {
+    for (const OversizedLine &first : oversized_lines_) {
+      if (first.byte_length >
+          std::numeric_limits<std::uint64_t>::max() - first.byte_offset)
+        continue;
+      const std::uint64_t content_end =
+          first.byte_offset + first.byte_length;
+      if (first.next_byte_offset < content_end ||
+          change.change_offset != content_end ||
+          change.removed_bytes != first.next_byte_offset - content_end ||
+          first.line_number == std::numeric_limits<std::uint64_t>::max())
+        continue;
+      *target = first;
+      return OversizedEditPlan::merge_content;
+    }
+  }
+
+  if (change.line_count != previous.known_line_starts)
     return OversizedEditPlan::none;
 
   const std::uint64_t end = change.change_offset + change.removed_bytes;

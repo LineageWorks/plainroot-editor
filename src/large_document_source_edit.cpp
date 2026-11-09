@@ -47,10 +47,15 @@ SourceError LargeDocumentSource::process_replace_request(
   case EditResult::applied: {
     document_revision_ = completion->edit.document_revision;
     const auto index_started = std::chrono::steady_clock::now();
-    error = oversized_plan == OversizedEditPlan::flat_content
-                ? repair_flat_oversized_line_edit(oversized_line,
-                                                  completion->edit)
-                : repair_index_after_edit(completion->edit);
+    if (oversized_plan == OversizedEditPlan::flat_content) {
+      error = repair_flat_oversized_line_edit(oversized_line,
+                                              completion->edit);
+    } else if (oversized_plan == OversizedEditPlan::split_content) {
+      error = repair_split_oversized_line_edit(
+          oversized_line, completion->edit, request.inserted);
+    } else {
+      error = repair_index_after_edit(completion->edit);
+    }
     index_ms = std::chrono::duration<double, std::milli>(
                    std::chrono::steady_clock::now() - index_started)
                    .count();

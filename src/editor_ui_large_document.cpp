@@ -211,8 +211,14 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   }
   if (selection_is_offscreen && event->key == PLAINROOT_UI_KEY_ENTER) {
     *handled = 1;
-    self->set_status(
-        _("Line breaks cannot be inserted into a long-line selection yet."));
+    if (session->replace_document_selection("\n") ==
+        prototype::RequestStatus::queued) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      self->set_status(
+          _("Please wait for the current file operation to finish."));
+    } else {
+      self->set_status(_("This long-line selection cannot be edited yet."));
+    }
     return PLAINROOT_UI_RESULT_OK;
   }
   if (selection_is_offscreen &&
@@ -299,11 +305,8 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
     session->set_selection({anchor, cursor});
   if (session->selection_extends_past_viewport()) {
     *handled = 1;
-    if (utf8 == nullptr ||
-        std::string_view(utf8, utf8_length).find_first_of("\r\n") !=
-            std::string_view::npos) {
-      self->set_status(
-          _("Line breaks cannot be inserted into a long-line selection yet."));
+    if (utf8 == nullptr) {
+      self->set_status(_("This long-line selection cannot be edited yet."));
       return PLAINROOT_UI_RESULT_OK;
     }
     if (session->replace_document_selection(

@@ -228,7 +228,13 @@ private:
     std::uint64_t next_byte_offset = 0;
   };
 
-  enum class OversizedEditPlan { none, flat_content, unsupported };
+  enum class OversizedEditPlan {
+    none,
+    flat_content,
+    split_content,
+    merge_content,
+    unsupported,
+  };
 
   struct Request final {
     enum class Kind { view, find_next, replace, undo, redo, revert, save_as };
@@ -260,6 +266,13 @@ private:
   SourceError repair_index_after_edit(const EditCompletion &change);
   SourceError repair_flat_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change);
+  SourceError repair_split_oversized_line_edit(
+      const OversizedLine &line, const EditCompletion &change,
+      std::string_view inserted);
+  SourceError repair_merged_oversized_line_edit(
+      const OversizedLine &line, const EditCompletion &change);
+  SourceError repair_oversized_line_history_edit(
+      const EditCompletion &change, const SourceProgress &previous);
   OversizedEditPlan plan_oversized_line_history_edit(
       const EditCompletion &change, const SourceProgress &previous,
       OversizedLine *line) const;

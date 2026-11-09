@@ -43,6 +43,17 @@ std::string second_line(std::string_view text) {
   return std::string(text.substr(first + 1, second - first - 1));
 }
 
+std::string third_line(std::string_view text) {
+  const std::size_t first = text.find('\n');
+  if (first == std::string_view::npos) return {};
+  const std::size_t second = text.find('\n', first + 1);
+  if (second == std::string_view::npos) return {};
+  const std::size_t third = text.find('\n', second + 1);
+  if (third == std::string_view::npos)
+    return std::string(text.substr(second + 1));
+  return std::string(text.substr(second + 1, third - second - 1));
+}
+
 std::size_t codepoint_length(std::string_view text, std::size_t offset) {
   if (offset >= text.size()) return 0;
   const auto lead = static_cast<unsigned char>(text[offset]);
@@ -475,6 +486,363 @@ int main(int argc, char** argv) {
                                                       physical_line_start))
                      .starts_with(edited_row),
              "apply the range edit and keep its caret in the bounded window"))
+    return 1;
+
+  const std::string before_split_view = session.viewport_text();
+  std::size_t split_view_row_start = before_split_view.find('\n') + 1;
+  std::size_t split_view_row_end =
+      before_split_view.find('\n', split_view_row_start);
+  if (!check(split_view_row_start != 0 &&
+                 split_view_row_end != std::string::npos &&
+                 session.line_window_active_at(split_view_row_start),
+             "locate the active long-line window for newline replacement"))
+    return 1;
+  for (int attempt = 0; attempt < 4; ++attempt) {
+    session.set_selection({split_view_row_start, split_view_row_start});
+    DocumentSelection window_start;
+    if (!check(session.document_selection(&window_start),
+               "map the active long-line window start"))
+      return 1;
+    if (window_start.cursor - physical_line_start >
+        LargeDocumentSession::kMaximumEditableLineBytes + 64)
+      break;
+
+    const std::string old_window_view = session.viewport_text();
+    session.set_selection({split_view_row_end, split_view_row_end});
+    if (!check(session.navigate_line_window(split_view_row_end, 1) ==
+                   RequestStatus::queued,
+               "advance to a later long-line window before splitting"))
+      return 1;
+    if (!check(wait_for_update(session, [&] {
+                 return !session.viewport_pending() &&
+                        session.viewport_text() != old_window_view;
+               }),
+               "load a later window before splitting the long line"))
+      return 1;
+    const std::string later_window_view = session.viewport_text();
+    split_view_row_start = later_window_view.find('\n') + 1;
+    split_view_row_end = later_window_view.find('\n', split_view_row_start);
+    if (!check(split_view_row_end != std::string::npos &&
+                   session.line_window_active_at(split_view_row_start),
+               "keep the later long-line window active"))
+      return 1;
+  }
+  const std::string active_split_view = session.viewport_text();
+  std::size_t split_anchor = split_view_row_start + 32;
+  while (split_anchor < split_view_row_end &&
+         (static_cast<unsigned char>(active_split_view[split_anchor]) &
+          0xc0U) == 0x80U)
+    ++split_anchor;
+  if (!check(split_anchor < split_view_row_end,
+             "choose a UTF-8 boundary for the newline selection"))
+    return 1;
+  session.set_selection({split_anchor, split_view_row_end});
+  DocumentSelection visible_split_selection;
+  if (!check(session.document_selection(&visible_split_selection) &&
+                 session.navigate_line_window(split_view_row_end, 1, true) ==
+                     RequestStatus::queued,
+             "extend the newline selection across a window edge"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      session.selection_extends_past_viewport();
+             }),
+             "load the offscreen newline selection range"))
+    return 1;
+  DocumentSelection split_selection;
+  if (!check(session.document_selection(&split_selection) &&
+                 split_selection.anchor == visible_split_selection.anchor &&
+                 split_selection.cursor > visible_split_selection.cursor,
+             "retain the absolute selection for newline replacement"))
+    return 1;
+  const std::uint64_t split_begin =
+      std::min(split_selection.anchor, split_selection.cursor);
+  const std::uint64_t split_end =
+      std::max(split_selection.anchor, split_selection.cursor);
+  if (!check(split_begin > physical_line_start &&
+                 split_end < physical_line_start + expected_long_line.size() &&
+                 split_begin - physical_line_start >
+                     LargeDocumentSession::kMaximumEditableLineBytes &&
+                 physical_line_start + expected_long_line.size() - split_end >
+                     LargeDocumentSession::kMaximumEditableLineBytes,
+             "keep both resulting rows larger than the viewport limit"))
+    return 1;
+  const std::size_t split_relative_begin =
+      static_cast<std::size_t>(split_begin - physical_line_start);
+  const std::size_t split_removed_bytes =
+      static_cast<std::size_t>(split_end - split_begin);
+  expected_long_line.replace(split_relative_begin, split_removed_bytes,
+                             "\r\n");
+  if (!check(session.replace_document_selection("\r\n") ==
+                 RequestStatus::queued,
+             "replace a cross-window range with a CRLF newline"))
+    return 1;
+  bool split_edit_reported = false;
+  bool split_edit_succeeded = false;
+  const auto split_edit_deadline = std::chrono::steady_clock::now() + 15s;
+  while (std::chrono::steady_clock::now() < split_edit_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed) return 1;
+      if (update.operation_finished &&
+          update.operation == CompletionKind::edit) {
+        split_edit_reported = true;
+        split_edit_succeeded = update.operation_succeeded;
+      }
+    }
+    if (split_edit_reported && split_edit_succeeded &&
+        !session.operation_pending() && !session.viewport_pending())
+      break;
+    (void)session.wait_for_update(10ms);
+  }
+  const std::string split_view = session.viewport_text();
+  const std::size_t split_first_separator = split_view.find('\n');
+  const std::size_t split_second_separator =
+      split_first_separator == std::string::npos
+          ? std::string::npos
+          : split_view.find('\n', split_first_separator + 1);
+  const std::size_t split_third_separator =
+      split_second_separator == std::string::npos
+          ? std::string::npos
+          : split_view.find('\n', split_second_separator + 1);
+  const std::size_t split_result_row_start =
+      split_second_separator == std::string::npos
+          ? std::string::npos
+          : split_second_separator + 1;
+  DocumentSelection split_caret;
+  const bool has_split_caret = session.document_selection(&split_caret);
+  const bool split_postconditions =
+      split_edit_reported && split_edit_succeeded &&
+      session.progress().line_count_exact &&
+      session.progress().known_line_starts == 4 &&
+      session.progress().last_edit_reindex_bytes == 0 &&
+      split_result_row_start != std::string::npos &&
+      split_third_separator != std::string::npos &&
+      session.line_window_active_at(split_result_row_start) &&
+      expected_long_line.substr(split_relative_begin + 2)
+          .starts_with(third_line(split_view)) &&
+      has_split_caret && split_caret.anchor == split_begin + 2 &&
+      split_caret.cursor == split_begin + 2;
+  if (!split_postconditions) {
+    const auto progress = session.progress();
+    std::cerr << "split state: reported=" << split_edit_reported
+              << " succeeded=" << split_edit_succeeded
+              << " lines=" << progress.known_line_starts
+              << " exact=" << progress.line_count_exact
+              << " reindex=" << progress.last_edit_reindex_bytes
+              << " row_start=" << split_result_row_start
+              << " active="
+              << (split_result_row_start != std::string::npos &&
+                  session.line_window_active_at(split_result_row_start))
+              << " row3_prefix="
+              << expected_long_line.substr(split_relative_begin + 2)
+                     .starts_with(third_line(split_view))
+              << " has_caret=" << has_split_caret
+              << " caret=" << split_caret.anchor << ',' << split_caret.cursor
+              << " expected=" << split_begin + 2 << '\n';
+  }
+  if (!check(split_postconditions,
+             "split the long line and repair metadata without rescanning"))
+    return 1;
+
+  const auto wait_for_history_count = [&](CompletionKind operation,
+                                          std::uint64_t expected_lines) {
+    bool operation_succeeded = false;
+    const auto deadline = std::chrono::steady_clock::now() + 15s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      SessionUpdate update;
+      if (session.take_update(&update)) {
+        if (update.source_failed) return false;
+        if (update.operation_finished && update.operation == operation) {
+          if (!update.operation_succeeded) return false;
+          operation_succeeded = true;
+        }
+      }
+      if (operation_succeeded && !session.operation_pending() &&
+          !session.viewport_pending() &&
+          session.progress().known_line_starts == expected_lines)
+        return true;
+      (void)session.wait_for_update(10ms);
+    }
+    return false;
+  };
+  if (!check(session.undo() == RequestStatus::queued &&
+                 wait_for_history_count(CompletionKind::undo, 3) &&
+                 session.progress().last_edit_reindex_bytes == 0 &&
+                 second_line(session.viewport_text()) == "\xe2\x80\xa6",
+             "undo rejoins the oversized rows without rescanning"))
+    return 1;
+  if (!check(session.redo() == RequestStatus::queued &&
+                 wait_for_history_count(CompletionKind::redo, 4) &&
+                 session.progress().last_edit_reindex_bytes == 0,
+             "redo splits the oversized row without rescanning"))
+    return 1;
+
+  const std::uint64_t short_merge_limit =
+      split_relative_begin >
+              2 * LargeDocumentSession::kMaximumEditableLineBytes
+          ? split_relative_begin -
+                2 * LargeDocumentSession::kMaximumEditableLineBytes
+          : 0;
+  std::string split_again_view = session.viewport_text();
+  std::size_t split_again_row_start = split_again_view.find('\n') + 1;
+  if (!check(split_again_row_start != 0,
+             "locate the first oversized row after redo"))
+    return 1;
+  session.set_selection({split_again_row_start, split_again_row_start});
+  if (!check(session.navigate_line_window(split_again_row_start, 0) ==
+                 RequestStatus::queued,
+             "reopen the first oversized row after redo"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      session.line_window_active_at(split_again_row_start);
+             }),
+             "load the first oversized row after redo"))
+    return 1;
+
+  bool reached_short_merge_window = false;
+  for (int attempt = 0; attempt < 5; ++attempt) {
+    split_again_view = session.viewport_text();
+    split_again_row_start = split_again_view.find('\n') + 1;
+    const std::size_t row_end =
+        split_again_view.find('\n', split_again_row_start);
+    if (!check(row_end != std::string::npos,
+               "locate the active row while preparing a short merge"))
+      return 1;
+    session.set_selection({split_again_row_start, split_again_row_start});
+    DocumentSelection window_start;
+    if (!check(session.document_selection(&window_start),
+               "map the current window for the short merge"))
+      return 1;
+    if (window_start.cursor - physical_line_start >= short_merge_limit) {
+      reached_short_merge_window = true;
+      break;
+    }
+
+    const std::string old_window = split_again_view;
+    session.set_selection({row_end, row_end});
+    if (!check(session.navigate_line_window(row_end, 1) ==
+                   RequestStatus::queued,
+               "advance to the window before the short suffix"))
+      return 1;
+    if (!check(wait_for_update(session, [&] {
+                 return !session.viewport_pending() &&
+                        session.viewport_text() != old_window;
+               }),
+               "load the window before the short suffix"))
+      return 1;
+  }
+  if (!check(reached_short_merge_window,
+             "reach the window whose split leaves a short second row"))
+    return 1;
+
+  split_again_view = session.viewport_text();
+  split_again_row_start = split_again_view.find('\n') + 1;
+  std::size_t short_split_anchor = split_again_row_start + 32;
+  const std::size_t short_split_view_end =
+      split_again_view.find('\n', split_again_row_start);
+  while (short_split_anchor < short_split_view_end &&
+         (static_cast<unsigned char>(split_again_view[short_split_anchor]) &
+          0xc0U) == 0x80U)
+    ++short_split_anchor;
+  if (!check(short_split_view_end != std::string::npos &&
+                 short_split_anchor < short_split_view_end,
+             "choose a UTF-8 boundary before the short suffix"))
+    return 1;
+  session.set_selection({short_split_anchor, short_split_view_end});
+  DocumentSelection short_visible_selection;
+  if (!check(session.document_selection(&short_visible_selection) &&
+                 session.navigate_line_window(short_split_view_end, 1, true) ==
+                     RequestStatus::queued,
+             "extend a second selection across its window boundary"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      session.selection_extends_past_viewport();
+             }),
+             "load the selection that leaves a short row"))
+    return 1;
+  DocumentSelection short_selection;
+  if (!check(session.document_selection(&short_selection),
+             "read the absolute short-row selection"))
+    return 1;
+  const std::uint64_t short_begin =
+      std::min(short_selection.anchor, short_selection.cursor);
+  const std::uint64_t short_end =
+      std::max(short_selection.anchor, short_selection.cursor);
+  if (!check(short_begin > physical_line_start &&
+                 short_end < physical_line_start + split_relative_begin &&
+                 short_begin - physical_line_start >
+                     LargeDocumentSession::kMaximumEditableLineBytes &&
+                 physical_line_start + split_relative_begin - short_end <
+                     LargeDocumentSession::kMaximumEditableLineBytes,
+             "make the second result short enough for the normal line index"))
+    return 1;
+  const std::size_t short_relative_begin =
+      static_cast<std::size_t>(short_begin - physical_line_start);
+  std::string expected_first_segment =
+      expected_long_line.substr(0, split_relative_begin);
+  expected_first_segment.replace(
+      short_relative_begin,
+      static_cast<std::size_t>(short_end - short_begin), "\n");
+  if (!check(session.replace_document_selection("\n") ==
+                 RequestStatus::queued,
+             "split an oversized row with a short suffix"))
+    return 1;
+  bool short_split_reported = false;
+  bool short_split_succeeded = false;
+  const auto short_split_deadline = std::chrono::steady_clock::now() + 15s;
+  while (std::chrono::steady_clock::now() < short_split_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed) return 1;
+      if (update.operation_finished &&
+          update.operation == CompletionKind::edit) {
+        short_split_reported = true;
+        short_split_succeeded = update.operation_succeeded;
+      }
+    }
+    if (short_split_reported && short_split_succeeded &&
+        !session.operation_pending() && !session.viewport_pending())
+      break;
+    (void)session.wait_for_update(10ms);
+  }
+  const std::string short_split_view = session.viewport_text();
+  if (!check(short_split_reported && short_split_succeeded &&
+                 session.progress().known_line_starts == 5 &&
+                 session.progress().last_edit_reindex_bytes == 0 &&
+                 expected_first_segment
+                     .substr(short_relative_begin + 1)
+                     .starts_with(third_line(short_split_view)),
+             "split with a short suffix without rescanning the source row"))
+    return 1;
+  const RequestStatus short_undo_status = session.undo();
+  const bool short_undo_recovered =
+      short_undo_status == RequestStatus::queued &&
+      wait_for_history_count(CompletionKind::undo, 4);
+  const auto short_undo_progress = session.progress();
+  if (!short_undo_recovered ||
+      short_undo_progress.last_edit_reindex_bytes != 0) {
+    std::cerr << "short undo state: status="
+              << static_cast<int>(short_undo_status)
+              << " lines=" << short_undo_progress.known_line_starts
+              << " exact=" << short_undo_progress.line_count_exact
+              << " reindex="
+              << short_undo_progress.last_edit_reindex_bytes
+              << " failed=" << short_undo_progress.failed
+              << " error=" << static_cast<int>(short_undo_progress.error)
+              << " pending=" << session.operation_pending() << ','
+              << session.viewport_pending() << '\n';
+  }
+  if (!check(short_undo_recovered &&
+                 short_undo_progress.last_edit_reindex_bytes == 0,
+             "undo merges a short row without rescanning the source row"))
+    return 1;
+  if (!check(session.redo() == RequestStatus::queued &&
+                 wait_for_history_count(CompletionKind::redo, 5) &&
+                 session.progress().last_edit_reindex_bytes == 0,
+             "redo restores a split with a short row without rescanning"))
     return 1;
 
   session.stop();

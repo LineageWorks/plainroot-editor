@@ -182,9 +182,11 @@ PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS=25 \
   just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
 ```
 
-The profile checks placeholder expansion, adjacent-window navigation, the
-unsupported newline guards, one text insertion through the focused text area,
-and that undo and redo restore the expected viewport and caret. It then
+The profile checks placeholder expansion, adjacent-window navigation, its
+Enter and Shift+Enter input guards, one text insertion through the focused text
+area, and that undo and redo restore the expected viewport and caret. A separate
+large-document regression covers bounded multiline replacement for a
+cross-window selection. The profile then
 exercises asynchronous Save through the editor UI and attempts Save As to a
 pre-existing target, verifies that the conflict preserves the target and
 retains the editable document, and follows the normal Save action to confirm
@@ -272,12 +274,14 @@ oversized row starts as an ellipsis placeholder; Enter opens a UTF-8-safe
 window of up to 6 KiB. Left or Right at a window boundary loads the previous
 or next overlapping window. Shift+Left and Shift+Right can extend a selection
 across those windows while retaining its document-level anchor. Only the
-visible part of that selection is shown. Edits, text insertion, paste, and
-copy are blocked while a selection extends beyond the visible window; Select
-All is also unavailable in this preview. Home and End move to the current
-window's boundaries. Plain-text edits contained within the visible window are
-supported. Inserting line breaks and edits that cross a window boundary remain
-unavailable. Pointer selection remains within the visible text. The preview
+visible part of that selection is shown. Backspace, Delete, text input, and
+paste can replace a cross-window selection when both endpoints remain within
+the same indexed oversized physical line. Replacement text may contain LF, CR,
+or CRLF line breaks; the editor splits the row and repairs its bounded metadata
+without rescanning the oversized row. Select All is also unavailable in this
+preview. Home and End move to the current window's boundaries. Pointer
+selection remains within the visible text. Copy, cut, pointer selection across
+windows, and edits spanning physical lines remain unavailable. The preview
 supports bounded undo/redo and streams saves through `plainroot-core`'s atomic
 writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced

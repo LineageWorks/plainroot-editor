@@ -233,8 +233,7 @@ RequestStatus LargeDocumentSession::replace_document_selection(
       pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
       deferred_edit_view_pending_ || !document_selection_valid_ ||
       !selection_extends_past_viewport() ||
-      inserted.size() > LargeDocumentSource::kMaximumEditBytes ||
-      inserted.find_first_of("\r\n") != std::string_view::npos)
+      inserted.size() > LargeDocumentSource::kMaximumEditBytes)
     return RequestStatus::invalid_argument;
 
   const SourceProgress current = source_.progress();
@@ -267,13 +266,35 @@ RequestStatus LargeDocumentSession::replace_document_selection(
       begin - selected_line->document_byte_offset;
   if (inserted.size() > std::numeric_limits<std::uint64_t>::max() - begin)
     return RequestStatus::invalid_argument;
+
+  std::uint64_t inserted_line_breaks = 0;
+  std::size_t final_line_start = 0;
+  for (std::size_t index = 0; index < inserted.size(); ++index) {
+    if (inserted[index] == '\r' || inserted[index] == '\n') {
+      if (inserted_line_breaks == std::numeric_limits<std::uint64_t>::max())
+        return RequestStatus::invalid_argument;
+      ++inserted_line_breaks;
+      if (inserted[index] == '\r' && index + 1 < inserted.size() &&
+          inserted[index + 1] == '\n')
+        ++index;
+      final_line_start = index + 1;
+    }
+  }
+  if (inserted_line_breaks > std::numeric_limits<std::uint64_t>::max() -
+                                 selected_line->line_number)
+    return RequestStatus::invalid_argument;
   const std::uint64_t next_cursor =
       begin + static_cast<std::uint64_t>(inserted.size());
+  const std::uint64_t next_window_line =
+      selected_line->line_number + inserted_line_breaks;
+  const std::uint64_t next_window_offset =
+      inserted_line_breaks == 0 ? window_offset
+                                : inserted.size() - final_line_start;
 
   std::uint64_t request_id = 0;
   const RequestStatus result = source_.request_replace(
       begin, end - begin, inserted, revision_, &request_id, desired_first_line_,
-      kViewportLines, selected_line->line_number, window_offset);
+      kViewportLines, next_window_line, next_window_offset);
   if (result != RequestStatus::queued) return result;
 
   pending_operation_id_ = request_id;
@@ -281,8 +302,8 @@ RequestStatus LargeDocumentSession::replace_document_selection(
   pending_document_cursor_ = next_cursor;
   pending_document_selection_valid_ = true;
   pending_document_range_edit_ = true;
-  line_window_line_ = selected_line->line_number;
-  line_window_offset_ = window_offset;
+  line_window_line_ = next_window_line;
+  line_window_offset_ = next_window_offset;
   pending_edit_view_text_.clear();
   pending_edit_view_match_ = false;
   return result;
@@ -368,6 +389,7 @@ RequestStatus LargeDocumentSession::undo() {
       pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
+  pending_history_line_count_ = source_.progress().known_line_starts;
   std::uint64_t request_id = 0;
   const auto result = source_.request_undo(revision_, &request_id);
   if (result == RequestStatus::queued) {
@@ -383,6 +405,7 @@ RequestStatus LargeDocumentSession::redo() {
       pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
+  pending_history_line_count_ = source_.progress().known_line_starts;
   std::uint64_t request_id = 0;
   const auto result = source_.request_redo(revision_, &request_id);
   if (result == RequestStatus::queued) {
@@ -619,6 +642,16 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           } else {
             pending_document_selection_valid_ = false;
           }
+        }
+        if ((completion.kind == CompletionKind::undo ||
+             completion.kind == CompletionKind::redo) &&
+            completion.edit.line_count != pending_history_line_count_) {
+          // A newline history operation can invalidate the old long-line
+          // window number. Reload as placeholders so the next window request
+          // uses a valid line and byte offset.
+          line_window_line_ = 0;
+          line_window_offset_ = 0;
+          pending_document_selection_valid_ = false;
         }
         revision_ = completion.edit.document_revision;
         if (completion.kind == CompletionKind::revert) {

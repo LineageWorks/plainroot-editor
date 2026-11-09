@@ -426,13 +426,8 @@ void LargeDocumentSource::worker_main() {
               completion.error = reset_index_after_revert();
             } else if (request.kind == Request::Kind::undo ||
                        request.kind == Request::Kind::redo) {
-              OversizedLine line;
-              const auto plan = plan_oversized_line_history_edit(
-                  completion.edit, previous, &line);
-              completion.error =
-                  plan == OversizedEditPlan::flat_content
-                      ? repair_flat_oversized_line_edit(line, completion.edit)
-                      : repair_index_after_edit(completion.edit);
+              completion.error = repair_oversized_line_history_edit(
+                  completion.edit, previous);
             } else {
               completion.error = repair_index_after_edit(completion.edit);
             }
