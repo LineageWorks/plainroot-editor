@@ -148,8 +148,7 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   auto *self = static_cast<EditorUi *>(user_data);
   if (handled != nullptr) *handled = 0;
   if (self == nullptr || widget != self->text_area_ || event == nullptr ||
-      handled == nullptr || event->type != PLAINROOT_UI_EVENT_KEY_DOWN ||
-      (event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0)
+      handled == nullptr || event->type != PLAINROOT_UI_EVENT_KEY_DOWN)
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
@@ -158,6 +157,13 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor});
+  if (event->key == PLAINROOT_UI_KEY_ENTER &&
+      session->line_window_active_at(cursor)) {
+    *handled = 1;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0)
+    return PLAINROOT_UI_RESULT_OK;
   int window_direction = 2;
   if (event->key == PLAINROOT_UI_KEY_LEFT)
     window_direction = -1;

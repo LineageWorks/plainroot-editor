@@ -285,7 +285,9 @@ void LargeDocumentSource::worker_main() {
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
           if (candidate.window_line != 0) {
-            return candidate.window_line <= completed_line_count;
+            return progress_.index_complete
+                       ? candidate.window_line <= progress_.known_line_starts
+                       : candidate.window_line <= completed_line_count;
           }
           return candidate.document_revision != document_revision_ ||
                  candidate.first_line <= completed_line_count ||

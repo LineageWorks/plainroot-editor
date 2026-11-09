@@ -1,5 +1,6 @@
 #include "large_document_session_prototype.hpp"
 
+#include <algorithm>
 #include <limits>
 
 namespace plainroot::editor::prototype {
@@ -23,6 +24,15 @@ bool add_u64(std::uint64_t left, std::uint64_t right,
 }
 
 }  // namespace
+
+bool LargeDocumentSession::line_window_active_at(
+    std::size_t view_offset) const {
+  const std::uint64_t line_number = line_for_view_offset(view_offset);
+  return std::any_of(lines_.begin(), lines_.end(),
+                     [line_number](const ViewLine &line) {
+                       return line.line_number == line_number && line.windowed;
+                     });
+}
 
 RequestStatus LargeDocumentSession::navigate_line_window(
     std::size_t view_offset, int direction) {

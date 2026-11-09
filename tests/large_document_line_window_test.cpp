@@ -69,6 +69,9 @@ int main(int argc, char** argv) {
   if (!check(second_line(initial) == "\xe2\x80\xa6",
              "oversized line starts as a bounded placeholder"))
     return 1;
+  if (!check(!session.line_window_active_at(row_start),
+             "placeholder is not treated as an editable line window"))
+    return 1;
 
   session.set_selection({row_start, row_start});
   if (!check(session.navigate_line_window(row_start, 0) ==
@@ -88,6 +91,9 @@ int main(int argc, char** argv) {
              "first window is a UTF-8-safe prefix of the physical line"))
     return 1;
   const std::size_t stable_row_start = session.viewport_text().find('\n') + 1;
+  if (!check(session.line_window_active_at(stable_row_start),
+             "materialized long row is recognized as a line window"))
+    return 1;
   session.set_selection({stable_row_start + first_window.size(),
                           stable_row_start + first_window.size()});
   if (!check(session.navigate_line_window(

@@ -183,7 +183,7 @@ if get_option('build_large_document_prototype')
     install: false,
   )
   test(
-    'large-document 256 MiB single-line open and save',
+    'large-document 256 MiB single-line window edit and save',
     large_document_single_line_test,
     args: [meson.current_build_dir()],
     timeout: 180,

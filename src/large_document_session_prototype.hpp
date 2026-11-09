@@ -61,6 +61,7 @@ class LargeDocumentSession final {
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus navigate_line_window(std::size_t view_offset,
                                      int direction);
+  bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
   RequestStatus undo();

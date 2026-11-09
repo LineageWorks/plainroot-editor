@@ -201,15 +201,19 @@ toolkit window or graphics memory.
 The opt-in large-document test suite includes a 256 MiB single-line fixture.
 It checks that the first placeholder is available before indexing completes,
 the completed index reports the exact line length without retaining its text,
-and a streamed save preserves every byte. This source test does not measure
-toolkit presentation latency or full-process memory.
+then requests a middle window, inserts one byte, and streams the edited file to
+a new target. The test compares every saved byte and verifies that the edit
+does not rescan the physical line. It does not measure toolkit presentation
+latency or full-process memory.
 
-The preview renders at most 16 rows and 8 KiB of viewport text. Each materialized
-long row displays a 480-byte window aligned to UTF-8 codepoint boundaries, with
-ellipses for hidden text. Left/right caret movement pans the window in 240-byte
-steps with overlap; edits apply only to visible text. Rows that exceed the
-source's current line or response limits remain placeholders. It supports
-bounded undo/redo and streams saves through `plainroot-core`'s atomic writer. A
+The preview renders at most 16 rows, with up to 8 KiB of text per row. An
+oversized row starts as an ellipsis placeholder; Enter opens a UTF-8-safe
+window of up to 8 KiB. Left or Right at a window boundary loads the previous or
+next overlapping window. Home and End move to the current window's boundaries.
+Plain-text edits contained within the visible window are supported. Inserting
+line breaks, selecting across window boundaries, and edits that cross a window
+boundary remain unavailable. The preview supports bounded undo/redo and streams
+saves through `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. Save As
