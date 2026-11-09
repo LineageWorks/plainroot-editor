@@ -121,6 +121,15 @@ then exits. The inserted text is never saved to or written into the source file.
 This measures request-to-widget-sync or edit-completion time; it does not
 measure compositor presentation latency. Use an ordinary many-line fixture
 with more than 16 lines.
+For an opt-in action-to-presented-frame measurement, also set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1` and run inside the
+nested `just debug-session`. When the compositor advertises
+`wp_presentation`, the profile logs the baseline and presented frame sequences
+and action-to-presentation percentiles. `PLAINROOT_PROFILE_RENDER=1` adds
+per-frame renderer-worker queue and render-duration fields. This development
+driver invokes editor actions programmatically; it does not measure physical
+keyboard dispatch. Compositors without presentation feedback continue to
+report model/viewport timings only.
 By default each profile edit inserts one byte. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES` to a value from 1 to 4096
 to measure larger edit payloads. For payloads larger than one byte, the driver
@@ -213,8 +222,10 @@ search through the same button callbacks and reports cancellation-request to
 UI-completion p50/p95/p99. Run this mode by itself on a large fixture; do not
 combine it with the navigation, pending-view-edit, or history drivers. Set
 `PLAINROOT_PROFILE_RENDER=1` in the nested session to collect toolkit frame
-submit and `wl_surface.frame` callback timestamps alongside the editor events.
-Those callbacks are compositor-paced and are not actual presentation feedback.
+submit, `wl_surface.frame` callback, and optional `wp_presentation` timestamps
+alongside the editor events. Frame-callback timing is compositor-paced, not a
+presentation timestamp; enable the presentation profile above to measure when
+a changed frame was shown.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
