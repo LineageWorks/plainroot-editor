@@ -139,11 +139,17 @@ verified; warm-cache runs must be fully resident before each open. Set
 `PLAINROOT_FIRST_VIEW_CACHE_MODE=cold` to evict the fixture with
 `POSIX_FADV_DONTNEED` and require zero resident bytes before each open. Separate
 output directories are used for warm and cold profiles.
+To profile the staged install instead of the workspace build, set
+`PLAINROOT_EDITOR_BINARY=.stage/usr/bin/plainroot-editor` and put
+`$PWD/.stage/usr/lib` first in `LD_LIBRARY_PATH`. The selected binary path is
+recorded in `samples.tsv`.
 `PLAINROOT_PROFILE_RENDER=1` adds
 per-frame renderer-worker queue and render-duration fields. This development
 driver invokes editor actions programmatically; it does not measure physical
 keyboard dispatch. Compositors without presentation feedback continue to
 report model/viewport timings only.
+Add `PLAINROOT_PROFILE_RENDER_STAGES=1` to record the Vulkan device and detailed
+per-frame render stages, including `vkQueuePresentKHR` call time.
 By default each profile edit inserts one byte. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES` to a value from 1 to 4096
 to measure larger edit payloads. For payloads larger than one byte, the driver

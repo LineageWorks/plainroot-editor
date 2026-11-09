@@ -3,7 +3,10 @@ set -Eeuo pipefail
 
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
-EDITOR="$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
+if [[ "$EDITOR" != /* ]]; then
+  EDITOR="$WORKSPACE_ROOT/$EDITOR"
+fi
 RUNS="${2:-30}"
 CACHE_MODE="${PLAINROOT_FIRST_VIEW_CACHE_MODE:-warm}"
 PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE}"
@@ -47,11 +50,12 @@ fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
 SAMPLES="$PROFILE_DIR/samples.tsv"
-printf 'run\tcache_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\n' \
+printf 'run\tcache_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
   > "$SAMPLES"
 FILE_BYTES="$(stat -c '%s' -- "$FIXTURE")"
 PAGE_SIZE="$(getconf PAGESIZE)"
 EXPECTED_RESIDENT_BYTES=$(( (FILE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE ))
+printf 'Editor binary: %s\n' "$EDITOR"
 
 resident_bytes() {
   fincore --bytes --noheadings --output RES -- "$FIXTURE" |
@@ -122,7 +126,7 @@ for ((run = 1; run <= RUNS; ++run)); do
     printf 'error: editor failed during first-view sample %s\n' "$run" >&2
     exit 1
   fi
-  if ! python3 - "$log_file" "$run" "$CACHE_MODE" "$resident_before_open" >> "$SAMPLES" <<'PY'
+  if ! python3 - "$log_file" "$run" "$CACHE_MODE" "$resident_before_open" "$EDITOR" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -138,7 +142,7 @@ if not match:
     raise SystemExit(1)
 open_ms, sync_ms, first_line, file_bytes = match.groups()
 print("\t".join((sys.argv[2], sys.argv[3], sys.argv[4], open_ms,
-                  sync_ms, file_bytes, first_line)))
+                  sync_ms, file_bytes, first_line, sys.argv[5])))
 PY
   then
     cat -- "$log_file" >&2
@@ -172,7 +176,8 @@ if not rows:
     raise SystemExit("error: no first-view samples collected")
 print(f"cache_mode={rows[0]['cache_mode']} samples={len(rows)} "
       f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
-      f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']}")
+      f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
+      f"editor_binary={rows[0]['editor_binary']}")
 report("open_to_presented_ms")
 report("sync_to_presented_ms")
 PY
