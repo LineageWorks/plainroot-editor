@@ -9,6 +9,7 @@ PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-mea
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}"
+EDITABLE_WINDOW_BYTES=6144
 FIXTURE_DIR="$PROFILE_DIR/fixtures"
 FIXTURE="$FIXTURE_DIR/oversized-single-line.txt"
 LOG_DIR="$PROFILE_DIR/runs"
@@ -57,7 +58,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   working_file="$LOG_DIR/document-$run.txt"
   save_as_target="$working_file.save-as-target"
   run_memory="$LOG_DIR/run-$run.memory.tsv"
-  insert_at=$((7 + 8192 / 2 + 4))
+  insert_at=$((7 + EDITABLE_WINDOW_BYTES / 2 + 4))
   cp -- "$FIXTURE" "$working_file"
   printf 'external save target\n' >"$save_as_target"
   env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
@@ -168,7 +169,7 @@ for run in range(1, run_count + 1):
 
 print(
     f"profile=large-line-window runs={run_count} "
-    f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=8192 "
+    f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
     f"exact_saved_byte_checks={run_count * 2}"
 )
 for step, durations in steps.items():

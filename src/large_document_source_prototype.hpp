@@ -155,7 +155,7 @@ struct LargeDocumentMemoryProfile final {
 class LargeDocumentSource final {
 public:
   static constexpr std::uint32_t kMaximumRequestLines = 64;
-  static constexpr std::size_t kMaximumLineBytes = 8 * 1024;
+  static constexpr std::size_t kMaximumLineBytes = 6 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 512 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumSearchBytes = 4096;

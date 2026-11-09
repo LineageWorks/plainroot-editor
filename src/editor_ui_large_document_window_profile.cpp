@@ -334,7 +334,7 @@ void EditorUi::update_large_document_line_window_profile(
               prototype::LargeDocumentSession::kMaximumEditableLineBytes &&
           opened.profile_line_window_expected_view.size() >
               opened.profile_line_window_row_start + line.size()) {
-        // The active source window stays capped at 8 KiB; the old last byte
+        // The active source window stays capped at 6 KiB; the old last byte
         // moves beyond this view while following rows retain their contents.
         opened.profile_line_window_expected_view.erase(
             opened.profile_line_window_row_start + line.size(), 1);

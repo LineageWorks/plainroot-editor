@@ -62,7 +62,9 @@ int main(int argc, char** argv) {
 
   LargeDocumentSession session(path.string(), nullptr, nullptr);
   if (!check(session.start(), "start large-document session")) return 1;
-  if (!check(wait_for_update(session, [&] { return session.viewport_ready(); }),
+  if (!check(wait_for_update(session, [&] {
+               return session.viewport_ready() && !session.viewport_pending();
+             }),
              "load the initial viewport"))
     return 1;
   const std::string initial = session.viewport_text();
@@ -75,10 +77,20 @@ int main(int argc, char** argv) {
     return 1;
 
   session.set_selection({row_start, row_start});
-  if (!check(session.navigate_line_window(row_start, 0) ==
-                 RequestStatus::queued,
-             "request the first bounded window of the long line"))
+  const RequestStatus first_window_request =
+      session.navigate_line_window(row_start, 0);
+  if (!check(first_window_request == RequestStatus::queued,
+             "request the first bounded window of the long line")) {
+    const auto selection = session.selection();
+    std::cerr << "status=" << static_cast<unsigned>(first_window_request)
+              << " viewport_pending=" << session.viewport_pending()
+              << " viewport_editable=" << session.viewport_editable()
+              << " line_window_active="
+              << session.line_window_active_at(row_start)
+              << " selection=" << selection.anchor << ',' << selection.cursor
+              << " row_start=" << row_start << '\n';
     return 1;
+  }
   if (!check(wait_for_update(session, [&] {
                return !session.viewport_pending() &&
                       second_line(session.viewport_text()) != "\xe2\x80\xa6";
@@ -87,7 +99,9 @@ int main(int argc, char** argv) {
     return 1;
 
   const std::string first_window = second_line(session.viewport_text());
-  if (!check(!first_window.empty() && first_window.size() <= 8192 &&
+  if (!check(!first_window.empty() &&
+                 first_window.size() <=
+                     LargeDocumentSession::kMaximumEditableLineBytes &&
                  long_line.starts_with(first_window),
              "first window is a UTF-8-safe prefix of the physical line"))
     return 1;
@@ -110,7 +124,9 @@ int main(int argc, char** argv) {
     return 1;
 
   const std::string second_window = second_line(session.viewport_text());
-  if (!check(!second_window.empty() && second_window.size() <= 8192 &&
+  if (!check(!second_window.empty() &&
+                 second_window.size() <=
+                     LargeDocumentSession::kMaximumEditableLineBytes &&
                  long_line.substr(first_window.size()).starts_with(second_window),
              "second window follows the first without a UTF-8 gap"))
     return 1;
@@ -130,7 +146,9 @@ int main(int argc, char** argv) {
   const std::string previous_window = second_line(session.viewport_text());
   const std::size_t cursor = session.selection().cursor;
   if (!check(!previous_window.empty() &&
-                 previous_window.size() <= 8192 && cursor >= next_row_start &&
+                 previous_window.size() <=
+                     LargeDocumentSession::kMaximumEditableLineBytes &&
+                 cursor >= next_row_start &&
                  cursor <= next_row_start + previous_window.size(),
              "backward navigation retains the same document cursor"))
     return 1;

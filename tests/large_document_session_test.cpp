@@ -1000,7 +1000,7 @@ int main(int argc, char **argv) {
         }) ||
         session.viewport_text().size() >
             LargeDocumentSession::kMaximumViewportTextBytes) {
-      std::cerr << "8 KiB logical line was not displayed in full\n";
+      std::cerr << "6 KiB logical line was not displayed in full\n";
       return 1;
     }
 
@@ -1074,7 +1074,7 @@ int main(int argc, char **argv) {
     }
     const auto placeholder = session.viewport_text().find("\xe2\x80\xa6");
     if (placeholder != std::string::npos) {
-      std::cerr << "8 KiB rows became placeholders below the line limit\n";
+      std::cerr << "6 KiB rows became placeholders below the line limit\n";
       return 1;
     }
     if (session.navigate_to_line(9) !=

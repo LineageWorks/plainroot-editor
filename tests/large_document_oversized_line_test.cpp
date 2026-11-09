@@ -153,14 +153,16 @@ bool run_source_contract(const std::filesystem::path& fixture,
                             "after"))
     return false;
 
-  if (!check(read_line_window(source, 1, 8192, &completion),
+  if (!check(read_line_window(source, 1, LargeDocumentSource::kMaximumLineBytes,
+                              &completion),
              "read a bounded window from the oversized row"))
     return false;
   if (!check(completion.error == SourceError::none &&
                  completion.lines.size() == 4 &&
                  completion.lines[1].windowed &&
                  !completion.lines[1].oversized &&
-                 completion.lines[1].window_offset <= 8192 &&
+                 completion.lines[1].window_offset <=
+                     LargeDocumentSource::kMaximumLineBytes &&
                  completion.lines[1].byte_length == long_line_bytes &&
                  completion.lines[1].utf8 ==
                      std::string_view(document).substr(
