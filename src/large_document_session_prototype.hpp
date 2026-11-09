@@ -73,6 +73,7 @@ class LargeDocumentSession final {
   bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
+  RequestStatus replace_document_selection(std::string_view inserted);
   RequestStatus undo();
   RequestStatus redo();
   RequestStatus revert();
@@ -150,6 +151,7 @@ class LargeDocumentSession final {
   bool pending_find_view_ = false;
   bool pending_document_selection_valid_ = false;
   bool document_selection_valid_ = false;
+  bool pending_document_range_edit_ = false;
   int pending_window_selection_step_ = 0;
   std::uint64_t pending_document_anchor_ = 0;
   std::uint64_t pending_document_cursor_ = 0;

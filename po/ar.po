@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 12:56+0200\n"
+"POT-Creation-Date: 2026-11-09 14:23+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Arabic\n"
@@ -738,8 +738,20 @@ msgid "Select All is not available in the large-document preview yet."
 msgstr "لم يتوفر «تحديد الكل» بعد في معاينة المستندات الكبيرة."
 
 #: src/editor_ui_large_document.cpp
-msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
-msgstr "يتجاوز هذا التحديد نافذة النص المرئية. لا يتوفر تعديله أو نسخه بعد."
+msgid "This long-line selection cannot be edited yet."
+msgstr "لا يمكن تعديل هذا التحديد في السطر الطويل بعد."
+
+#: src/editor_ui_large_document.cpp
+msgid "Line breaks cannot be inserted into a long-line selection yet."
+msgstr "لا يمكن إدراج فواصل أسطر في تحديد ضمن سطر طويل بعد."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Cut are not available for selections beyond the visible text window yet."
+msgstr "لا يتوفر نسخ التحديدات التي تتجاوز نافذة النص المرئية أو قصّها بعد."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
+msgstr "لا يتوفر نسخ التحديدات التي تتجاوز نافذة النص المرئية أو استبدالها بالأمر «استبدال الحالي» بعد."
 
 #~ msgid "View menu"
 #~ msgstr "قائمة العرض"

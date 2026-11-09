@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 12:56+0200\n"
+"POT-Creation-Date: 2026-11-09 14:23+0200\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -740,5 +740,17 @@ msgid "Select All is not available in the large-document preview yet."
 msgstr ""
 
 #: src/editor_ui_large_document.cpp
-msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgid "This long-line selection cannot be edited yet."
+msgstr ""
+
+#: src/editor_ui_large_document.cpp
+msgid "Line breaks cannot be inserted into a long-line selection yet."
+msgstr ""
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Cut are not available for selections beyond the visible text window yet."
+msgstr ""
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
 msgstr ""

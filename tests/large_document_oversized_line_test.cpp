@@ -269,6 +269,94 @@ bool check_piece_table_byte_preservation(const std::string& document,
                "edits outside the oversized row preserve every original byte");
 }
 
+std::uint64_t line_break_count(std::string_view text) {
+  std::uint64_t count = 0;
+  for (std::size_t index = 0; index < text.size(); ++index) {
+    if (text[index] == '\r') {
+      ++count;
+      if (index + 1 < text.size() && text[index + 1] == '\n') ++index;
+    } else if (text[index] == '\n') {
+      ++count;
+    }
+  }
+  return count;
+}
+
+bool check_large_piece_table_range_edit() {
+  constexpr std::size_t kDocumentBytes = 3 * 1024 * 1024;
+  constexpr std::size_t kChunkBytes = 64 * 1024;
+  constexpr std::uint64_t kRemoveBytes = 2 * 1024 * 1024 + 777;
+  constexpr std::uint64_t kEditOffset = 19;
+  std::string document(kDocumentBytes, 'x');
+  for (std::size_t offset = kChunkBytes; offset < document.size();
+       offset += kChunkBytes) {
+    document[offset - 1] = '\r';
+    document[offset] = '\n';
+    if (offset + 37 < document.size()) document[offset + 37] = '\n';
+  }
+
+  LargeDocumentPieceTable table(
+      document.size(),
+      [&document](std::uint64_t offset, std::span<char> destination,
+                  std::size_t* bytes_read, std::int32_t* native_error) {
+        if (bytes_read == nullptr || offset > document.size())
+          return SourceError::out_of_range;
+        if (native_error != nullptr) *native_error = 0;
+        const std::size_t count = std::min<std::size_t>(
+            destination.size(),
+            document.size() - static_cast<std::size_t>(offset));
+        if (count != 0)
+          std::memcpy(destination.data(), document.data() + offset, count);
+        *bytes_read = count;
+        return SourceError::none;
+      });
+  table.set_line_count(line_break_count(document) + 1);
+
+  std::string after = document;
+  after.erase(static_cast<std::size_t>(kEditOffset),
+              static_cast<std::size_t>(kRemoveBytes));
+  const auto removed = table.replace(kEditOffset, kRemoveBytes, {}, 1);
+  if (!check(removed.result == EditResult::applied && removed.undoable &&
+                 removed.removed_bytes == kRemoveBytes &&
+                 table.line_count() == line_break_count(after) + 1,
+             "stream a multi-megabyte range removal and update CRLF line counts"))
+    return false;
+
+  const auto matches = [&table](std::string_view expected) {
+    if (table.size_bytes() != expected.size()) return false;
+    std::array<char, kChunkBytes> buffer{};
+    std::uint64_t offset = 0;
+    while (offset < table.size_bytes()) {
+      std::size_t bytes_read = 0;
+      std::int32_t native_error = 0;
+      const SourceError error = table.read(offset, buffer, &bytes_read,
+                                           &native_error);
+      if (error != SourceError::none || bytes_read == 0 ||
+          bytes_read > expected.size() - static_cast<std::size_t>(offset) ||
+          std::memcmp(buffer.data(), expected.data() + offset, bytes_read) != 0)
+        return false;
+      offset += bytes_read;
+    }
+    return true;
+  };
+  if (!check(matches(after),
+             "large-range removal preserves the exact surviving bytes"))
+    return false;
+
+  const auto undone = table.undo(2);
+  if (!check(undone.result == EditResult::applied &&
+                 table.line_count() == line_break_count(document) + 1 &&
+                 matches(document),
+             "undo restores a multi-megabyte removed range exactly"))
+    return false;
+
+  const auto redone = table.redo(3);
+  return check(redone.result == EditResult::applied &&
+                   table.line_count() == line_break_count(after) + 1 &&
+                   matches(after),
+               "redo restores the streamed large-range removal exactly");
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -288,9 +376,10 @@ int main(int argc, char** argv) {
       run_source_contract(fixture, document, long_line_bytes);
   const bool bytes_ok =
       check_piece_table_byte_preservation(document, long_line, long_line_bytes);
+  const bool large_range_ok = check_large_piece_table_range_edit();
   std::error_code error;
   std::filesystem::remove(fixture, error);
   if (error) check(false, "remove oversized-line fixture");
 
-  return source_ok && bytes_ok && failures == 0 ? 0 : 1;
+  return source_ok && bytes_ok && large_range_ok && failures == 0 ? 0 : 1;
 }

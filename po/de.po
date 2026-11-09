@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 12:56+0200\n"
+"POT-Creation-Date: 2026-11-09 14:23+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: German\n"
@@ -754,8 +754,20 @@ msgid "Select All is not available in the large-document preview yet."
 msgstr "„Alles auswählen“ ist in der Vorschau für große Dokumente noch nicht verfügbar."
 
 #: src/editor_ui_large_document.cpp
-msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
-msgstr "Diese Auswahl reicht über das sichtbare Textfenster hinaus. Bearbeiten und Kopieren sind noch nicht verfügbar."
+msgid "This long-line selection cannot be edited yet."
+msgstr "Diese Auswahl in der langen Zeile kann noch nicht bearbeitet werden."
+
+#: src/editor_ui_large_document.cpp
+msgid "Line breaks cannot be inserted into a long-line selection yet."
+msgstr "In eine Auswahl in einer langen Zeile können noch keine Zeilenumbrüche eingefügt werden."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Cut are not available for selections beyond the visible text window yet."
+msgstr "Auswahlen außerhalb des sichtbaren Textfensters können noch nicht kopiert oder ausgeschnitten werden."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
+msgstr "Auswahlen außerhalb des sichtbaren Textfensters können noch nicht kopiert oder mit „Aktuelles ersetzen“ bearbeitet werden."
 
 #~ msgid "View menu"
 #~ msgstr "Ansichtsmenü"

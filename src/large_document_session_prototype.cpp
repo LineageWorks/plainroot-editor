@@ -227,6 +227,67 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
   return common <= *removed_end && common <= *inserted_end;
 }
 
+RequestStatus LargeDocumentSession::replace_document_selection(
+    std::string_view inserted) {
+  if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_ || !document_selection_valid_ ||
+      !selection_extends_past_viewport() ||
+      inserted.size() > LargeDocumentSource::kMaximumEditBytes ||
+      inserted.find_first_of("\r\n") != std::string_view::npos)
+    return RequestStatus::invalid_argument;
+
+  const SourceProgress current = source_.progress();
+  if (!current.index_complete || !current.line_count_exact)
+    return RequestStatus::invalid_argument;
+
+  const std::uint64_t begin = std::min(document_selection_.anchor,
+                                       document_selection_.cursor);
+  const std::uint64_t end = std::max(document_selection_.anchor,
+                                     document_selection_.cursor);
+  if (begin == end) return RequestStatus::invalid_argument;
+
+  const ViewLine *selected_line = nullptr;
+  for (const ViewLine &line : lines_) {
+    if (line.windowed && line.line_number == line_window_line_) {
+      selected_line = &line;
+      break;
+    }
+  }
+  if (selected_line == nullptr ||
+      selected_line->byte_length >
+          std::numeric_limits<std::uint64_t>::max() -
+              selected_line->document_byte_offset)
+    return RequestStatus::invalid_argument;
+  const std::uint64_t line_end =
+      selected_line->document_byte_offset + selected_line->byte_length;
+  if (begin < selected_line->document_byte_offset || end > line_end)
+    return RequestStatus::invalid_argument;
+  const std::uint64_t window_offset =
+      begin - selected_line->document_byte_offset;
+  if (inserted.size() > std::numeric_limits<std::uint64_t>::max() - begin)
+    return RequestStatus::invalid_argument;
+  const std::uint64_t next_cursor =
+      begin + static_cast<std::uint64_t>(inserted.size());
+
+  std::uint64_t request_id = 0;
+  const RequestStatus result = source_.request_replace(
+      begin, end - begin, inserted, revision_, &request_id, desired_first_line_,
+      kViewportLines, selected_line->line_number, window_offset);
+  if (result != RequestStatus::queued) return result;
+
+  pending_operation_id_ = request_id;
+  pending_document_anchor_ = next_cursor;
+  pending_document_cursor_ = next_cursor;
+  pending_document_selection_valid_ = true;
+  pending_document_range_edit_ = true;
+  line_window_line_ = selected_line->line_number;
+  line_window_offset_ = window_offset;
+  pending_edit_view_text_.clear();
+  pending_edit_view_match_ = false;
+  return result;
+}
+
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
   const bool edit_in_flight = pending_operation_id_ != 0 &&
@@ -573,10 +634,14 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           deferred_edit_view_text_.clear();
           deferred_edit_view_pending_ = false;
           pending_document_selection_valid_ = false;
+          pending_document_range_edit_ = false;
         } else {
           dirty_ = true;
         }
         bool attached_viewport_applied = false;
+        const bool document_range_edit =
+            completion.kind == CompletionKind::edit &&
+            pending_document_range_edit_;
         if (completion.kind == CompletionKind::edit &&
             completion.viewport_included &&
             completion.first_line == desired_first_line_ &&
@@ -590,7 +655,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           pending_edit_view_match_ = false;
           attached_viewport_applied = true;
         }
-        if (completion.kind == CompletionKind::edit) {
+        if (completion.kind == CompletionKind::edit && !document_range_edit) {
           selection_ = pending_selection_;
           selection_.anchor =
               std::min(selection_.anchor, viewport_text_.size());
@@ -598,8 +663,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
               std::min(selection_.cursor, viewport_text_.size());
           document_selection_valid_ = false;
         }
-        if (completion.kind == CompletionKind::edit)
+        if (completion.kind == CompletionKind::edit && !document_range_edit)
           pending_document_selection_valid_ = false;
+        if (document_range_edit) pending_document_range_edit_ = false;
         if (!attached_viewport_applied) {
           viewport_first_line_ = 0;
           (void)request_view();
@@ -607,6 +673,11 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else {
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;
+        if (completion.kind == CompletionKind::edit &&
+            pending_document_range_edit_) {
+          pending_document_selection_valid_ = false;
+          pending_document_range_edit_ = false;
+        }
         if (completion.kind == CompletionKind::edit &&
             deferred_edit_view_pending_) {
           deferred_edit_view_text_.clear();

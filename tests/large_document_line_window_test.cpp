@@ -376,6 +376,107 @@ int main(int argc, char** argv) {
              "redo restores caret without rescanning the oversized line"))
     return 1;
 
+  const std::string before_range_edit = session.viewport_text();
+  const std::size_t range_view_start = before_range_edit.find('\n') + 1;
+  const std::size_t range_view_end = before_range_edit.find('\n',
+                                                           range_view_start);
+  if (!check(range_view_start != 0 && range_view_end != std::string::npos &&
+                 range_view_end > range_view_start + 32,
+             "locate the active long-line window for range editing"))
+    return 1;
+
+  session.set_selection(session.selection());
+  DocumentSelection caret_before_range_edit;
+  if (!check(session.document_selection(&caret_before_range_edit) &&
+                 caret_before_range_edit.cursor > physical_line_start,
+             "map the edited caret to its absolute document position"))
+    return 1;
+  const std::size_t inserted_byte = static_cast<std::size_t>(
+      caret_before_range_edit.cursor - physical_line_start - 1);
+  std::string expected_long_line = long_line;
+  expected_long_line.insert(inserted_byte, "Z");
+
+  std::size_t range_anchor = range_view_start + 32;
+  while (range_anchor < range_view_end &&
+         (static_cast<unsigned char>(before_range_edit[range_anchor]) &
+          0xc0U) == 0x80U)
+    ++range_anchor;
+  if (!check(range_anchor < range_view_end,
+             "choose a UTF-8 boundary inside the visible window"))
+    return 1;
+  session.set_selection({range_anchor, range_view_end});
+  DocumentSelection range_before;
+  if (!check(session.document_selection(&range_before),
+             "map the visible part of a long-line selection"))
+    return 1;
+  if (!check(session.navigate_line_window(range_view_end, 1, true) ==
+                 RequestStatus::queued,
+             "extend the selection across a long-line window boundary"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      session.selection_extends_past_viewport();
+             }),
+             "load the offscreen portion of the selected range"))
+    return 1;
+  DocumentSelection offscreen_range;
+  if (!check(session.document_selection(&offscreen_range) &&
+                 offscreen_range.anchor == range_before.anchor &&
+                 offscreen_range.cursor > range_before.cursor &&
+                 session.progress().index_complete,
+             "retain a complete indexed selection across the window edge"))
+    return 1;
+
+  const std::uint64_t range_begin =
+      std::min(offscreen_range.anchor, offscreen_range.cursor);
+  const std::uint64_t range_end =
+      std::max(offscreen_range.anchor, offscreen_range.cursor);
+  if (!check(range_begin >= physical_line_start &&
+                 range_end <= physical_line_start + expected_long_line.size(),
+             "keep the selected range within its physical long line"))
+    return 1;
+  expected_long_line.erase(
+      static_cast<std::size_t>(range_begin - physical_line_start),
+      static_cast<std::size_t>(range_end - range_begin));
+  if (!check(session.replace_document_selection({}) == RequestStatus::queued,
+             "delete a cross-window long-line selection"))
+    return 1;
+
+  bool range_edit_reported = false;
+  bool range_edit_succeeded = false;
+  const auto range_edit_deadline = std::chrono::steady_clock::now() + 15s;
+  while (std::chrono::steady_clock::now() < range_edit_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed) return 1;
+      if (update.operation_finished &&
+          update.operation == CompletionKind::edit) {
+        range_edit_reported = true;
+        range_edit_succeeded = update.operation_succeeded;
+      }
+    }
+    if (range_edit_reported && range_edit_succeeded &&
+        !session.operation_pending() && !session.viewport_pending())
+      break;
+    (void)session.wait_for_update(10ms);
+  }
+  const std::string range_edited_view = session.viewport_text();
+  const std::size_t edited_row_start = range_edited_view.find('\n') + 1;
+  const std::string edited_row = second_line(range_edited_view);
+  DocumentSelection collapsed_selection;
+  if (!check(range_edit_reported && range_edit_succeeded &&
+                 !session.operation_pending() && !session.viewport_pending() &&
+                 session.document_selection(&collapsed_selection) &&
+                 collapsed_selection.anchor == range_begin &&
+                 collapsed_selection.cursor == range_begin &&
+                 session.line_window_active_at(edited_row_start) &&
+                 expected_long_line
+                     .substr(static_cast<std::size_t>(range_begin -
+                                                      physical_line_start))
+                     .starts_with(edited_row),
+             "apply the range edit and keep its caret in the bounded window"))
+    return 1;
+
   session.stop();
   return 0;
 }

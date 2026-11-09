@@ -3,6 +3,7 @@
 #include "large_document_source_internal.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -96,7 +97,7 @@ EditCompletion LargeDocumentPieceTable::replace(
   if (revision_ == std::numeric_limits<std::uint64_t>::max())
     return completion(EditResult::limit_exceeded);
   if (offset > size_bytes_ || remove_bytes > size_bytes_ - offset ||
-      remove_bytes > kMaximumEditBytes || inserted.size() > kMaximumEditBytes)
+      inserted.size() > kMaximumEditBytes)
     return completion(EditResult::invalid_range);
   if (!valid_utf8(inserted))
     return completion(EditResult::invalid_text);
@@ -245,21 +246,6 @@ std::uint64_t LargeDocumentPieceTable::pieces_length(
   if (valid != nullptr)
     *valid = true;
   return length;
-}
-
-std::uint64_t LargeDocumentPieceTable::count_line_breaks(
-    std::span<const char> bytes) {
-  std::uint64_t count = 0;
-  for (std::size_t index = 0; index < bytes.size(); ++index) {
-    if (bytes[index] == '\r') {
-      ++count;
-      if (index + 1 < bytes.size() && bytes[index + 1] == '\n')
-        ++index;
-    } else if (bytes[index] == '\n') {
-      ++count;
-    }
-  }
-  return count;
 }
 
 bool LargeDocumentPieceTable::valid_utf8(std::string_view text) {
@@ -414,65 +400,111 @@ EditResult LargeDocumentPieceTable::line_count_after(
     const std::vector<Piece> *replacement, std::uint64_t replacement_bytes,
     std::uint64_t *line_count, std::int32_t *native_error) {
   if (line_count == nullptr || offset > size_bytes_ ||
-      remove_bytes > size_bytes_ - offset ||
-      remove_bytes > kMaximumEditBytes ||
-      replacement_bytes > kMaximumEditBytes)
+      remove_bytes > size_bytes_ - offset)
     return EditResult::invalid_range;
 
   const std::uint64_t context_start = offset == 0 ? 0 : offset - 1;
   const std::uint64_t removed_end = offset + remove_bytes;
   const std::uint64_t context_end =
       removed_end == size_bytes_ ? size_bytes_ : removed_end + 1;
-  const std::uint64_t context_bytes = context_end - context_start;
-  if (context_bytes > kMaximumEditBytes + 2)
-    return EditResult::limit_exceeded;
-
-  std::vector<char> old_local;
-  std::vector<char> replacement_text;
-  std::vector<char> new_local;
-  try {
-    old_local.resize(static_cast<std::size_t>(context_bytes));
-    std::size_t got = 0;
-    const SourceError read_error =
-        read(context_start, old_local, &got, native_error);
-    if (read_error != SourceError::none || got != old_local.size())
-      return EditResult::io_error;
-
-    const std::size_t left_bytes =
-        static_cast<std::size_t>(offset - context_start);
-    const std::size_t right_bytes =
-        static_cast<std::size_t>(context_end - removed_end);
-    replacement_text.resize(static_cast<std::size_t>(replacement_bytes));
-    if (replacement_bytes != 0) {
-      if (replacement != nullptr) {
-        std::size_t replacement_read = 0;
-        const SourceError piece_error = read_pieces(
-            *replacement, 0, replacement_text, &replacement_read, native_error);
-        if (piece_error != SourceError::none ||
-            replacement_read != replacement_text.size())
-          return EditResult::io_error;
-      } else {
-        if (inserted.size() != replacement_text.size())
-          return EditResult::invalid_range;
-        std::copy(inserted.begin(), inserted.end(), replacement_text.begin());
+  struct BreakCounter final {
+    std::uint64_t breaks = 0;
+    bool pending_cr = false;
+  };
+  constexpr std::size_t kCountChunkBytes = 64 * 1024;
+  std::array<char, kCountChunkBytes> buffer{};
+  const auto consume = [](BreakCounter *counter,
+                          std::span<const char> bytes) {
+    if (counter == nullptr) return false;
+    for (const char byte : bytes) {
+      if (counter->pending_cr) {
+        counter->pending_cr = false;
+        if (byte == '\n') continue;
+      }
+      if (byte == '\r') {
+        if (counter->breaks == std::numeric_limits<std::uint64_t>::max())
+          return false;
+        ++counter->breaks;
+        counter->pending_cr = true;
+      } else if (byte == '\n') {
+        if (counter->breaks == std::numeric_limits<std::uint64_t>::max())
+          return false;
+        ++counter->breaks;
       }
     }
+    return true;
+  };
+  const auto count_current_range = [&](std::uint64_t range_offset,
+                                       std::uint64_t range_bytes,
+                                       BreakCounter *counter) {
+    while (range_bytes != 0) {
+      const std::size_t request_bytes = static_cast<std::size_t>(
+          std::min<std::uint64_t>(range_bytes, buffer.size()));
+      std::size_t bytes_read = 0;
+      const SourceError error = read(
+          range_offset, std::span<char>(buffer.data(), request_bytes),
+          &bytes_read, native_error);
+      if (error != SourceError::none || bytes_read == 0 ||
+          bytes_read > request_bytes)
+        return EditResult::io_error;
+      if (!consume(counter,
+                   std::span<const char>(buffer.data(), bytes_read)))
+        return EditResult::limit_exceeded;
+      range_offset += bytes_read;
+      range_bytes -= bytes_read;
+    }
+    return EditResult::applied;
+  };
 
-    new_local.reserve(left_bytes + replacement_text.size() + right_bytes);
-    new_local.insert(new_local.end(), old_local.begin(),
-                     old_local.begin() + static_cast<std::ptrdiff_t>(left_bytes));
-    new_local.insert(new_local.end(), replacement_text.begin(),
-                     replacement_text.end());
-    if (right_bytes != 0)
-      new_local.insert(new_local.end(),
-                       old_local.end() - static_cast<std::ptrdiff_t>(right_bytes),
-                       old_local.end());
-  } catch (...) {
-    return EditResult::out_of_memory;
+  BreakCounter old_counter;
+  BreakCounter new_counter;
+  const EditResult old_count_result = count_current_range(
+      context_start, context_end - context_start, &old_counter);
+  if (old_count_result != EditResult::applied) return old_count_result;
+
+  const std::uint64_t left_bytes = offset - context_start;
+  const std::uint64_t right_bytes = context_end - removed_end;
+  if (left_bytes != 0) {
+    const EditResult result =
+        count_current_range(context_start, left_bytes, &new_counter);
+    if (result != EditResult::applied) return result;
   }
 
-  const std::uint64_t old_breaks = count_line_breaks(old_local);
-  const std::uint64_t new_breaks = count_line_breaks(new_local);
+  if (replacement != nullptr) {
+    std::uint64_t replacement_offset = 0;
+    std::uint64_t replacement_remaining = replacement_bytes;
+    while (replacement_remaining != 0) {
+      const std::size_t request_bytes = static_cast<std::size_t>(
+          std::min<std::uint64_t>(replacement_remaining, buffer.size()));
+      std::size_t bytes_read = 0;
+      const SourceError error = read_pieces(
+          *replacement, replacement_offset,
+          std::span<char>(buffer.data(), request_bytes), &bytes_read,
+          native_error);
+      if (error != SourceError::none || bytes_read == 0 ||
+          bytes_read > request_bytes)
+        return EditResult::io_error;
+      if (!consume(&new_counter,
+                   std::span<const char>(buffer.data(), bytes_read)))
+        return EditResult::limit_exceeded;
+      replacement_offset += bytes_read;
+      replacement_remaining -= bytes_read;
+    }
+  } else {
+    if (inserted.size() != replacement_bytes)
+      return EditResult::invalid_range;
+    if (!consume(&new_counter, inserted))
+      return EditResult::limit_exceeded;
+  }
+
+  if (right_bytes != 0) {
+    const EditResult result =
+        count_current_range(removed_end, right_bytes, &new_counter);
+    if (result != EditResult::applied) return result;
+  }
+
+  const std::uint64_t old_breaks = old_counter.breaks;
+  const std::uint64_t new_breaks = new_counter.breaks;
   if (old_breaks > line_count_ - 1 ||
       new_breaks > std::numeric_limits<std::uint64_t>::max() -
                        (line_count_ - 1 - old_breaks))
@@ -501,7 +533,7 @@ EditCompletion LargeDocumentPieceTable::apply_history(
   if (!valid)
     return completion(EditResult::invalid_range);
   const std::uint64_t insert_bytes = pieces_length(inserted, &valid);
-  if (!valid || insert_bytes > kMaximumEditBytes)
+  if (!valid)
     return completion(EditResult::limit_exceeded);
 
   std::uint64_t next_lines = 0;

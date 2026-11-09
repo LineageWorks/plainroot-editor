@@ -75,7 +75,6 @@ private:
   static std::size_t edit_cost(const Edit &edit);
   static std::uint64_t pieces_length(const std::vector<Piece> &pieces,
                                      bool *valid);
-  static std::uint64_t count_line_breaks(std::span<const char> bytes);
   static bool valid_utf8(std::string_view text);
   void clear_redo();
   void discard_oldest_undo();

@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: plainroot-editor 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-08 12:56+0200\n"
+"POT-Creation-Date: 2026-11-09 14:23+0200\n"
 "PO-Revision-Date: 2026-10-24 12:00+0300\n"
 "Last-Translator: PlainrootDE contributors\n"
 "Language-Team: Russian\n"
@@ -742,8 +742,20 @@ msgid "Select All is not available in the large-document preview yet."
 msgstr "Выделить всё пока недоступно в режиме предварительного просмотра больших документов."
 
 #: src/editor_ui_large_document.cpp
-msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
-msgstr "Выделение выходит за пределы видимой области текста. Редактирование и копирование пока недоступны."
+msgid "This long-line selection cannot be edited yet."
+msgstr "Это выделение в длинной строке пока нельзя изменить."
+
+#: src/editor_ui_large_document.cpp
+msgid "Line breaks cannot be inserted into a long-line selection yet."
+msgstr "Пока нельзя вставлять разрывы строк в выделение в длинной строке."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Cut are not available for selections beyond the visible text window yet."
+msgstr "Пока нельзя копировать и вырезать выделение за пределами видимой области текста."
+
+#: src/editor_ui_large_document.cpp
+msgid "Copy and Replace Current are not available for selections beyond the visible text window yet."
+msgstr "Пока нельзя копировать выделение за пределами видимой области текста или заменять его командой «Заменить текущее»."
 
 #~ msgid "View menu"
 #~ msgstr "Меню «Вид»"

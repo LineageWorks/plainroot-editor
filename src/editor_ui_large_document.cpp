@@ -197,13 +197,30 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   }
   if (selection_is_offscreen &&
       (event->key == PLAINROOT_UI_KEY_BACKSPACE ||
-       event->key == PLAINROOT_UI_KEY_DELETE ||
-       event->key == PLAINROOT_UI_KEY_PASTE ||
-       event->key == PLAINROOT_UI_KEY_COPY ||
+       event->key == PLAINROOT_UI_KEY_DELETE)) {
+    *handled = 1;
+    if (session->replace_document_selection({}) ==
+        prototype::RequestStatus::queued) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      self->set_status(
+          _("Please wait for the current file operation to finish."));
+    } else {
+      self->set_status(_("This long-line selection cannot be edited yet."));
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen && event->key == PLAINROOT_UI_KEY_ENTER) {
+    *handled = 1;
+    self->set_status(
+        _("Line breaks cannot be inserted into a long-line selection yet."));
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen &&
+      (event->key == PLAINROOT_UI_KEY_COPY ||
        event->key == PLAINROOT_UI_KEY_CUT)) {
     *handled = 1;
-    self->set_status(_("This selection extends beyond the visible text window. "
-                       "Editing and copying it are not available yet."));
+    self->set_status(_("Copy and Cut are not available for selections beyond "
+                       "the visible text window yet."));
     return PLAINROOT_UI_RESULT_OK;
   }
 
@@ -269,8 +286,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
 plainroot_ui_result_v1 EditorUi::large_document_text_input(
     void *user_data, plainroot_ui_widget *widget, const char *utf8,
     uint32_t utf8_length, uint8_t *handled) {
-  (void)utf8;
-  (void)utf8_length;
   auto *self = static_cast<EditorUi *>(user_data);
   if (handled != nullptr) *handled = 0;
   if (self == nullptr || widget != self->text_area_ || handled == nullptr)
@@ -284,8 +299,22 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
     session->set_selection({anchor, cursor});
   if (session->selection_extends_past_viewport()) {
     *handled = 1;
-    self->set_status(_("This selection extends beyond the visible text window. "
-                       "Editing and copying it are not available yet."));
+    if (utf8 == nullptr ||
+        std::string_view(utf8, utf8_length).find_first_of("\r\n") !=
+            std::string_view::npos) {
+      self->set_status(
+          _("Line breaks cannot be inserted into a long-line selection yet."));
+      return PLAINROOT_UI_RESULT_OK;
+    }
+    if (session->replace_document_selection(
+            std::string_view(utf8, utf8_length)) ==
+        prototype::RequestStatus::queued) {
+      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      self->set_status(
+          _("Please wait for the current file operation to finish."));
+    } else {
+      self->set_status(_("This long-line selection cannot be edited yet."));
+    }
   }
   return PLAINROOT_UI_RESULT_OK;
 }
@@ -373,8 +402,8 @@ bool EditorUi::replace_large_document_selection(
   session->set_selection({anchor, cursor});
   if (session->selection_extends_past_viewport()) {
     restore_large_document_replace_controls(*opened);
-    set_status(_("This selection extends beyond the visible text window. "
-                 "Editing and copying it are not available yet."));
+    set_status(_("Copy and Replace Current are not available for selections "
+                 "beyond the visible text window yet."));
     return true;
   }
   const auto selection = session->selection();
