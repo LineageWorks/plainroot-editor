@@ -736,7 +736,7 @@ msgid "The source file changed in place. Reopen it before saving."
 msgstr ""
 
 #: src/editor_ui_large_document.cpp
-msgid "Select All is not available in the large-document preview yet."
+msgid "Please wait for the document index to finish before selecting all."
 msgstr ""
 
 #: src/editor_ui_large_document.cpp

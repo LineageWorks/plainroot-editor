@@ -279,12 +279,14 @@ visible part of that selection is shown. Backspace, Delete, text input, and
 paste can replace a cross-window selection when both endpoints remain within
 the same indexed oversized physical line. Replacement text may contain LF, CR,
 or CRLF line breaks; the editor splits the row and repairs its bounded metadata
-without rescanning the oversized row. Select All is also unavailable in this
-preview. Home and End move to the current window's boundaries. Pointer
-selection remains within the visible text. Copy, cut, pointer selection across
-windows, and edits spanning physical lines remain unavailable. The preview
-supports bounded undo/redo and streams saves through `plainroot-core`'s atomic
-writer. A
+without rescanning the oversized row. Ctrl+A selects the whole document while
+highlighting only the current bounded viewport; Delete, Backspace, text input,
+Enter, and paste (up to the 1 MiB edit-operation bound) can replace that
+document-wide range through the editor's source.
+Home and End move to the current window's boundaries. Pointer selection
+remains within the visible text. Copy, cut, pointer selection across windows,
+and edits spanning physical lines remain unavailable. The preview supports
+bounded undo/redo and streams saves through `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. Save As

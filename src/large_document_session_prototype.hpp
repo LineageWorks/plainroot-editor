@@ -62,7 +62,9 @@ class LargeDocumentSession final {
   void set_selection(Selection selection);
   void clear_document_selection();
   bool document_selection(DocumentSelection *selection) const;
+  bool document_selection_is_all() const;
   bool selection_extends_past_viewport() const;
+  bool select_all();
   RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);

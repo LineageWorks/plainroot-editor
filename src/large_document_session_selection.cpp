@@ -1,0 +1,154 @@
+#include "large_document_session_prototype.hpp"
+
+#include <algorithm>
+#include <limits>
+
+namespace plainroot::editor::prototype {
+namespace {
+
+bool is_utf8_continuation(char value) {
+  return (static_cast<unsigned char>(value) & 0xc0U) == 0x80U;
+}
+
+}  // namespace
+
+bool LargeDocumentSession::document_selection_is_all() const {
+  if (!document_selection_valid_) return false;
+  const SourceProgress current = source_.progress();
+  return current.size_known &&
+         std::min(document_selection_.anchor, document_selection_.cursor) == 0 &&
+         std::max(document_selection_.anchor, document_selection_.cursor) ==
+             current.source_size_bytes;
+}
+
+bool LargeDocumentSession::select_all() {
+  if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_ || !viewport_ready())
+    return false;
+
+  const SourceProgress current = source_.progress();
+  if (!current.index_complete || !current.line_count_exact ||
+      !current.size_known)
+    return false;
+
+  document_selection_ = {0, current.source_size_bytes};
+  document_selection_valid_ = true;
+  selection_ = {0, viewport_text_.size()};
+  return true;
+}
+
+RequestStatus LargeDocumentSession::replace_document_selection(
+    std::string_view inserted) {
+  if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_ || !document_selection_valid_ ||
+      inserted.size() > LargeDocumentSource::kMaximumEditBytes)
+    return RequestStatus::invalid_argument;
+
+  const SourceProgress current = source_.progress();
+  if (!current.index_complete || !current.line_count_exact ||
+      !current.size_known)
+    return RequestStatus::invalid_argument;
+
+  const std::uint64_t begin = std::min(document_selection_.anchor,
+                                       document_selection_.cursor);
+  const std::uint64_t end = std::max(document_selection_.anchor,
+                                     document_selection_.cursor);
+  const bool whole_document = begin == 0 && end == current.source_size_bytes;
+  if ((!whole_document && !selection_extends_past_viewport()) ||
+      (!whole_document && begin == end) ||
+      begin > current.source_size_bytes || end > current.source_size_bytes ||
+      inserted.size() > std::numeric_limits<std::uint64_t>::max() - begin)
+    return RequestStatus::invalid_argument;
+
+  const ViewLine *selected_line = nullptr;
+  std::uint64_t line_begin = 0;
+  std::uint64_t window_offset = 0;
+  if (!whole_document) {
+    for (const ViewLine &line : lines_) {
+      if (line.windowed && line.line_number == line_window_line_) {
+        selected_line = &line;
+        break;
+      }
+    }
+    if (selected_line == nullptr ||
+        selected_line->byte_length >
+            std::numeric_limits<std::uint64_t>::max() -
+                selected_line->document_byte_offset)
+      return RequestStatus::invalid_argument;
+    line_begin = selected_line->document_byte_offset;
+    const std::uint64_t line_end = line_begin + selected_line->byte_length;
+    if (begin < line_begin || end > line_end)
+      return RequestStatus::invalid_argument;
+    window_offset = begin - line_begin;
+  }
+
+  std::uint64_t inserted_line_breaks = 0;
+  std::size_t final_line_start = 0;
+  for (std::size_t index = 0; index < inserted.size(); ++index) {
+    if (inserted[index] != '\r' && inserted[index] != '\n') continue;
+    if (inserted_line_breaks == std::numeric_limits<std::uint64_t>::max())
+      return RequestStatus::invalid_argument;
+    ++inserted_line_breaks;
+    if (inserted[index] == '\r' && index + 1 < inserted.size() &&
+        inserted[index + 1] == '\n')
+      ++index;
+    final_line_start = index + 1;
+  }
+
+  const std::uint64_t base_line = whole_document ? 1 : selected_line->line_number;
+  if (inserted_line_breaks >
+      std::numeric_limits<std::uint64_t>::max() - base_line)
+    return RequestStatus::invalid_argument;
+  const std::uint64_t next_cursor =
+      begin + static_cast<std::uint64_t>(inserted.size());
+  const std::uint64_t next_window_line = base_line + inserted_line_breaks;
+  std::uint64_t next_window_offset = 0;
+  if (whole_document) {
+    const std::size_t final_line_bytes = inserted.size() - final_line_start;
+    if (final_line_bytes > kMaximumEditableLineBytes) {
+      next_window_offset = final_line_bytes - kMaximumEditableLineBytes;
+      while (next_window_offset < final_line_bytes &&
+             is_utf8_continuation(
+                 inserted[final_line_start + next_window_offset]))
+        ++next_window_offset;
+    }
+  } else {
+    next_window_offset = inserted_line_breaks == 0
+                             ? window_offset
+                             : inserted.size() - final_line_start;
+  }
+
+  const std::uint64_t next_first_line = whole_document
+      ? (next_window_line > kViewportLines
+             ? next_window_line - kViewportLines + 1
+             : 1)
+      : desired_first_line_;
+
+  std::uint64_t request_id = 0;
+  const RequestStatus result = source_.request_replace(
+      begin, end - begin, inserted, revision_, &request_id, next_first_line,
+      kViewportLines, whole_document && next_window_offset == 0
+                          ? 0
+                          : next_window_line,
+      next_window_offset);
+  if (result != RequestStatus::queued) return result;
+
+  pending_operation_id_ = request_id;
+  pending_document_anchor_ = next_cursor;
+  pending_document_cursor_ = next_cursor;
+  pending_document_selection_valid_ = true;
+  pending_document_range_edit_ = true;
+  line_window_line_ = whole_document && next_window_offset == 0
+                          ? 0
+                          : next_window_line;
+  line_window_offset_ = next_window_offset;
+  desired_first_line_ = next_first_line;
+  if (whole_document) viewport_first_line_ = 0;
+  pending_edit_view_text_.clear();
+  pending_edit_view_match_ = false;
+  return result;
+}
+
+}  // namespace plainroot::editor::prototype

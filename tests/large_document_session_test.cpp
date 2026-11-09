@@ -1,6 +1,7 @@
 #include "large_document_session_prototype.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -145,6 +146,30 @@ bool read_text(const std::filesystem::path &path, std::string *text) {
   *text = std::string(std::istreambuf_iterator<char>(input),
                       std::istreambuf_iterator<char>());
   return input.is_open() && !input.bad();
+}
+
+bool files_equal(const std::filesystem::path &left_path,
+                 const std::filesystem::path &right_path) {
+  std::ifstream left(left_path, std::ios::binary);
+  std::ifstream right(right_path, std::ios::binary);
+  if (!left || !right) return false;
+  std::array<char, 64 * 1024> left_buffer{};
+  std::array<char, 64 * 1024> right_buffer{};
+  while (true) {
+    left.read(left_buffer.data(),
+              static_cast<std::streamsize>(left_buffer.size()));
+    right.read(right_buffer.data(),
+               static_cast<std::streamsize>(right_buffer.size()));
+    const auto left_count = left.gcount();
+    const auto right_count = right.gcount();
+    if (left_count != right_count ||
+        !std::equal(left_buffer.begin(),
+                    left_buffer.begin() + left_count,
+                    right_buffer.begin()))
+      return false;
+    if (left_count == 0) return left.eof() && right.eof();
+    if (left.bad() || right.bad()) return false;
+  }
 }
 
 bool wait_for_save(LargeDocumentSession &session, SessionUpdate *result) {
@@ -293,6 +318,10 @@ int main(int argc, char **argv) {
   const auto revert_path = build_dir / "large-document-session-revert.txt";
   const auto arena_growth_path =
       build_dir / "large-document-session-arena-growth.txt";
+  const auto select_all_save_path =
+      build_dir / "large-document-session-select-all-saved.txt";
+  const auto select_all_large_save_path =
+      build_dir / "large-document-session-select-all-large-saved.txt";
   std::string viewport_budget_expected;
   std::string long_line;
   std::string utf8_long_line;
@@ -1157,6 +1186,142 @@ int main(int argc, char **argv) {
     }
   }
 
+  {
+    std::string expected;
+    if (!read_text(normal_path, &expected)) {
+      std::cerr << "unable to read the select-all source fixture\n";
+      return 1;
+    }
+    LargeDocumentSession session(normal_path.string(), nullptr, nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_ready() && !session.viewport_pending();
+        })) {
+      std::cerr << "select-all session did not finish indexing\n";
+      return 1;
+    }
+
+    plainroot::editor::prototype::DocumentSelection selected;
+    if (!session.select_all() || !session.document_selection_is_all() ||
+        !session.document_selection(&selected) || selected.anchor != 0 ||
+        selected.cursor != expected.size() ||
+        session.selection().anchor != 0 ||
+        session.selection().cursor != session.viewport_text().size()) {
+      std::cerr << "select-all did not map the entire document to the viewport\n";
+      return 1;
+    }
+    if (session.replace_document_selection("replacement\nsecond") !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "select-all replacement was not queued\n";
+      return 1;
+    }
+    SessionUpdate replaced;
+    if (!wait_for_operation(session, CompletionKind::edit, &replaced) ||
+        !replaced.operation_succeeded ||
+        !wait_until(session, [&session] {
+          const auto progress = session.progress();
+          return progress.index_complete && progress.line_count_exact &&
+                 progress.source_size_bytes ==
+                     std::string_view("replacement\nsecond").size() &&
+                 session.viewport_text() == "replacement\nsecond";
+        })) {
+      std::cerr << "select-all replacement did not produce the new document\n";
+      return 1;
+    }
+    if (session.undo() !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "select-all replacement could not be undone\n";
+      return 1;
+    }
+    SessionUpdate undone;
+    const bool undo_finished =
+        wait_for_operation(session, CompletionKind::undo, &undone);
+    const bool viewport_restored = undo_finished && undone.operation_succeeded &&
+        wait_until(session, [&session, &expected] {
+          return session.progress().index_complete &&
+                 session.viewport_text().starts_with(
+                     expected.substr(0, expected.find('\n') + 1));
+        });
+    const auto restored_bytes = session.progress().source_size_bytes;
+    const auto restored_save = viewport_restored &&
+        restored_bytes == expected.size()
+            ? session.save_as(select_all_save_path.string())
+            : plainroot::editor::prototype::RequestStatus::invalid_argument;
+    if (!undo_finished || !undone.operation_succeeded ||
+        !viewport_restored || restored_bytes != expected.size() ||
+        restored_save != plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "select-all undo restore details: completed="
+                << undo_finished << " succeeded=" << undone.operation_succeeded
+                << " viewport=" << viewport_restored
+                << " expected_bytes=" << expected.size()
+                << " actual_bytes=" << restored_bytes
+                << " index_complete=" << session.progress().index_complete
+                << " lines=" << session.progress().known_line_starts
+                << " first_line=" << session.first_line()
+                << " viewport_pending=" << session.viewport_pending()
+                << " viewport_text="
+                << session.viewport_text().substr(0, 50)
+                << " save_status=" << static_cast<int>(restored_save) << '\n';
+      return 1;
+    }
+    SessionUpdate saved;
+    std::string actual;
+    if (!wait_for_save(session, &saved) || !saved.operation_succeeded ||
+        !read_text(select_all_save_path, &actual) || actual != expected) {
+      std::cerr << "select-all replacement undo did not preserve all bytes\n";
+      return 1;
+    }
+  }
+
+  {
+    LargeDocumentSession session(early_oversized_path.string(), nullptr,
+                                 nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_ready() && !session.viewport_pending();
+        }) ||
+        !session.select_all() || !session.document_selection_is_all() ||
+        session.replace_document_selection({}) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-file select-all deletion was not accepted\n";
+      return 1;
+    }
+    SessionUpdate deleted;
+    if (!wait_for_operation(session, CompletionKind::edit, &deleted) ||
+        !deleted.operation_succeeded ||
+        session.progress().source_size_bytes != 0 ||
+        !session.viewport_text().empty()) {
+      std::cerr << "large-file select-all did not delete the full source\n";
+      return 1;
+    }
+    if (session.undo() !=
+        plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-file select-all deletion could not be undone\n";
+      return 1;
+    }
+    SessionUpdate restored;
+    if (!wait_for_operation(session, CompletionKind::undo, &restored) ||
+        !restored.operation_succeeded ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_text().starts_with("first row\n");
+        }) ||
+        session.progress().source_size_bytes < 16 * 1024 * 1024 ||
+        session.save_as(select_all_large_save_path.string()) !=
+            plainroot::editor::prototype::RequestStatus::queued) {
+      std::cerr << "large-file select-all undo did not restore the source\n";
+      return 1;
+    }
+    SessionUpdate saved;
+    if (!wait_for_save(session, &saved) || !saved.operation_succeeded ||
+        !files_equal(early_oversized_path, select_all_large_save_path)) {
+      std::cerr << "large-file select-all undo changed saved source bytes\n";
+      return 1;
+    }
+  }
+
   std::error_code ignored;
   std::filesystem::remove(normal_path, ignored);
   std::filesystem::remove(short_document_path, ignored);
@@ -1167,6 +1332,8 @@ int main(int argc, char **argv) {
   std::filesystem::remove(response_budget_path, ignored);
   std::filesystem::remove(early_oversized_path, ignored);
   std::filesystem::remove(arena_growth_path, ignored);
+  std::filesystem::remove(select_all_save_path, ignored);
+  std::filesystem::remove(select_all_large_save_path, ignored);
   if (passed)
     std::cout << "large-document viewport session contract passed\n";
   return passed ? 0 : 1;

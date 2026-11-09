@@ -188,11 +188,16 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     session->set_selection({anchor, cursor});
 
   const bool selection_is_offscreen =
-      session->selection_extends_past_viewport();
+      session->selection_extends_past_viewport() ||
+      session->document_selection_is_all();
   if (event->key == PLAINROOT_UI_KEY_SELECT_ALL) {
     *handled = 1;
-    self->set_status(
-        _("Select All is not available in the large-document preview yet."));
+    if (session->select_all()) {
+      self->sync_large_document_text_area(false);
+    } else {
+      self->set_status(_("Please wait for the document index to finish before "
+                         "selecting all."));
+    }
     return PLAINROOT_UI_RESULT_OK;
   }
   if (selection_is_offscreen &&
@@ -303,7 +308,8 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor});
-  if (session->selection_extends_past_viewport()) {
+  if (session->selection_extends_past_viewport() ||
+      session->document_selection_is_all()) {
     *handled = 1;
     if (utf8 == nullptr) {
       self->set_status(_("This long-line selection cannot be edited yet."));

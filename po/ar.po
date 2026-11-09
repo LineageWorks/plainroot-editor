@@ -734,8 +734,8 @@ msgid "The source file changed in place. Reopen it before saving."
 msgstr "تغيّر الملف المصدر في مكانه. أعد فتحه قبل الحفظ."
 
 #: src/editor_ui_large_document.cpp
-msgid "Select All is not available in the large-document preview yet."
-msgstr "لم يتوفر «تحديد الكل» بعد في معاينة المستندات الكبيرة."
+msgid "Please wait for the document index to finish before selecting all."
+msgstr "يرجى انتظار اكتمال فهرسة المستند قبل تحديد الكل."
 
 #: src/editor_ui_large_document.cpp
 msgid "This long-line selection cannot be edited yet."

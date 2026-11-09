@@ -74,6 +74,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_profile.cpp',
     'src/large_document_session_memory.cpp',
     'src/large_document_session_prototype.cpp',
+    'src/large_document_session_selection.cpp',
     'src/large_document_session_search.cpp',
     'src/large_document_session_view.cpp',
     'src/large_document_session_window.cpp',
@@ -228,6 +229,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-session-test',
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
       'src/large_document_session_memory.cpp',
       'src/large_document_session_search.cpp',
       'src/large_document_session_view.cpp',
@@ -268,6 +270,7 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-large-document-line-window-test',
     large_document_source_files + [
       'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
       'src/large_document_session_memory.cpp',
       'src/large_document_session_search.cpp',
       'src/large_document_session_view.cpp',
