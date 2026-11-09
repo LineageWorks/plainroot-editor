@@ -229,7 +229,7 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if (selection_is_offscreen &&
       (event->key == PLAINROOT_UI_KEY_COPY ||
        event->key == PLAINROOT_UI_KEY_CUT)) {
-    *handled = 1;
+    *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
     self->set_status(_("Copy and Cut are not available for selections beyond "
                        "the visible text window yet."));
     return PLAINROOT_UI_RESULT_OK;
