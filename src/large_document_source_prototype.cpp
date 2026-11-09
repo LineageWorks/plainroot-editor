@@ -308,6 +308,8 @@ void LargeDocumentSource::worker_main() {
         }
         if (candidate.kind == Request::Kind::find_next)
           return progress_.size_known;
+        if (candidate.kind == Request::Kind::stream_range)
+          return progress_.size_known;
         if (candidate.kind == Request::Kind::revert) return true;
         return progress_.line_count_exact;
       };
@@ -360,6 +362,9 @@ void LargeDocumentSource::worker_main() {
       case Request::Kind::save_as:
         completion.kind = CompletionKind::save_as;
         break;
+      case Request::Kind::stream_range:
+        completion.kind = CompletionKind::stream_range;
+        break;
       }
       completion.request_id = request.request_id;
       completion.document_revision = request.document_revision;
@@ -397,6 +402,13 @@ void LargeDocumentSource::worker_main() {
             completion.error = SourceError::stale_revision;
           } else {
             completion.error = save_snapshot(request, &completion);
+          }
+        } else if (request.kind == Request::Kind::stream_range) {
+          if (request.document_revision != document_revision_) {
+            completion.document_revision = document_revision_;
+            completion.error = SourceError::stale_revision;
+          } else {
+            completion.error = stream_range(request, &completion);
           }
         } else if (request.kind == Request::Kind::replace) {
           completion.error =

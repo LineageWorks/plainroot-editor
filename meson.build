@@ -63,6 +63,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_reindex_partial.cpp',
     'src/large_document_source_revert.cpp',
     'src/large_document_source_save.cpp',
+    'src/large_document_source_stream.cpp',
     'src/large_document_source_cancel.cpp',
     'src/large_document_source_search.cpp',
     'src/large_document_source_view.cpp',

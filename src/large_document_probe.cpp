@@ -35,6 +35,8 @@ const char *request_status_name(RequestStatus status) {
     return "queue-full";
   case RequestStatus::out_of_memory:
     return "out-of-memory";
+  case RequestStatus::io_error:
+    return "io-error";
   case RequestStatus::stopped:
     return "stopped";
   case RequestStatus::source_failed:

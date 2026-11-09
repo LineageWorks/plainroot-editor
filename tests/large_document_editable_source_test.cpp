@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -10,6 +11,8 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <sys/stat.h>
+#include <unistd.h>
 
 namespace {
 using namespace std::chrono_literals;
@@ -126,7 +129,8 @@ bool check_view(const ViewCompletion &completion, std::uint64_t revision,
   return ok;
 }
 
-bool run_contract(const std::filesystem::path &fixture) {
+bool run_contract(const std::filesystem::path &fixture,
+                  const std::filesystem::path &streamed_range) {
   const std::string document =
       "first\ncaf\xc3\xa9\n"
       "\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7\n"
@@ -240,6 +244,56 @@ bool run_contract(const std::filesystem::path &fixture) {
     return false;
   if (!check(read_view(source, 4, &completion), "read after redo") ||
       !check_view(completion, 4, edited, "after redo"))
+    return false;
+
+  const int stream_fd = open(streamed_range.c_str(),
+                             O_CREAT | O_TRUNC | O_RDWR | O_CLOEXEC, 0600);
+  if (!check(stream_fd >= 0, "create empty range-stream sink")) return false;
+  std::uint64_t stream_request_id = 0;
+  const auto queued = source.request_stream_range(6, 3, 4, stream_fd,
+                                                   &stream_request_id);
+  close(stream_fd);
+  if (!check(queued == RequestStatus::queued,
+             "queue revision-checked range stream") ||
+      !check(await_request(source, stream_request_id, &completion),
+             "receive range-stream completion") ||
+      !check(completion.kind ==
+                 plainroot::editor::prototype::CompletionKind::stream_range,
+             "range stream completion has the right kind") ||
+      !check(completion.error == SourceError::none,
+             "range stream completes without an error") ||
+      !check(completion.stream_bytes_written == 3,
+             "range stream reports the exact number of written bytes"))
+    return false;
+  {
+    std::ifstream input(streamed_range, std::ios::binary);
+    const std::string copied{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+    if (!check(input.is_open() && copied == "tea",
+               "range stream reads the edited piece-table revision"))
+      return false;
+  }
+
+  const int stale_fd = open(streamed_range.c_str(),
+                            O_TRUNC | O_RDWR | O_CLOEXEC);
+  if (!check(stale_fd >= 0, "reopen range sink for stale revision"))
+    return false;
+  stream_request_id = 0;
+  const auto stale_queued = source.request_stream_range(
+      0, 5, 3, stale_fd, &stream_request_id);
+  close(stale_fd);
+  if (!check(stale_queued == RequestStatus::queued,
+             "queue stale range-stream request") ||
+      !check(await_request(source, stream_request_id, &completion),
+             "receive stale range-stream completion") ||
+      !check(completion.error == SourceError::stale_revision &&
+                 completion.stream_bytes_written == 0,
+             "stale range stream is rejected without writing bytes"))
+    return false;
+  struct stat stream_info {};
+  if (!check(stat(streamed_range.c_str(), &stream_info) == 0 &&
+                 stream_info.st_size == 0,
+             "stale range stream leaves the sink empty"))
     return false;
 
   source.stop();
@@ -405,7 +459,10 @@ int main(int argc, char **argv) {
   const std::filesystem::path indexed =
       std::filesystem::path(argv[1]) /
       "plainroot-editor-large-document-local-index-fixture.txt";
-  const bool passed = run_contract(fixture) &&
+  const std::filesystem::path streamed =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-range-stream-fixture.txt";
+  const bool passed = run_contract(fixture, streamed) &&
                       run_incremental_save(fixture, saved) &&
                       run_local_index_repair(indexed);
   std::error_code error;
@@ -422,6 +479,11 @@ int main(int argc, char **argv) {
   std::filesystem::remove(indexed, error);
   if (error) {
     check(false, "remove local-index fixture");
+    return 1;
+  }
+  std::filesystem::remove(streamed, error);
+  if (error) {
+    check(false, "remove range-stream fixture");
     return 1;
   }
   if (!passed)

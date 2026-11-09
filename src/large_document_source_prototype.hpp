@@ -62,11 +62,30 @@ enum class RequestStatus {
   invalid_argument,
   queue_full,
   out_of_memory,
+  io_error,
   stopped,
   source_failed,
 };
 
-enum class CompletionKind { view, find_next, edit, undo, redo, revert, save_as };
+enum class CompletionKind {
+  view,
+  find_next,
+  edit,
+  undo,
+  redo,
+  revert,
+  save_as,
+  stream_range,
+};
+
+struct LargeDocumentStreamSink final {
+  explicit LargeDocumentStreamSink(int descriptor) : fd(descriptor) {}
+  ~LargeDocumentStreamSink();
+  LargeDocumentStreamSink(const LargeDocumentStreamSink &) = delete;
+  LargeDocumentStreamSink &operator=(const LargeDocumentStreamSink &) = delete;
+
+  int fd = -1;
+};
 
 struct ViewLine final {
   std::uint64_t line_number = 0;
@@ -101,6 +120,7 @@ struct ViewCompletion final {
   std::uint64_t match_end = 0;
   std::uint64_t match_line = 0;
   std::uint64_t search_bytes_scanned = 0;
+  std::uint64_t stream_bytes_written = 0;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
@@ -207,6 +227,13 @@ public:
                                 std::uint64_t expected_revision,
                                 bool allow_overwrite,
                                 std::uint64_t *request_id);
+  /* Streams a revision-checked byte range to a duplicated seekable fd using
+   * bounded memory. The caller retains ownership of output_fd. */
+  RequestStatus request_stream_range(std::uint64_t offset,
+                                     std::uint64_t length,
+                                     std::uint64_t expected_revision,
+                                     int output_fd,
+                                     std::uint64_t *request_id);
   bool take_completion(ViewCompletion *completion);
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
@@ -237,7 +264,16 @@ private:
   };
 
   struct Request final {
-    enum class Kind { view, find_next, replace, undo, redo, revert, save_as };
+    enum class Kind {
+      view,
+      find_next,
+      replace,
+      undo,
+      redo,
+      revert,
+      save_as,
+      stream_range,
+    };
     Kind kind = Kind::view;
     std::uint64_t request_id = 0;
     std::uint64_t document_revision = 0;
@@ -248,11 +284,13 @@ private:
     std::uint64_t window_offset = 0;
     std::uint64_t offset = 0;
     std::uint64_t remove_bytes = 0;
+    std::uint64_t range_length = 0;
     std::string inserted;
     std::string search_text;
     std::uint64_t search_from = 0;
     std::uint64_t search_from_line = 1;
     std::string save_path;
+    std::shared_ptr<LargeDocumentStreamSink> stream_sink;
     std::chrono::steady_clock::time_point profile_queued_at{};
     std::chrono::steady_clock::time_point profile_worker_started_at{};
   };
@@ -297,6 +335,8 @@ private:
                         ViewCompletion *completion);
   SourceError save_snapshot(const Request &request,
                             ViewCompletion *completion);
+  SourceError stream_range(const Request &request,
+                           ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
                         std::uint64_t *line_byte_length, bool *oversized,
