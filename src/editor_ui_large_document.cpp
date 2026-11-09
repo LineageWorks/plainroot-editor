@@ -78,6 +78,27 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_save_started_at.reset();
   destination->profile_history_target =
       prototype::large_document_profile_history_edit_count();
+  destination->profile_search_cancel_target =
+      destination->profile_history_target == 0 &&
+              !prototype::large_document_profile_pending_view_edit() &&
+              prototype::large_document_profile_interaction_count() == 0
+          ? prototype::large_document_profile_search_cancel_count()
+          : 0;
+  destination->profile_search_cancel_completed = 0;
+  destination->profile_search_cancel_started = false;
+  destination->profile_search_cancel_dialog_open = false;
+  destination->profile_search_cancel_in_flight = false;
+  destination->profile_search_cancel_requested = false;
+  destination->profile_search_cancel_requested_at.reset();
+  destination->profile_search_cancel_ui_ms.clear();
+  if (destination->profile_search_cancel_target != 0) {
+    try {
+      destination->profile_search_cancel_ui_ms.reserve(
+          destination->profile_search_cancel_target);
+    } catch (...) {
+      destination->profile_search_cancel_target = 0;
+    }
+  }
   destination->profile_interaction_target =
       destination->profile_history_target != 0
           ? 0
@@ -385,6 +406,7 @@ void EditorUi::dispatch_large_document_completions() {
         }
       }
       update_large_document_interaction_profile(*opened, *session, nullptr);
+      update_large_document_search_cancel_profile(*opened, *session, nullptr);
       continue;
     }
 
@@ -605,6 +627,7 @@ void EditorUi::dispatch_large_document_completions() {
       }
     }
     update_large_document_interaction_profile(*opened, *session, &update);
+    update_large_document_search_cancel_profile(*opened, *session, &update);
   }
   if (perform_action_after_revert)
     perform_deferred_action();

@@ -141,6 +141,16 @@ the window open after redo. The memory runner records process RSS/PSS/private
 memory and high-water RSS before edits, after edits, after undo, and after redo,
 alongside tracked editor capacities. This mode takes precedence over the other
 interaction drivers.
+To profile interactive search cancellation, set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another
+count up to 100). After indexing, the editor opens Find, runs a sentinel
+query, and activates Cancel Search after 16 MiB of progress. It repeats the
+search through the same button callbacks and reports cancellation-request to
+UI-completion p50/p95/p99. Run this mode by itself on a large fixture; do not
+combine it with the navigation, pending-view-edit, or history drivers. Set
+`PLAINROOT_PROFILE_RENDER=1` in the nested session to collect toolkit frame
+submit and `wl_surface.frame` callback timestamps alongside the editor events.
+Those callbacks are compositor-paced and are not actual presentation feedback.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
@@ -150,6 +160,11 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./b
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
   ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS=30 \
+PLAINROOT_PROFILE_RENDER=1 \
+  ./scripts/debug-session.sh -- \
+    ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=4096 \

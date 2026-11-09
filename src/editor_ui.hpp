@@ -106,6 +106,15 @@ class EditorUi final {
     std::vector<double> profile_interaction_navigation_ms;
     std::vector<double> profile_interaction_edit_ms;
     std::string profile_interaction_expected_view;
+    std::uint32_t profile_search_cancel_target = 0;
+    std::uint32_t profile_search_cancel_completed = 0;
+    bool profile_search_cancel_started = false;
+    bool profile_search_cancel_dialog_open = false;
+    bool profile_search_cancel_in_flight = false;
+    bool profile_search_cancel_requested = false;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_search_cancel_requested_at;
+    std::vector<double> profile_search_cancel_ui_ms;
     std::uint32_t profile_history_target = 0;
     std::uint32_t profile_history_completed = 0;
     LargeHistoryProfilePhase profile_history_phase =
@@ -290,6 +299,11 @@ class EditorUi final {
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
   void advance_large_document_interaction_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void update_large_document_search_cancel_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session,
+      const prototype::SessionUpdate* update);
+  void advance_large_document_search_cancel_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void sync_large_document_text_area(bool sync_text = true);
   bool replace_large_document_selection(std::string_view needle,
