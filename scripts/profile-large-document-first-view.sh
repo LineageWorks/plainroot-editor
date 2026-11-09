@@ -32,8 +32,13 @@ if [[ ! "$RUNS" =~ ^[1-9][0-9]*$ ]] || ((RUNS > 100)); then
   printf 'error: RUNS must be an integer from 1 to 100\n' >&2
   exit 2
 fi
-if [[ "$CACHE_MODE" != "warm" && "$CACHE_MODE" != "cold" ]]; then
-  printf 'error: PLAINROOT_FIRST_VIEW_CACHE_MODE must be warm or cold\n' >&2
+if [[ "$CACHE_MODE" != "warm" && "$CACHE_MODE" != "cold" &&
+      "$CACHE_MODE" != "alternating" ]]; then
+  printf 'error: PLAINROOT_FIRST_VIEW_CACHE_MODE must be warm, cold, or alternating\n' >&2
+  exit 2
+fi
+if [[ "$CACHE_MODE" == "alternating" ]] && ((RUNS % 2 != 0)); then
+  printf 'error: alternating cache mode requires an even RUNS count\n' >&2
   exit 2
 fi
 if [[ ! -x "$EDITOR" ]]; then
@@ -90,7 +95,16 @@ PY
 
 for ((run = 1; run <= RUNS; ++run)); do
   log_file="$PROFILE_DIR/runs/run-$run.log"
-  if [[ "$CACHE_MODE" == "cold" ]]; then
+  sample_mode="$CACHE_MODE"
+  if [[ "$CACHE_MODE" == "alternating" ]]; then
+    pair_index=$(((run - 1) / 2))
+    if ((run % 2 == 1)); then
+      if ((pair_index % 2 == 0)); then sample_mode=warm; else sample_mode=cold; fi
+    else
+      if ((pair_index % 2 == 0)); then sample_mode=cold; else sample_mode=warm; fi
+    fi
+  fi
+  if [[ "$sample_mode" == "cold" ]]; then
     resident_before_open="-1"
     for attempt in {1..5}; do
       evict_fixture
@@ -126,7 +140,7 @@ for ((run = 1; run <= RUNS; ++run)); do
     printf 'error: editor failed during first-view sample %s\n' "$run" >&2
     exit 1
   fi
-  if ! python3 - "$log_file" "$run" "$CACHE_MODE" "$resident_before_open" "$EDITOR" >> "$SAMPLES" <<'PY'
+  if ! python3 - "$log_file" "$run" "$sample_mode" "$resident_before_open" "$EDITOR" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -174,12 +188,18 @@ def report(name: str) -> None:
 
 if not rows:
     raise SystemExit("error: no first-view samples collected")
-print(f"cache_mode={rows[0]['cache_mode']} samples={len(rows)} "
-      f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
-      f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
-      f"editor_binary={rows[0]['editor_binary']}")
-report("open_to_presented_ms")
-report("sync_to_presented_ms")
+all_rows = rows
+for mode in ("warm", "cold"):
+    mode_rows = [row for row in all_rows if row["cache_mode"] == mode]
+    if not mode_rows:
+        continue
+    rows = mode_rows
+    print(f"cache_mode={mode} samples={len(rows)} "
+          f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
+          f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
+          f"editor_binary={rows[0]['editor_binary']}")
+    report("open_to_presented_ms")
+    report("sync_to_presented_ms")
 PY
 
 printf 'Raw samples: %s\n' "$SAMPLES"
