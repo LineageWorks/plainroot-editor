@@ -18,6 +18,10 @@ msgstr ""
 msgid "The document change could not be recorded."
 msgstr "تعذّر تسجيل التغيير في المستند."
 
+#: src/editor_ui_large_document.cpp:514
+msgid "The latest document change could not be recorded."
+msgstr "تعذّر تطبيق آخر تغيير في المستند."
+
 #: src/editor_ui_actions.cpp:122
 msgid "Unable to close the save decision dialog."
 msgstr "تعذّر إغلاق مربع حوار قرار الحفظ."

@@ -10,7 +10,8 @@ LargeDocumentMemoryProfile LargeDocumentSession::memory_profile() const {
   for (const auto &line : lines_)
     profile.viewport_line_text_capacity_bytes += line.utf8.capacity();
   profile.viewport_text_capacity_bytes = viewport_text_.capacity();
-  profile.pending_edit_text_capacity_bytes = pending_edit_view_text_.capacity();
+  profile.pending_edit_text_capacity_bytes =
+      pending_edit_view_text_.capacity() + deferred_edit_view_text_.capacity();
   return profile;
 }
 

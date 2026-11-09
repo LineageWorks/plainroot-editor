@@ -238,6 +238,26 @@ if get_option('build_large_document_prototype')
     timeout: 30,
   )
 
+  large_document_burst_test = executable(
+    'plainroot-editor-large-document-burst-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'tests/large_document_session_burst_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document coalesced burst editing',
+    large_document_burst_test,
+    args: [meson.current_build_dir()],
+    timeout: 30,
+  )
+
   large_document_save_race_test = executable(
     'plainroot-editor-large-document-save-race-test',
     large_document_source_files + [

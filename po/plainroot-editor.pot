@@ -22,6 +22,10 @@ msgstr ""
 msgid "The document change could not be recorded."
 msgstr ""
 
+#: src/editor_ui_large_document.cpp:514
+msgid "The latest document change could not be recorded."
+msgstr ""
+
 #: src/editor_ui_actions.cpp:122
 msgid "Unable to close the save decision dialog."
 msgstr ""

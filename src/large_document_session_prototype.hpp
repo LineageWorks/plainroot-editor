@@ -18,6 +18,8 @@ struct SessionUpdate final {
   bool viewport_matches_submitted_edit = false;
   bool operation_finished = false;
   bool operation_succeeded = false;
+  bool preserve_optimistic_edit = false;
+  bool deferred_edit_failed = false;
   bool save_finished = false;
   bool save_conflict = false;
   bool source_changed = false;
@@ -80,6 +82,10 @@ class LargeDocumentSession final {
   const std::string &source_path() const { return source_path_; }
   bool dirty() const { return dirty_; }
   bool operation_pending() const { return pending_operation_id_ != 0; }
+  bool can_accept_view_edits() const {
+    return viewport_editable() &&
+           (pending_operation_id_ == 0 || pending_edit_view_match_);
+  }
   bool save_pending() const { return pending_save_id_ != 0; }
   bool search_pending() const {
     return pending_find_id_ != 0 || pending_find_view_;
@@ -120,8 +126,12 @@ class LargeDocumentSession final {
   Selection selection_{};
   Selection pending_selection_{};
   std::string pending_edit_view_text_;
+  Selection deferred_edit_selection_{};
+  std::string deferred_edit_view_text_;
+  std::uint64_t deferred_edit_first_line_ = 0;
   bool pending_view_append_ = false;
   bool pending_edit_view_match_ = false;
+  bool deferred_edit_view_pending_ = false;
   bool pending_find_view_ = false;
   bool pending_document_selection_valid_ = false;
   std::uint64_t pending_document_anchor_ = 0;

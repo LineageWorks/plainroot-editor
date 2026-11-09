@@ -18,6 +18,10 @@ msgstr ""
 msgid "The document change could not be recorded."
 msgstr "Не удалось сохранить изменение документа в истории."
 
+#: src/editor_ui_large_document.cpp:514
+msgid "The latest document change could not be recorded."
+msgstr "Не удалось применить последнее изменение документа."
+
 #: src/editor_ui_actions.cpp:122
 msgid "Unable to close the save decision dialog."
 msgstr "Не удалось закрыть диалог выбора действия с изменениями."

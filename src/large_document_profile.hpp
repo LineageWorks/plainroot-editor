@@ -85,6 +85,22 @@ inline std::uint32_t large_document_profile_edit_bytes() {
   return bytes;
 }
 
+inline std::uint32_t large_document_profile_burst_chars() {
+  if (!large_document_profile_enabled()) return 0;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_BURST_CHARS");
+  if (value == nullptr) return 0;
+  const std::string_view setting(value);
+  std::uint32_t count = 0;
+  const auto parsed =
+      std::from_chars(setting.data(), setting.data() + setting.size(), count);
+  if (parsed.ec != std::errc{} ||
+      parsed.ptr != setting.data() + setting.size() || count == 0 ||
+      count > 1024)
+    return 0;
+  return count;
+}
+
 inline std::uint32_t large_document_profile_history_edit_count() {
   if (!large_document_profile_enabled()) return 0;
   const char *value = std::getenv(

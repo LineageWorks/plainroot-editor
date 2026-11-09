@@ -98,7 +98,6 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
         self->active_open_document_->profile_edit_started_at = edit_started;
       self->active_open_document_->large_document_restore_focus_after_edit =
           true;
-      (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
     }
     return;
   }

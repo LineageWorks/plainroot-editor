@@ -147,10 +147,50 @@ void EditorUi::advance_large_document_interaction_profile(
 
   (void)plainroot_ui_widget_accessibility_perform_action_v1(
       text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  const auto& before = session.viewport_text();
+  const auto selection = session.selection();
+  const auto begin = std::min(selection.anchor, selection.cursor);
+  const auto end = std::max(selection.anchor, selection.cursor);
+  if (end > before.size()) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=interaction-aborted "
+                 "reason=invalid_profile_selection\n");
+    opened.profile_interaction_target = 0;
+    opened.profile_interaction_action_active = false;
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
+  try {
+    opened.profile_interaction_expected_view.assign(before.data(), begin);
+    opened.profile_interaction_expected_view.append(
+        opened.profile_interaction_insert_text);
+    opened.profile_interaction_expected_view.append(before.data() + end,
+                                                   before.size() - end);
+  } catch (...) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=interaction-aborted "
+                 "reason=profile_storage_allocation_failed\n");
+    opened.profile_interaction_target = 0;
+    opened.profile_interaction_action_active = false;
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
   const auto edit_submit_started = ProfileClock::now();
-  const auto insert_result = plainroot_ui_context_insert_text_v1(
-      context_, opened.profile_interaction_insert_text.data(),
-      static_cast<std::uint32_t>(opened.profile_interaction_insert_text.size()));
+  plainroot_ui_result_v1 insert_result = PLAINROOT_UI_RESULT_OK;
+  const auto burst_chars = prototype::large_document_profile_burst_chars();
+  if (burst_chars == 0) {
+    insert_result = plainroot_ui_context_insert_text_v1(
+        context_, opened.profile_interaction_insert_text.data(),
+        static_cast<std::uint32_t>(
+            opened.profile_interaction_insert_text.size()));
+  } else {
+    const char character = 'x';
+    for (std::uint32_t index = 0; index < burst_chars &&
+                                  insert_result == PLAINROOT_UI_RESULT_OK;
+         ++index)
+      insert_result =
+          plainroot_ui_context_insert_text_v1(context_, &character, 1);
+  }
   const auto edit_submitted_at = ProfileClock::now();
   std::fprintf(stderr,
                "plainroot-editor-large-profile op=edit-submit "
@@ -244,7 +284,10 @@ void EditorUi::update_large_document_interaction_profile(
           return;
         }
       }
-      opened.profile_interaction_insert_text.assign(edit_bytes, 'x');
+      const auto burst_chars =
+          prototype::large_document_profile_burst_chars();
+      opened.profile_interaction_insert_text.assign(
+          burst_chars == 0 ? edit_bytes : burst_chars, 'x');
       const auto reserve_count =
           static_cast<std::size_t>((opened.profile_interaction_target + 1) / 2);
       opened.profile_interaction_navigation_ms.reserve(reserve_count);
@@ -294,7 +337,8 @@ void EditorUi::update_large_document_interaction_profile(
   } else {
     if (update->viewport_changed) opened.profile_interaction_view_ready = true;
     if (update->operation_finished &&
-        update->operation == prototype::CompletionKind::edit)
+        update->operation == prototype::CompletionKind::edit &&
+        !update->preserve_optimistic_edit)
       opened.profile_interaction_operation_ready = true;
   }
 
@@ -313,18 +357,33 @@ void EditorUi::update_large_document_interaction_profile(
                              .count();
   const char* kind =
       opened.profile_interaction_is_navigation ? "navigation" : "edit";
+  const bool edit_matches =
+      opened.profile_interaction_is_navigation ||
+      session.viewport_text() == opened.profile_interaction_expected_view;
   std::fprintf(
       stderr,
       "plainroot-editor-large-profile op=interaction-sample "
       "sample=%llu kind=%s elapsed_ms=%.3f steady_ns=%llu "
-      "line=%llu source_bytes=%llu edit_bytes=%zu success=1\n",
+      "line=%llu source_bytes=%llu edit_bytes=%zu success=%u\n",
       static_cast<unsigned long long>(opened.profile_interaction_completed),
       kind, elapsed.count(), static_cast<unsigned long long>(steady_ns),
       static_cast<unsigned long long>(session.first_line()),
       static_cast<unsigned long long>(session.progress().source_size_bytes),
       opened.profile_interaction_is_navigation
           ? 0
-          : opened.profile_interaction_insert_text.size());
+          : opened.profile_interaction_insert_text.size(),
+      edit_matches ? 1U : 0U);
+  if (!edit_matches) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=interaction-aborted "
+                 "sample=%llu reason=final_viewport_mismatch\n",
+                 static_cast<unsigned long long>(
+                     opened.profile_interaction_completed));
+    opened.profile_interaction_target = 0;
+    opened.profile_interaction_action_active = false;
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
   try {
     auto& samples = opened.profile_interaction_is_navigation
                         ? opened.profile_interaction_navigation_ms

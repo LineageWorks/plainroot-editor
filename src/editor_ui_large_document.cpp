@@ -236,9 +236,9 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
   (void)plainroot_ui_text_area_set_selection_v1(
       text_area_, selection.anchor, selection.cursor);
   (void)plainroot_ui_widget_set_enabled_v1(
-      text_area_, session->viewport_ready() && session->viewport_editable() &&
-                      !session->operation_pending() && !session->save_pending() &&
-                      !session->search_pending()
+      text_area_, session->viewport_ready() &&
+                      session->can_accept_view_edits() &&
+                      !session->save_pending() && !session->search_pending()
                   ? 1
                   : 0);
   syncing_text_ = previous_syncing_text;
@@ -422,8 +422,9 @@ void EditorUi::dispatch_large_document_completions() {
     }
 
     if (update.viewport_changed && is_active) {
-      sync_large_document_text_area(
-          !update.viewport_matches_submitted_edit);
+      if (!update.preserve_optimistic_edit)
+        sync_large_document_text_area(
+            !update.viewport_matches_submitted_edit);
       if (prototype::large_document_profile_enabled()) {
         const auto &viewport = session->viewport_text();
         const auto newline_count = static_cast<std::size_t>(
@@ -436,7 +437,7 @@ void EditorUi::dispatch_large_document_completions() {
                      "bytes=%zu newlines=%zu first_byte=%u\n",
                      viewport.size(), newline_count, first_byte);
       }
-      update_status_position();
+      if (!update.preserve_optimistic_edit) update_status_position();
       if (opened->profile_first_view_started_at.has_value()) {
         prototype::log_large_document_profile(
             "open-to-first-viewport-sync",
@@ -466,7 +467,8 @@ void EditorUi::dispatch_large_document_completions() {
     if (update.operation_finished && is_active) {
       if (!update.operation_succeeded) {
         set_status(_("The document change could not be recorded."));
-        if (update.operation == prototype::CompletionKind::edit)
+        if (update.operation == prototype::CompletionKind::edit &&
+            !update.preserve_optimistic_edit)
           sync_large_document_text_area();
         if (update.operation == prototype::CompletionKind::revert &&
             resume_deferred_action_after_revert_)
@@ -506,6 +508,10 @@ void EditorUi::dispatch_large_document_completions() {
                 *opened, update.viewport_matches_submitted_edit);
         }
       }
+    }
+    if (update.deferred_edit_failed && is_active) {
+      sync_large_document_text_area();
+      set_status(_("The latest document change could not be recorded."));
     }
     if (update.save_finished && update.save_conflict) {
       const std::string conflict_path =
