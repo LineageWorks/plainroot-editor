@@ -75,16 +75,45 @@ void EditorUi::advance_large_document_interaction_profile(
             ? progress.known_line_starts -
                   prototype::LargeDocumentSession::kViewportLines + 1
             : 1;
-    const std::array<std::uint64_t, 3> targets = {
-        1, std::max<std::uint64_t>(1, maximum_first_line / 2),
-        maximum_first_line};
     std::uint64_t target_line = 0;
-    for (std::size_t offset = 0; offset < targets.size(); ++offset) {
-      const auto index =
-          (opened.profile_interaction_completed / 2 + offset) % targets.size();
-      if (targets[index] != session.first_line()) {
-        target_line = targets[index];
-        break;
+    if (opened.profile_interaction_insert_text.size() > 1) {
+      constexpr std::uint64_t kProfileLineSpacing = 32;
+      const std::uint64_t navigation_sample =
+          opened.profile_interaction_completed / 2;
+      const std::uint64_t navigation_count =
+          (opened.profile_interaction_target + 1) / 2;
+      const std::uint64_t region = navigation_sample % 3;
+      const std::uint64_t region_sample = navigation_sample / 3;
+      const std::uint64_t region_count =
+          (navigation_count + 2 - region) / 3;
+      const std::uint64_t region_span =
+          region_count * kProfileLineSpacing;
+      if (region == 0) {
+        target_line = 1 + region_sample * kProfileLineSpacing;
+      } else if (region == 1) {
+        const std::uint64_t middle = maximum_first_line / 2;
+        const std::uint64_t start =
+            middle > region_span / 2 ? middle - region_span / 2 : 1;
+        target_line = start + region_sample * kProfileLineSpacing;
+      } else {
+        const std::uint64_t start =
+            maximum_first_line > region_span
+                ? maximum_first_line - region_span + 1
+                : 1;
+        target_line = start + region_sample * kProfileLineSpacing;
+      }
+    } else {
+      const std::array<std::uint64_t, 3> targets = {
+          1, std::max<std::uint64_t>(1, maximum_first_line / 2),
+          maximum_first_line};
+      for (std::size_t offset = 0; offset < targets.size(); ++offset) {
+        const auto index =
+            (opened.profile_interaction_completed / 2 + offset) %
+            targets.size();
+        if (targets[index] != session.first_line()) {
+          target_line = targets[index];
+          break;
+        }
       }
     }
     if (target_line == 0) {
@@ -118,8 +147,9 @@ void EditorUi::advance_large_document_interaction_profile(
 
   (void)plainroot_ui_widget_accessibility_perform_action_v1(
       text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
-  const auto insert_result =
-      plainroot_ui_context_insert_text_v1(context_, "x", 1);
+  const auto insert_result = plainroot_ui_context_insert_text_v1(
+      context_, opened.profile_interaction_insert_text.data(),
+      static_cast<std::uint32_t>(opened.profile_interaction_insert_text.size()));
   if (insert_result != PLAINROOT_UI_RESULT_OK || !session.operation_pending()) {
     opened.profile_interaction_action_active = false;
     opened.profile_interaction_started_at.reset();
@@ -162,21 +192,63 @@ void EditorUi::update_large_document_interaction_profile(
     }
     opened.profile_interaction_started = true;
     try {
+      const auto edit_bytes = prototype::large_document_profile_edit_bytes();
+      if (edit_bytes == 0) {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile op=interaction-aborted "
+                     "reason=invalid_edit_bytes maximum=4096\n");
+        opened.profile_interaction_target = 0;
+        plainroot_toolkit_application_quit(application_);
+        return;
+      }
+      if (edit_bytes > 1) {
+        const std::uint64_t maximum_first_line =
+            progress.known_line_starts >
+                    prototype::LargeDocumentSession::kViewportLines
+                ? progress.known_line_starts -
+                      prototype::LargeDocumentSession::kViewportLines + 1
+                : 1;
+        const std::uint64_t navigation_count =
+            (opened.profile_interaction_target + 1) / 2;
+        const std::uint64_t largest_region_samples =
+            (navigation_count + 2) / 3;
+        const std::uint64_t required_lines =
+            largest_region_samples * 2 * 32 + 32;
+        if (maximum_first_line < required_lines) {
+          std::fprintf(
+              stderr,
+              "plainroot-editor-large-profile op=interaction-aborted "
+              "reason=fixture_has_insufficient_distinct_rows lines=%llu "
+              "required=%llu\n",
+              static_cast<unsigned long long>(progress.known_line_starts),
+              static_cast<unsigned long long>(required_lines));
+          opened.profile_interaction_target = 0;
+          plainroot_toolkit_application_quit(application_);
+          return;
+        }
+      }
+      opened.profile_interaction_insert_text.assign(edit_bytes, 'x');
       const auto reserve_count =
           static_cast<std::size_t>((opened.profile_interaction_target + 1) / 2);
       opened.profile_interaction_navigation_ms.reserve(reserve_count);
       opened.profile_interaction_edit_ms.reserve(
           static_cast<std::size_t>(opened.profile_interaction_target / 2));
     } catch (...) {
-      // Missing profile storage must not prevent the editor from opening.
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=interaction-aborted "
+                   "reason=profile_storage_allocation_failed\n");
+      opened.profile_interaction_target = 0;
+      plainroot_toolkit_application_quit(application_);
+      return;
     }
     std::fprintf(
         stderr,
         "plainroot-editor-large-profile op=interaction-start "
-        "requested=%llu lines=%llu source_bytes=%llu\n",
+        "requested=%llu lines=%llu source_bytes=%llu edit_bytes=%zu\n",
         static_cast<unsigned long long>(opened.profile_interaction_target),
         static_cast<unsigned long long>(progress.known_line_starts),
-        static_cast<unsigned long long>(progress.source_size_bytes));
+        static_cast<unsigned long long>(progress.source_size_bytes),
+        opened.profile_interaction_insert_text.size());
     advance_large_document_interaction_profile(opened, session);
     return;
   }
@@ -228,11 +300,14 @@ void EditorUi::update_large_document_interaction_profile(
       stderr,
       "plainroot-editor-large-profile op=interaction-sample "
       "sample=%llu kind=%s elapsed_ms=%.3f steady_ns=%llu "
-      "line=%llu source_bytes=%llu success=1\n",
+      "line=%llu source_bytes=%llu edit_bytes=%zu success=1\n",
       static_cast<unsigned long long>(opened.profile_interaction_completed),
       kind, elapsed.count(), static_cast<unsigned long long>(steady_ns),
       static_cast<unsigned long long>(session.first_line()),
-      static_cast<unsigned long long>(session.progress().source_size_bytes));
+      static_cast<unsigned long long>(session.progress().source_size_bytes),
+      opened.profile_interaction_is_navigation
+          ? 0
+          : opened.profile_interaction_insert_text.size());
   try {
     auto& samples = opened.profile_interaction_is_navigation
                         ? opened.profile_interaction_navigation_ms

@@ -121,6 +121,11 @@ then exits. The inserted text is never saved to or written into the source file.
 This measures request-to-widget-sync or edit-completion time; it does not
 measure compositor presentation latency. Use an ordinary many-line fixture
 with more than 16 lines.
+By default each profile edit inserts one byte. Set
+`PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES` to a value from 1 to 4096
+to measure larger edit payloads. For payloads larger than one byte, the driver
+uses distinct rows spaced across the head, middle, and tail regions, keeping
+each edited row within the prototype's 8 KiB per-line limit.
 
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
@@ -129,6 +134,10 @@ PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PAT
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
+  ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=4096 \
   ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_REBUILD=0 PLAINROOT_STAGE=0 \
 PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \

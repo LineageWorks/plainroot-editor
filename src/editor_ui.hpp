@@ -91,6 +91,7 @@ class EditorUi final {
     std::uint64_t profile_interaction_target = 0;
     std::uint64_t profile_interaction_completed = 0;
     std::uint64_t profile_interaction_target_line = 0;
+    std::string profile_interaction_insert_text;
     bool profile_interaction_started = false;
     bool profile_interaction_action_active = false;
     bool profile_interaction_is_navigation = false;

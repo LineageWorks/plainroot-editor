@@ -80,6 +80,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
       prototype::large_document_profile_interaction_count();
   destination->profile_interaction_completed = 0;
   destination->profile_interaction_target_line = 0;
+  destination->profile_interaction_insert_text.clear();
   destination->profile_interaction_started = false;
   destination->profile_interaction_action_active = false;
   destination->profile_interaction_is_navigation = false;

@@ -46,6 +46,21 @@ inline std::uint64_t large_document_profile_interaction_count() {
   return count;
 }
 
+inline std::uint32_t large_document_profile_edit_bytes() {
+  if (!large_document_profile_enabled()) return 1;
+  const char *value =
+      std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES");
+  if (value == nullptr) return 1;
+  const std::string_view setting(value);
+  std::uint32_t bytes = 0;
+  const auto parsed =
+      std::from_chars(setting.data(), setting.data() + setting.size(), bytes);
+  if (parsed.ec != std::errc{} || parsed.ptr != setting.data() + setting.size() ||
+      bytes == 0 || bytes > 4096)
+    return 0;
+  return bytes;
+}
+
 inline void log_large_document_profile(
     const char *operation, LargeDocumentProfileClock::time_point started,
     std::uint64_t line, std::uint64_t source_bytes, bool succeeded = true) {
