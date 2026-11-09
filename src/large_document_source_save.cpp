@@ -1,6 +1,7 @@
 #include "large_document_source_prototype.hpp"
 #include "large_document_piece_table_prototype.hpp"
 #include "large_document_source_internal.hpp"
+#include "large_document_profile.hpp"
 
 #include <plainroot/core/filesystem_atomic_writer.hpp>
 
@@ -111,6 +112,9 @@ SourceError LargeDocumentSource::save_snapshot(
   if (!target_exists && !request.allow_overwrite)
     options.flags |= PLAINROOT_CORE_FS_WRITE_NO_REPLACE;
   std::int32_t native_error = 0;
+  const bool profile_save_io = large_document_profile_enabled() ||
+                               large_document_profile_line_windows();
+  const auto stream_started = LargeDocumentProfileClock::now();
   auto result = writer.open(request.save_path, options, &native_error);
   if (result != PLAINROOT_CORE_FS_OK) {
     if (result == PLAINROOT_CORE_FS_ALREADY_EXISTS && !target_exists &&
@@ -178,12 +182,16 @@ SourceError LargeDocumentSource::save_snapshot(
     }
     offset += bytes_read;
   }
+  if (profile_save_io)
+    log_large_document_profile("save-stream", stream_started, 0,
+                               editable_->size_bytes());
 
   // The target and opened source may change while a large document is being
   // streamed to the temporary file. Recheck both at the end of the write so
   // we do not commit a snapshot after an intervening external edit. A small
   // compare-to-rename race remains because POSIX rename has no conditional
   // replace operation keyed to this file version.
+  const auto validation_started = LargeDocumentProfileClock::now();
   plainroot::core::stream::FileVersion latest_source_version;
   if (reader_.file_version(latest_source_version,
                            &completion->native_error) !=
@@ -221,7 +229,16 @@ SourceError LargeDocumentSource::save_snapshot(
     return SourceError::out_of_memory;
   }
 
+  if (profile_save_io)
+    log_large_document_profile("save-revalidate", validation_started, 0,
+                               editable_->size_bytes());
+  const auto commit_started = LargeDocumentProfileClock::now();
   result = writer.commit(&native_error);
+  if (profile_save_io)
+    log_large_document_profile(
+        "save-commit", commit_started, 0, editable_->size_bytes(),
+        result == PLAINROOT_CORE_FS_OK ||
+            result == PLAINROOT_CORE_FS_COMMITTED_NOT_DURABLE);
   if (result == PLAINROOT_CORE_FS_ALREADY_EXISTS && !target_exists &&
       !request.allow_overwrite) {
     completion->save_conflict = true;
