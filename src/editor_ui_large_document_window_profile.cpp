@@ -202,6 +202,7 @@ void EditorUi::update_large_document_line_window_profile(
   switch (opened.profile_line_window_phase) {
   case Phase::waiting_for_index: {
     if (!session.progress().index_complete || !session.viewport_ready() ||
+        session.viewport_pending() || !session.can_accept_view_edits() ||
         !window_bounds_ready())
       return;
     const std::string &viewport = session.viewport_text();

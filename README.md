@@ -125,7 +125,7 @@ By default each profile edit inserts one byte. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES` to a value from 1 to 4096
 to measure larger edit payloads. For payloads larger than one byte, the driver
 uses distinct rows spaced across the head, middle, and tail regions, keeping
-each edited row within the prototype's 8 KiB per-line limit.
+each edited row within the prototype's 6 KiB per-line limit.
 To profile an edit while an appended viewport is pending, also set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT=1`. The real-window
 driver edits a visible row as soon as the page is editable and indexing is
@@ -144,12 +144,13 @@ interaction drivers.
 To exercise navigation across a long line through the text area's key-event
 dispatcher in an isolated nested Hyprland session, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1`. This profile opens an
-oversized-line placeholder, presses Enter to materialize an 8 KiB window, moves
+oversized-line placeholder, presses Enter to materialize a 6 KiB window, moves
 forward and backward across window boundaries with Right and Left, then checks
 that Enter and Shift+Enter cannot split the physical line. It exits the editor
 afterward; stop the nested debug session with Ctrl+C. It uses the current
-toolkit content bounds to lay out the UI before injecting keys. This measures
-UI dispatch and window refresh, not compositor presentation latency. Prepare a
+toolkit content bounds to lay out the UI and explicitly focuses the text area
+before injecting synthetic key events. This measures UI dispatch and window
+refresh, not physical input or compositor presentation latency. Prepare a
 16 MiB line fixture and run it from the workspace root:
 
 ```sh
@@ -194,9 +195,9 @@ the explicit overwrite. The profile drives the existing save path directly;
 the native file-chooser interaction is not measured. For each run, the script
 compares both the same-path save and the overwritten target byte-for-byte with
 the expected insertion in bounded 64 KiB chunks. It verifies the edited
-viewport, cursor, clean state after each successful save, and fixed 8 KiB
-window bound. A separate sampler reads process private memory and `VmHWM` from
-`/proc` while each save phase is active; the per-run data is written to
+viewport, cursor, clean state after each successful save, and the fixed 6 KiB
+editable-window bound. A separate sampler reads process private memory and
+`VmHWM` from `/proc` while each save phase is active. It writes per-run data to
 `save-memory-samples.tsv`. Sampling is periodic and can miss short-lived peaks,
 so treat these memory values as observed samples rather than exact peaks. The
 profile does not measure the native file chooser, physical input, or presented
