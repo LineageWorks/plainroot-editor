@@ -305,7 +305,7 @@ void EditorUi::update_large_document_line_window_profile(
     }
     try {
       opened.profile_line_window_expected_view = viewport_before;
-      opened.profile_line_window_expected_view.insert(edit_cursor, "x");
+      opened.profile_line_window_expected_view.insert(edit_cursor, "z");
       if (line.size() ==
               prototype::LargeDocumentSession::kMaximumEditableLineBytes &&
           opened.profile_line_window_expected_view.size() >
@@ -327,7 +327,7 @@ void EditorUi::update_large_document_line_window_profile(
     }
     begin_action();
     const auto edit_result =
-        plainroot_ui_context_insert_text_v1(context_, "x", 1);
+        plainroot_ui_context_insert_text_v1(context_, "z", 1);
     if (edit_result != PLAINROOT_UI_RESULT_OK ||
         !session.operation_pending()) {
       fail("text_input_did_not_request_edit");
@@ -373,12 +373,37 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("edit", session.viewport_text().size());
+    begin_action();
+    save(false);
+    if (!session.save_pending()) {
+      fail("save_was_not_queued");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_save;
+    return;
+  }
+
+  case Phase::waiting_for_save: {
+    if (session.save_pending() || session.operation_pending())
+      return;
+    const Selection selection = session.selection();
+    if (session.dirty()) {
+      fail("save_completed_without_clean_document");
+      return;
+    }
+    if (!session.line_window_active_at(opened.profile_line_window_row_start) ||
+        session.viewport_text() != opened.profile_line_window_expected_view ||
+        selection.anchor != opened.profile_line_window_expected_cursor ||
+        selection.cursor != opened.profile_line_window_expected_cursor) {
+      fail("saved_view_state_mismatch");
+      return;
+    }
+    log_step("save", session.progress().source_size_bytes);
     opened.profile_line_window_phase = Phase::complete;
-    opened.profile_line_window_action_started_at.reset();
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr, "plainroot-editor-large-profile "
                          "op=line-window-key-profile success=1 "
-                         "edit=1 enter_guard=1 shift_enter_guard=1\n");
+                         "edit=1 save=1 enter_guard=1 shift_enter_guard=1\n");
     plainroot_toolkit_application_quit(application_);
     return;
   }

@@ -39,6 +39,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_next_window,
   waiting_for_previous_window,
   waiting_for_edit,
+  waiting_for_save,
   complete,
   failed,
 };
