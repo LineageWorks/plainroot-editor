@@ -183,6 +183,12 @@ The source benchmark also reports retained sparse-index, piece-table, and
 history capacities after the worker stops; those figures do not include the
 toolkit window or graphics memory.
 
+The opt-in large-document test suite includes a 256 MiB single-line fixture.
+It checks that the first placeholder is available before indexing completes,
+the completed index reports the exact line length without retaining its text,
+and a streamed save preserves every byte. This source test does not measure
+toolkit presentation latency or full-process memory.
+
 The preview renders at most 16 rows and 8 KiB of viewport text. Each materialized
 long row displays a 480-byte window aligned to UTF-8 codepoint boundaries, with
 ellipses for hidden text. Left/right caret movement pans the window in 240-byte

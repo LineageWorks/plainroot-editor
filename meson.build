@@ -169,6 +169,22 @@ if get_option('build_large_document_prototype')
     timeout: 60,
   )
 
+  large_document_single_line_test = executable(
+    'plainroot-editor-large-document-single-line-test',
+    large_document_source_files + [
+      'tests/large_document_single_line_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: [core_dep, prototype_threads_dep],
+    install: false,
+  )
+  test(
+    'large-document 256 MiB single-line open and save',
+    large_document_single_line_test,
+    args: [meson.current_build_dir()],
+    timeout: 180,
+  )
+
   large_document_partial_index_test = executable(
     'plainroot-editor-large-document-partial-index-test',
     large_document_source_files + [
