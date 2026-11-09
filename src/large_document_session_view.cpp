@@ -120,12 +120,7 @@ bool LargeDocumentSession::map_view_offset(
                                  document_offset);
     }
     if (index + 1 < lines_.size()) {
-      const std::size_t next_line_start = line_view_end + 1;
-      if (view_offset == next_line_start) {
-        *document_offset = lines_[index + 1].document_byte_offset;
-        return true;
-      }
-      line_view_start = next_line_start;
+      line_view_start = line_view_end + 1;
     }
   }
 

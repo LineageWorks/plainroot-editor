@@ -155,7 +155,9 @@ int main(int argc, char** argv) {
 
   const std::string original_view = session.viewport_text();
   std::string edited = original_view;
-  std::size_t insertion = next_row_start + 20;
+  // Editing at the first visible byte must map to the current window's source
+  // offset, not the beginning of the oversized physical line.
+  std::size_t insertion = next_row_start;
   while (insertion < edited.size() &&
          (static_cast<unsigned char>(edited[insertion]) & 0xc0U) == 0x80U)
     ++insertion;
