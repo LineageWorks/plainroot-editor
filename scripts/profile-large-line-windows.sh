@@ -22,7 +22,9 @@ mkdir -p -- "$LOG_DIR"
 for ((run = 1; run <= 30; ++run)); do
   log_file="$LOG_DIR/run-$run.log"
   working_file="$LOG_DIR/document-$run.txt"
+  save_as_target="$working_file.save-as-target"
   cp -- "$FIXTURE" "$working_file"
+  printf 'external save target\n' >"$save_as_target"
   if ! env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       "$EDITOR" "$working_file" >"$log_file" 2>&1; then
@@ -31,7 +33,7 @@ for ((run = 1; run <= 30; ++run)); do
     exit 1
   fi
   if ! rg -q -F \
-      'op=line-window-key-profile success=1 edit=1 save=1 enter_guard=1 shift_enter_guard=1' \
+      'op=line-window-key-profile success=1 edit=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1' \
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
@@ -43,25 +45,29 @@ from pathlib import Path
 
 source_path, saved_path = map(Path, sys.argv[1:])
 source = source_path.read_bytes()
-saved = saved_path.read_bytes()
+saved_files = (saved_path, Path(str(saved_path) + ".save-as-target"))
 prefix = b"before\n"
 insert_at = len(prefix) + 8192 // 2
 # Moving backward keeps a four-byte overlap with the previous source window.
 insert_at += 4
 expected = source[:insert_at] + b"z" + source[insert_at:]
-if saved != expected:
-    print(
-        f"error: saved file mismatch: source={len(source)} saved={len(saved)} "
-        f"expected={len(expected)} insert_at={insert_at}",
-        file=sys.stderr,
-    )
-    sys.exit(1)
+for saved_file in saved_files:
+    saved = saved_file.read_bytes()
+    if saved != expected:
+        print(
+            f"error: saved file mismatch: path={saved_file} "
+            f"source={len(source)} saved={len(saved)} "
+            f"expected={len(expected)} insert_at={insert_at}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 PY
   then
     printf 'error: saved bytes for profile process %u do not match\n' "$run" >&2
     exit 1
   fi
   rm -- "$working_file"
+  rm -- "$save_as_target"
 done
 
 python3 - "$LOG_DIR" "$FIXTURE" <<'PY'
@@ -71,9 +77,21 @@ from pathlib import Path
 
 log_dir = Path(sys.argv[1])
 fixture = Path(sys.argv[2])
-steps = {name: [] for name in ("enter", "right", "left", "edit", "save")}
+steps = {
+    name: []
+    for name in (
+        "enter",
+        "right",
+        "left",
+        "edit",
+        "save",
+        "save-conflict",
+        "save-overwrite",
+    )
+}
 pattern = re.compile(
-    r"step=(enter|right|left|edit|save) success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
+    r"step=(enter|right|left|edit|save-conflict|save-overwrite|save) "
+    r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, 31):
     log_path = log_dir / f"run-{run}.log"
@@ -82,7 +100,7 @@ for run in range(1, 31):
 
 print(
     f"profile=large-line-window runs=30 fixture_bytes={fixture.stat().st_size} "
-    "editable_window_bytes=8192 exact_saved_byte_checks=30"
+    "editable_window_bytes=8192 exact_saved_byte_checks=60"
 )
 for step, durations in steps.items():
     if len(durations) != 30:

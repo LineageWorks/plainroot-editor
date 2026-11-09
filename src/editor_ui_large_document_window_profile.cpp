@@ -5,6 +5,8 @@
 
 #include <chrono>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
 #include <string_view>
 
 namespace plainroot::editor {
@@ -12,6 +14,17 @@ namespace {
 
 using ProfileClock = prototype::LargeDocumentProfileClock;
 constexpr std::string_view kElision = "\xe2\x80\xa6";
+constexpr std::string_view kSaveAsConflictContents =
+    "external save target\n";
+
+bool file_contents_match(const std::string &path,
+                         std::string_view expected) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return false;
+  const std::string contents{std::istreambuf_iterator<char>(input),
+                             std::istreambuf_iterator<char>()};
+  return contents == expected;
+}
 
 std::string_view viewport_line(const prototype::LargeDocumentSession &session,
                                std::size_t line_start) {
@@ -399,11 +412,68 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("save", session.progress().source_size_bytes);
+    opened.profile_line_window_save_as_path =
+        document_->path() + ".save-as-target";
+    if (!file_contents_match(opened.profile_line_window_save_as_path,
+                             kSaveAsConflictContents)) {
+      fail("save_as_conflict_target_unavailable");
+      return;
+    }
+    begin_action();
+    if (!save_large_document_to(opened.profile_line_window_save_as_path,
+                                false) ||
+        !session.save_pending()) {
+      fail("save_as_conflict_not_queued");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_conflict;
+    return;
+  }
+
+  case Phase::waiting_for_conflict: {
+    if (session.save_pending() || session.operation_pending())
+      return;
+    if (session.dirty() ||
+        opened.pending_overwrite_path !=
+            opened.profile_line_window_save_as_path ||
+        !file_contents_match(opened.profile_line_window_save_as_path,
+                             kSaveAsConflictContents) ||
+        !session.line_window_active_at(opened.profile_line_window_row_start) ||
+        session.viewport_text() != opened.profile_line_window_expected_view) {
+      fail("save_as_conflict_state_mismatch");
+      return;
+    }
+    log_step("save-conflict", session.progress().source_size_bytes);
+    begin_action();
+    save(false);
+    if (!session.save_pending()) {
+      fail("explicit_overwrite_not_queued");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_overwrite;
+    return;
+  }
+
+  case Phase::waiting_for_overwrite: {
+    if (session.save_pending() || session.operation_pending())
+      return;
+    const Selection selection = session.selection();
+    if (session.dirty() || !opened.pending_overwrite_path.empty() ||
+        document_->path() != opened.profile_line_window_save_as_path ||
+        !session.line_window_active_at(opened.profile_line_window_row_start) ||
+        session.viewport_text() != opened.profile_line_window_expected_view ||
+        selection.anchor != opened.profile_line_window_expected_cursor ||
+        selection.cursor != opened.profile_line_window_expected_cursor) {
+      fail("explicit_overwrite_state_mismatch");
+      return;
+    }
+    log_step("save-overwrite", session.progress().source_size_bytes);
     opened.profile_line_window_phase = Phase::complete;
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr, "plainroot-editor-large-profile "
                          "op=line-window-key-profile success=1 "
-                         "edit=1 save=1 enter_guard=1 shift_enter_guard=1\n");
+                         "edit=1 save=1 conflict=1 overwrite=1 "
+                         "enter_guard=1 shift_enter_guard=1\n");
     plainroot_toolkit_application_quit(application_);
     return;
   }
