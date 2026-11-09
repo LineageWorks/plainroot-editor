@@ -145,7 +145,8 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
 
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
-  if (pending_operation_id_ != 0 || pending_save_id_ != 0 ||
+  if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
+      pending_save_id_ != 0 ||
       pending_find_id_ != 0 || pending_find_view_ ||
       lines_.empty() || next_text.size() > LargeDocumentSource::kMaximumEditBytes)
     return RequestStatus::invalid_argument;
@@ -179,7 +180,8 @@ RequestStatus LargeDocumentSession::replace_view(
   std::uint64_t request_id = 0;
   const auto result = source_.request_replace(
       document_begin, document_end - document_begin,
-      next_text.substr(prefix, inserted_end - prefix), revision_, &request_id);
+      next_text.substr(prefix, inserted_end - prefix), revision_, &request_id,
+      desired_first_line_, kViewportLines);
   if (result == RequestStatus::queued) {
     pending_operation_id_ = request_id;
     pending_selection_ = next_selection;
@@ -381,11 +383,32 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         } else {
           dirty_ = true;
         }
-        if (completion.kind == CompletionKind::edit)
+        bool attached_viewport_applied = false;
+        if (completion.kind == CompletionKind::edit &&
+            completion.viewport_included &&
+            completion.first_line == desired_first_line_ &&
+            update_viewport(completion, false)) {
+          viewport_first_line_ = completion.first_line;
+          update->viewport_changed = true;
+          update->viewport_matches_submitted_edit =
+              pending_edit_view_match_ &&
+              viewport_text_ == pending_edit_view_text_;
+          pending_edit_view_text_.clear();
+          pending_edit_view_match_ = false;
+          attached_viewport_applied = true;
+        }
+        if (completion.kind == CompletionKind::edit) {
           selection_ = pending_selection_;
+          selection_.anchor =
+              std::min(selection_.anchor, viewport_text_.size());
+          selection_.cursor =
+              std::min(selection_.cursor, viewport_text_.size());
+        }
         pending_document_selection_valid_ = false;
-        viewport_first_line_ = 0;
-        (void)request_view();
+        if (!attached_viewport_applied) {
+          viewport_first_line_ = 0;
+          (void)request_view();
+        }
       } else {
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;

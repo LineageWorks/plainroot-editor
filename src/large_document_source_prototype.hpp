@@ -90,6 +90,7 @@ struct ViewCompletion final {
   bool save_committed = false;
   bool save_conflict = false;
   bool source_changed = false;
+  bool viewport_included = false;
   bool match_found = false;
   std::uint64_t match_start = 0;
   std::uint64_t match_end = 0;
@@ -178,7 +179,9 @@ public:
                                 std::uint64_t remove_bytes,
                                 std::string_view inserted,
                                 std::uint64_t expected_revision,
-                                std::uint64_t *request_id);
+                                std::uint64_t *request_id,
+                                std::uint64_t viewport_first_line = 0,
+                                std::uint32_t viewport_line_count = 0);
   RequestStatus request_undo(std::uint64_t expected_revision,
                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
@@ -229,6 +232,8 @@ private:
     std::string save_path;
   };
 
+  SourceError process_replace_request(const Request &request,
+                                      ViewCompletion *completion);
   void worker_main();
   RequestStatus queue_request(Request request, std::uint64_t *request_id);
   bool open_source();

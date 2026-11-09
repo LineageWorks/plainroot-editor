@@ -79,14 +79,23 @@ RequestStatus LargeDocumentSource::request_find_next(
 
 RequestStatus LargeDocumentSource::request_replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
-    std::uint64_t expected_revision, std::uint64_t *request_id) {
+    std::uint64_t expected_revision, std::uint64_t *request_id,
+    std::uint64_t viewport_first_line,
+    std::uint32_t viewport_line_count) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr || inserted.size() > kMaximumEditBytes)
     return RequestStatus::invalid_argument;
+  if ((viewport_first_line == 0) != (viewport_line_count == 0) ||
+      viewport_line_count > kMaximumRequestLines ||
+      (viewport_line_count != 0 &&
+       add_would_overflow(viewport_first_line, viewport_line_count - 1)))
+    return RequestStatus::invalid_argument;
   Request request;
   request.kind = Request::Kind::replace;
   request.document_revision = expected_revision;
+  request.first_line = viewport_first_line;
+  request.line_count = viewport_line_count;
   request.offset = offset;
   request.remove_bytes = remove_bytes;
   try {
@@ -340,25 +349,15 @@ void LargeDocumentSource::worker_main() {
           } else {
             completion.error = save_snapshot(request, &completion);
           }
+        } else if (request.kind == Request::Kind::replace) {
+          completion.error =
+              process_replace_request(request, &completion);
         } else if (editable_ == nullptr) {
           completion.edit.result = EditResult::not_ready;
           completion.edit.document_revision = document_revision_;
           completion.error = SourceError::io_error;
-        } else if (request.kind == Request::Kind::replace &&
-                   edit_touches_oversized_line(request.offset,
-                                               request.remove_bytes)) {
-          completion.edit.result = EditResult::limit_exceeded;
-          completion.edit.document_revision = document_revision_;
-          completion.edit.document_bytes = editable_->size_bytes();
-          completion.edit.line_count = editable_->line_count();
-          completion.edit.line_count_exact = editable_->line_count_exact();
-          completion.error = SourceError::result_too_large;
         } else {
-          if (request.kind == Request::Kind::replace) {
-            completion.edit = editable_->replace(
-                request.offset, request.remove_bytes, request.inserted,
-                request.document_revision);
-          } else if (request.kind == Request::Kind::undo) {
+          if (request.kind == Request::Kind::undo) {
             completion.edit = editable_->undo(request.document_revision);
           } else if (request.kind == Request::Kind::revert) {
             completion.edit = editable_->revert(request.document_revision);
