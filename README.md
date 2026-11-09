@@ -267,14 +267,19 @@ a new target. The test compares every saved byte and verifies that the edit
 does not rescan the physical line. It does not measure toolkit presentation
 latency or full-process memory.
 
-The preview renders at most 16 rows, with up to 8 KiB of text per row. An
+The preview renders at most 16 rows, with up to 6 KiB of text per row. An
 oversized row starts as an ellipsis placeholder; Enter opens a UTF-8-safe
-window of up to 8 KiB. Left or Right at a window boundary loads the previous or
-next overlapping window. Home and End move to the current window's boundaries.
-Plain-text edits contained within the visible window are supported. Inserting
-line breaks, selecting across window boundaries, and edits that cross a window
-boundary remain unavailable. The preview supports bounded undo/redo and streams
-saves through `plainroot-core`'s atomic writer. A
+window of up to 6 KiB. Left or Right at a window boundary loads the previous
+or next overlapping window. Shift+Left and Shift+Right can extend a selection
+across those windows while retaining its document-level anchor. Only the
+visible part of that selection is shown. Edits, text insertion, paste, and
+copy are blocked while a selection extends beyond the visible window; Select
+All is also unavailable in this preview. Home and End move to the current
+window's boundaries. Plain-text edits contained within the visible window are
+supported. Inserting line breaks and edits that cross a window boundary remain
+unavailable. Pointer selection remains within the visible text. The preview
+supports bounded undo/redo and streams saves through `plainroot-core`'s atomic
+writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. Save As
@@ -283,8 +288,7 @@ so a file created during the save is preserved. Overwriting an existing
 destination still has a small check/replace race with another writer. Find
 Next, Replace Current, and Revert are available in the preview. Large-file
 search reports progress and can be cancelled from its dialog. Replace All,
-crash recovery drafts, editing inside placeholder rows, and selection across
-hidden window boundaries remain unavailable.
+crash recovery drafts, and editing inside placeholder rows remain unavailable.
 Build-time inclusion alone does not
 enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
 runtime.

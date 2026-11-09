@@ -308,6 +308,9 @@ class EditorUi final {
   static plainroot_ui_result_v1 large_document_input(
       void *user_data, plainroot_ui_widget *widget,
       const plainroot_ui_event_v1 *event, uint8_t *handled);
+  static plainroot_ui_result_v1 large_document_text_input(
+      void *user_data, plainroot_ui_widget *widget, const char *utf8,
+      uint32_t utf8_length, uint8_t *handled);
   static plainroot_ui_result_v1 large_document_scroll(
       void *user_data, plainroot_ui_widget *widget, float delta_x,
       float delta_y, uint8_t *handled);

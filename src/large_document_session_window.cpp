@@ -35,7 +35,7 @@ bool LargeDocumentSession::line_window_active_at(
 }
 
 RequestStatus LargeDocumentSession::navigate_line_window(
-    std::size_t view_offset, int direction) {
+    std::size_t view_offset, int direction, bool extend_selection) {
   const bool waiting_for_append =
       pending_view_id_ != 0 && pending_view_append_ &&
       pending_view_anchor_line_ == desired_first_line_ &&
@@ -45,7 +45,9 @@ RequestStatus LargeDocumentSession::navigate_line_window(
       pending_operation_id_ != 0 ||
       pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
       deferred_edit_view_pending_ || lines_.empty() ||
-      selection_.anchor != selection_.cursor ||
+      (extend_selection && direction == 0) ||
+      (!extend_selection && selection_.anchor != selection_.cursor) ||
+      (extend_selection && !document_selection_valid_) ||
       view_offset != selection_.cursor)
     return RequestStatus::invalid_argument;
 
@@ -96,13 +98,25 @@ RequestStatus LargeDocumentSession::navigate_line_window(
     return RequestStatus::invalid_argument;
   }
 
+  std::uint64_t previous_document_cursor = selected_document_offset;
+  if (extend_selection &&
+      (!map_view_offset(view_offset, &previous_document_cursor) ||
+       previous_document_cursor != document_selection_.cursor))
+    return RequestStatus::invalid_argument;
+
   const std::uint64_t previous_window_line = line_window_line_;
   const std::uint64_t previous_window_offset = line_window_offset_;
+  const DocumentSelection previous_selection = document_selection_;
+  const bool previous_document_selection_valid = document_selection_valid_;
   line_window_line_ = selected_line->line_number;
   line_window_offset_ = requested_offset;
-  pending_document_anchor_ = selected_document_offset;
+  pending_document_anchor_ = extend_selection
+      ? document_selection_.anchor : selected_document_offset;
   pending_document_cursor_ = selected_document_offset;
   pending_document_selection_valid_ = true;
+  pending_window_selection_step_ = extend_selection ? direction : 0;
+  document_selection_ = {pending_document_anchor_, pending_document_cursor_};
+  document_selection_valid_ = true;
 
   if (waiting_for_append)
     return RequestStatus::queued;
@@ -115,6 +129,9 @@ RequestStatus LargeDocumentSession::navigate_line_window(
     line_window_line_ = previous_window_line;
     line_window_offset_ = previous_window_offset;
     pending_document_selection_valid_ = false;
+    pending_window_selection_step_ = 0;
+    document_selection_ = previous_selection;
+    document_selection_valid_ = previous_document_selection_valid;
     return result;
   }
   pending_view_id_ = request_id;

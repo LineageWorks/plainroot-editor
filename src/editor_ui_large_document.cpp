@@ -171,15 +171,54 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   auto *self = static_cast<EditorUi *>(user_data);
   if (handled != nullptr) *handled = 0;
   if (self == nullptr || widget != self->text_area_ || event == nullptr ||
-      handled == nullptr || event->type != PLAINROOT_UI_EVENT_KEY_DOWN)
+      handled == nullptr)
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
+    session->clear_document_selection();
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (event->type != PLAINROOT_UI_EVENT_KEY_DOWN)
+    return PLAINROOT_UI_RESULT_OK;
   std::size_t anchor = 0;
   std::size_t cursor = 0;
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor});
+
+  const bool selection_is_offscreen =
+      session->selection_extends_past_viewport();
+  if (event->key == PLAINROOT_UI_KEY_SELECT_ALL) {
+    *handled = 1;
+    self->set_status(
+        _("Select All is not available in the large-document preview yet."));
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  if (selection_is_offscreen &&
+      (event->key == PLAINROOT_UI_KEY_BACKSPACE ||
+       event->key == PLAINROOT_UI_KEY_DELETE ||
+       event->key == PLAINROOT_UI_KEY_PASTE ||
+       event->key == PLAINROOT_UI_KEY_COPY ||
+       event->key == PLAINROOT_UI_KEY_CUT)) {
+    *handled = 1;
+    self->set_status(_("This selection extends beyond the visible text window. "
+                       "Editing and copying it are not available yet."));
+    return PLAINROOT_UI_RESULT_OK;
+  }
+
+  if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 &&
+      (event->key == PLAINROOT_UI_KEY_LEFT ||
+       event->key == PLAINROOT_UI_KEY_RIGHT)) {
+    const int direction = event->key == PLAINROOT_UI_KEY_LEFT ? -1 : 1;
+    if (session->navigate_line_window(cursor, direction, true) ==
+        prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
   if (event->key == PLAINROOT_UI_KEY_ENTER &&
       session->line_window_active_at(cursor)) {
     *handled = 1;
@@ -223,6 +262,30 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
       self->active_open_document_->profile_navigation_target_line =
           session->first_line();
     }
+  }
+  return PLAINROOT_UI_RESULT_OK;
+}
+
+plainroot_ui_result_v1 EditorUi::large_document_text_input(
+    void *user_data, plainroot_ui_widget *widget, const char *utf8,
+    uint32_t utf8_length, uint8_t *handled) {
+  (void)utf8;
+  (void)utf8_length;
+  auto *self = static_cast<EditorUi *>(user_data);
+  if (handled != nullptr) *handled = 0;
+  if (self == nullptr || widget != self->text_area_ || handled == nullptr)
+    return PLAINROOT_UI_RESULT_OK;
+  auto *session = self->active_large_document();
+  if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+      PLAINROOT_UI_RESULT_OK)
+    session->set_selection({anchor, cursor});
+  if (session->selection_extends_past_viewport()) {
+    *handled = 1;
+    self->set_status(_("This selection extends beyond the visible text window. "
+                       "Editing and copying it are not available yet."));
   }
   return PLAINROOT_UI_RESULT_OK;
 }
@@ -308,6 +371,12 @@ bool EditorUi::replace_large_document_selection(
       PLAINROOT_UI_RESULT_OK)
     return false;
   session->set_selection({anchor, cursor});
+  if (session->selection_extends_past_viewport()) {
+    restore_large_document_replace_controls(*opened);
+    set_status(_("This selection extends beyond the visible text window. "
+                 "Editing and copying it are not available yet."));
+    return true;
+  }
   const auto selection = session->selection();
   const std::size_t begin = std::min(selection.anchor, selection.cursor);
   const std::size_t end = std::max(selection.anchor, selection.cursor);

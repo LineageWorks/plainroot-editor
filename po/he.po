@@ -733,6 +733,14 @@ msgstr "לא ניתן לרשום את קיצורי המקלדת של העורך.
 msgid "The source file changed in place. Reopen it before saving."
 msgstr "קובץ המקור שונה במקומו. פתחו אותו מחדש לפני השמירה."
 
+#: src/editor_ui_large_document.cpp
+msgid "Select All is not available in the large-document preview yet."
+msgstr "„בחירת הכול” עדיין אינה זמינה בתצוגה המקדימה של מסמכים גדולים."
+
+#: src/editor_ui_large_document.cpp
+msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgstr "הבחירה חורגת מחלון הטקסט הגלוי. עריכה והעתקה שלה עדיין אינן זמינות."
+
 #~ msgid "View menu"
 #~ msgstr "תפריט תצוגה"
 

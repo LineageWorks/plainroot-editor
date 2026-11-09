@@ -45,10 +45,48 @@ void LargeDocumentSession::stop() { source_.stop(); }
 void LargeDocumentSession::set_selection(Selection selection) {
   selection.anchor = std::min(selection.anchor, viewport_text_.size());
   selection.cursor = std::min(selection.cursor, viewport_text_.size());
+  if (document_selection_valid_ && selection.anchor == selection_.anchor &&
+      selection.cursor == selection_.cursor)
+    return;
+  if (document_selection_valid_ && selection.anchor == selection_.anchor &&
+      map_view_offset(selection.cursor, &document_selection_.cursor)) {
+    selection_ = selection;
+    return;
+  }
   selection_ = selection;
+  document_selection_valid_ =
+      map_view_offset(selection.anchor, &document_selection_.anchor) &&
+      map_view_offset(selection.cursor, &document_selection_.cursor);
+}
+
+void LargeDocumentSession::clear_document_selection() {
+  document_selection_valid_ = false;
+}
+
+bool LargeDocumentSession::document_selection(
+    DocumentSelection *selection) const {
+  if (selection == nullptr || !document_selection_valid_) return false;
+  *selection = document_selection_;
+  return true;
+}
+
+bool LargeDocumentSession::selection_extends_past_viewport() const {
+  if (!document_selection_valid_ ||
+      document_selection_.anchor == document_selection_.cursor)
+    return false;
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  return !map_document_offset(document_selection_.anchor, &anchor) ||
+         !map_document_offset(document_selection_.cursor, &cursor);
 }
 
 void LargeDocumentSession::remember_document_selection_for_view_change() {
+  if (document_selection_valid_) {
+    pending_document_anchor_ = document_selection_.anchor;
+    pending_document_cursor_ = document_selection_.cursor;
+    pending_document_selection_valid_ = true;
+    return;
+  }
   pending_document_selection_valid_ =
       map_view_offset(selection_.anchor, &pending_document_anchor_) &&
       map_view_offset(selection_.cursor, &pending_document_cursor_);
@@ -141,7 +179,9 @@ RequestStatus LargeDocumentSession::navigate_to_line(
     desired_first_line_ = std::min(desired_first_line_, maximum_first);
   }
   selection_ = {};
+  document_selection_valid_ = false;
   pending_document_selection_valid_ = false;
+  pending_window_selection_step_ = 0;
   line_window_line_ = 0;
   line_window_offset_ = 0;
   return request_view();
@@ -210,6 +250,8 @@ RequestStatus LargeDocumentSession::replace_view(
   const bool text_changed = prefix != removed_end || prefix != inserted_end;
   if (text_changed && edit_touches_oversized_placeholder(prefix, removed_end))
     return RequestStatus::invalid_argument;
+  if (text_changed && selection_extends_past_viewport())
+    return RequestStatus::invalid_argument;
 
   if (edit_in_flight) {
     std::string deferred;
@@ -255,6 +297,7 @@ RequestStatus LargeDocumentSession::replace_view(
     pending_selection_ = next_selection;
     pending_edit_view_text_.swap(submitted_view);
     pending_edit_view_match_ = true;
+    document_selection_valid_ = false;
   }
   return result;
 }
@@ -384,6 +427,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             if (map_document_offset(pending_document_anchor_, &anchor) &&
                 map_document_offset(pending_document_cursor_, &cursor)) {
               selection_ = {anchor, cursor};
+              document_selection_ = {pending_document_anchor_,
+                                     pending_document_cursor_};
+              document_selection_valid_ = true;
               pending_document_selection_valid_ = false;
               update->find_finished = true;
               update->find_found = true;
@@ -459,6 +505,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         pending_document_cursor_ = completion.match_end;
         pending_find_line_ = completion.match_line;
         selection_ = {};
+        document_selection_valid_ = false;
         pending_document_selection_valid_ = true;
         pending_find_view_ = true;
         desired_first_line_ = completion.match_line > 5
@@ -516,6 +563,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         if (completion.kind == CompletionKind::revert) {
           dirty_ = false;
           selection_ = {};
+          document_selection_valid_ = false;
           desired_first_line_ = 1;
           viewport_first_line_ = 0;
           lines_.clear();
@@ -548,6 +596,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
               std::min(selection_.anchor, viewport_text_.size());
           selection_.cursor =
               std::min(selection_.cursor, viewport_text_.size());
+          document_selection_valid_ = false;
         }
         if (completion.kind == CompletionKind::edit)
           pending_document_selection_valid_ = false;

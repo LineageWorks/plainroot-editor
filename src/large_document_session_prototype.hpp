@@ -33,6 +33,11 @@ struct SessionUpdate final {
   EditResult edit_result = EditResult::io_error;
 };
 
+struct DocumentSelection final {
+  std::uint64_t anchor = 0;
+  std::uint64_t cursor = 0;
+};
+
 /* UI-thread adapter for a bounded text-area viewport over the worker-owned
  * large-document source. It maps UTF-8 edits in the visible text back to
  * 64-bit document byte ranges and serializes edits with source revisions. */
@@ -55,12 +60,16 @@ class LargeDocumentSession final {
   bool wait_for_update(std::chrono::milliseconds timeout);
   bool take_update(SessionUpdate *update);
   void set_selection(Selection selection);
+  void clear_document_selection();
+  bool document_selection(DocumentSelection *selection) const;
+  bool selection_extends_past_viewport() const;
   RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
   RequestStatus navigate_line_window(std::size_t view_offset,
-                                     int direction);
+                                     int direction,
+                                     bool extend_selection = false);
   bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
@@ -129,6 +138,7 @@ class LargeDocumentSession final {
   std::uint64_t pending_save_id_ = 0;
   std::uint64_t pending_find_id_ = 0;
   Selection selection_{};
+  DocumentSelection document_selection_{};
   Selection pending_selection_{};
   std::string pending_edit_view_text_;
   Selection deferred_edit_selection_{};
@@ -139,6 +149,8 @@ class LargeDocumentSession final {
   bool deferred_edit_view_pending_ = false;
   bool pending_find_view_ = false;
   bool pending_document_selection_valid_ = false;
+  bool document_selection_valid_ = false;
+  int pending_window_selection_step_ = 0;
   std::uint64_t pending_document_anchor_ = 0;
   std::uint64_t pending_document_cursor_ = 0;
   std::uint64_t pending_find_line_ = 0;

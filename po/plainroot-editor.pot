@@ -734,3 +734,11 @@ msgstr ""
 #: src/editor_ui_large_document.cpp:211 src/editor_ui_large_document.cpp:258
 msgid "The source file changed in place. Reopen it before saving."
 msgstr ""
+
+#: src/editor_ui_large_document.cpp
+msgid "Select All is not available in the large-document preview yet."
+msgstr ""
+
+#: src/editor_ui_large_document.cpp
+msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgstr ""

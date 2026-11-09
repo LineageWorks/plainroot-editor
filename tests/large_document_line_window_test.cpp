@@ -12,6 +12,7 @@ namespace {
 
 using namespace std::chrono_literals;
 using plainroot::editor::prototype::CompletionKind;
+using plainroot::editor::prototype::DocumentSelection;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
@@ -40,6 +41,25 @@ std::string second_line(std::string_view text) {
   const std::size_t second = text.find('\n', first + 1);
   if (second == std::string_view::npos) return std::string(text.substr(first + 1));
   return std::string(text.substr(first + 1, second - first - 1));
+}
+
+std::size_t codepoint_length(std::string_view text, std::size_t offset) {
+  if (offset >= text.size()) return 0;
+  const auto lead = static_cast<unsigned char>(text[offset]);
+  if ((lead & 0xe0U) == 0xc0U) return 2;
+  if ((lead & 0xf0U) == 0xe0U) return 3;
+  if ((lead & 0xf8U) == 0xf0U) return 4;
+  return 1;
+}
+
+std::size_t previous_codepoint_length(std::string_view text,
+                                      std::size_t offset) {
+  if (offset == 0 || offset > text.size()) return 0;
+  std::size_t start = offset - 1;
+  while (start > 0 &&
+         (static_cast<unsigned char>(text[start]) & 0xc0U) == 0x80U)
+    --start;
+  return offset - start;
 }
 
 }  // namespace
@@ -77,6 +97,11 @@ int main(int argc, char** argv) {
     return 1;
 
   session.set_selection({row_start, row_start});
+  DocumentSelection initial_line_selection;
+  if (!check(session.document_selection(&initial_line_selection),
+             "map the long-line placeholder to its document offset"))
+    return 1;
+  const std::uint64_t physical_line_start = initial_line_selection.anchor;
   const RequestStatus first_window_request =
       session.navigate_line_window(row_start, 0);
   if (!check(first_window_request == RequestStatus::queued,
@@ -129,6 +154,84 @@ int main(int argc, char** argv) {
                      LargeDocumentSession::kMaximumEditableLineBytes &&
                  long_line.substr(first_window.size()).starts_with(second_window),
              "second window follows the first without a UTF-8 gap"))
+    return 1;
+
+  const std::size_t second_window_start =
+      session.viewport_text().find('\n') + 1;
+  const std::size_t second_window_end =
+      second_window_start + second_window.size();
+  session.set_selection({second_window_start + 32, second_window_end});
+  DocumentSelection selection_before_forward;
+  if (!check(session.document_selection(&selection_before_forward),
+             "track the long-line selection in document byte offsets"))
+    return 1;
+  const std::size_t forward_offset = static_cast<std::size_t>(
+      selection_before_forward.cursor - physical_line_start);
+  const std::size_t forward_step = codepoint_length(long_line, forward_offset);
+  if (!check(forward_step != 0 &&
+                 session.navigate_line_window(second_window_end, 1, true) ==
+                     RequestStatus::queued,
+             "extend a selection across the forward window boundary"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) != second_window;
+             }),
+             "load the next window for the extended selection"))
+    return 1;
+  DocumentSelection selection_after_forward;
+  const std::size_t forward_view_start =
+      session.viewport_text().find('\n') + 1;
+  const Selection forward_view_selection = session.selection();
+  if (!check(session.document_selection(&selection_after_forward) &&
+                 selection_after_forward.anchor ==
+                     selection_before_forward.anchor &&
+                 selection_after_forward.cursor ==
+                     selection_before_forward.cursor + forward_step &&
+                 forward_view_selection.anchor == forward_view_start &&
+                 forward_view_selection.cursor ==
+                     forward_view_start + forward_step &&
+                 session.selection_extends_past_viewport(),
+             "retain the absolute anchor and expose the visible selected bytes"))
+    return 1;
+  std::string unsafe_partial_edit = session.viewport_text();
+  unsafe_partial_edit.replace(forward_view_start, 4, "YYYY");
+  if (!check(session.replace_view(unsafe_partial_edit,
+                                  {forward_view_start + 4,
+                                   forward_view_start + 4}) ==
+                 RequestStatus::invalid_argument,
+             "reject a partial edit of a selection extending offscreen"))
+    return 1;
+
+  const std::size_t third_window_start = forward_view_start;
+  session.set_selection({third_window_start + 10, third_window_start});
+  DocumentSelection selection_before_backward;
+  if (!check(session.document_selection(&selection_before_backward),
+             "track a reverse selection at the window start"))
+    return 1;
+  const std::size_t backward_offset = static_cast<std::size_t>(
+      selection_before_backward.cursor - physical_line_start);
+  const std::size_t backward_step =
+      previous_codepoint_length(long_line, backward_offset);
+  if (!check(backward_step != 0 &&
+                 session.navigate_line_window(third_window_start, -1, true) ==
+                     RequestStatus::queued,
+             "extend a selection across the backward window boundary"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) == second_window;
+             }),
+             "load the previous window for the extended selection"))
+    return 1;
+  DocumentSelection selection_after_backward;
+  if (!check(session.document_selection(&selection_after_backward) &&
+                 selection_after_backward.anchor ==
+                     selection_before_backward.anchor &&
+                 selection_after_backward.cursor ==
+                     selection_before_backward.cursor - backward_step &&
+                 session.selection_extends_past_viewport(),
+             "retain the absolute anchor after reverse window selection"))
     return 1;
 
   const std::size_t next_row_start = session.viewport_text().find('\n') + 1;

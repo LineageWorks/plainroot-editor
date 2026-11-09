@@ -749,6 +749,14 @@ msgstr "Die Editor-Tastenkürzel konnten nicht registriert werden."
 msgid "The source file changed in place. Reopen it before saving."
 msgstr "Die Quelldatei wurde direkt geändert. Öffnen Sie sie erneut, bevor Sie speichern."
 
+#: src/editor_ui_large_document.cpp
+msgid "Select All is not available in the large-document preview yet."
+msgstr "„Alles auswählen“ ist in der Vorschau für große Dokumente noch nicht verfügbar."
+
+#: src/editor_ui_large_document.cpp
+msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgstr "Diese Auswahl reicht über das sichtbare Textfenster hinaus. Bearbeiten und Kopieren sind noch nicht verfügbar."
+
 #~ msgid "View menu"
 #~ msgstr "Ansichtsmenü"
 

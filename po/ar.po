@@ -733,6 +733,14 @@ msgstr "تعذّر تسجيل اختصارات المحرّر."
 msgid "The source file changed in place. Reopen it before saving."
 msgstr "تغيّر الملف المصدر في مكانه. أعد فتحه قبل الحفظ."
 
+#: src/editor_ui_large_document.cpp
+msgid "Select All is not available in the large-document preview yet."
+msgstr "لم يتوفر «تحديد الكل» بعد في معاينة المستندات الكبيرة."
+
+#: src/editor_ui_large_document.cpp
+msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgstr "يتجاوز هذا التحديد نافذة النص المرئية. لا يتوفر تعديله أو نسخه بعد."
+
 #~ msgid "View menu"
 #~ msgstr "قائمة العرض"
 

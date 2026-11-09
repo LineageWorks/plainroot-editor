@@ -26,6 +26,26 @@ bool add_document_offset_u64(std::uint64_t base, std::uint64_t delta,
   return true;
 }
 
+bool is_utf8_continuation(char value) {
+  return (static_cast<unsigned char>(value) & 0xc0U) == 0x80U;
+}
+
+std::size_t next_codepoint_boundary(std::string_view text,
+                                    std::size_t offset) {
+  if (offset >= text.size()) return text.size();
+  ++offset;
+  while (offset < text.size() && is_utf8_continuation(text[offset])) ++offset;
+  return offset;
+}
+
+std::size_t previous_codepoint_boundary(std::string_view text,
+                                        std::size_t offset) {
+  if (offset == 0) return 0;
+  --offset;
+  while (offset > 0 && is_utf8_continuation(text[offset])) --offset;
+  return offset;
+}
+
 void enforce_editable_line_limit(ViewLine *line) noexcept {
   if (line == nullptr || line->oversized ||
       line->utf8.size() <= LargeDocumentSession::kMaximumEditableLineBytes)
@@ -223,19 +243,88 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
         std::size_t view_offset = 0;
         if (map_document_offset(document_offset, &view_offset))
           return view_offset;
-        std::uint64_t first_document_offset = 0;
-        std::uint64_t last_document_offset = 0;
-        if (!lines_.empty())
-          first_document_offset = lines_.front().document_byte_offset;
-        (void)map_view_offset(viewport_text_.size(), &last_document_offset);
-        return document_offset > last_document_offset
-                   ? viewport_text_.size()
-                   : (document_offset < first_document_offset
-                          ? std::size_t{0}
-                          : std::min(viewport_text_.size(), view_offset));
+        std::size_t window_line_view_start = 0;
+        for (std::size_t index = 0; index < lines_.size(); ++index) {
+          const ViewLine &line = lines_[index];
+          const std::size_t line_view_end =
+              window_line_view_start + display_bytes(line);
+          if (line.windowed) {
+            std::uint64_t physical_end = 0;
+            std::uint64_t window_start = line.document_byte_offset;
+            std::uint64_t window_end = 0;
+            if (add_document_offset_u64(line.document_byte_offset,
+                                        line.byte_length, &physical_end) &&
+                add_document_offset_u64(window_start, line.window_offset,
+                                        &window_start) &&
+                add_document_offset(window_start, line.utf8.size(),
+                                    &window_end) &&
+                document_offset >= line.document_byte_offset &&
+                document_offset <= physical_end) {
+              if (document_offset < window_start)
+                return window_line_view_start;
+              if (document_offset > window_end) return line_view_end;
+            }
+          }
+          window_line_view_start = line_view_end +
+              (index + 1 < lines_.size() ? 1 : 0);
+        }
+
+        std::size_t line_view_start = 0;
+        std::uint64_t nearest_distance =
+            std::numeric_limits<std::uint64_t>::max();
+        std::size_t nearest_view_offset = 0;
+        for (std::size_t index = 0; index < lines_.size(); ++index) {
+          const ViewLine &line = lines_[index];
+          std::uint64_t visible_start = line.document_byte_offset;
+          std::uint64_t visible_end = line.document_byte_offset;
+          if (line.oversized) {
+            if (!add_document_offset_u64(visible_end, line.byte_length,
+                                         &visible_end))
+              continue;
+          } else {
+            if (line.windowed &&
+                !add_document_offset_u64(visible_start, line.window_offset,
+                                         &visible_start))
+              continue;
+            if (!add_document_offset(visible_start, line.utf8.size(),
+                                     &visible_end))
+              continue;
+          }
+          const std::size_t line_view_end =
+              line_view_start + display_bytes(line);
+          const auto consider = [&](std::uint64_t candidate,
+                                    std::size_t candidate_view) {
+            const std::uint64_t distance = document_offset >= candidate
+                ? document_offset - candidate : candidate - document_offset;
+            if (distance < nearest_distance) {
+              nearest_distance = distance;
+              nearest_view_offset = candidate_view;
+            }
+          };
+          consider(visible_start, line_view_start);
+          consider(visible_end, line_view_end);
+          line_view_start = line_view_end +
+              (index + 1 < lines_.size() ? 1 : 0);
+        }
+        return nearest_view_offset;
       };
       selection_.anchor = map_or_clamp(pending_document_anchor_);
       selection_.cursor = map_or_clamp(pending_document_cursor_);
+      if (pending_window_selection_step_ != 0) {
+        const std::size_t stepped_cursor = pending_window_selection_step_ > 0
+            ? next_codepoint_boundary(viewport_text_, selection_.cursor)
+            : previous_codepoint_boundary(viewport_text_, selection_.cursor);
+        std::uint64_t document_cursor = 0;
+        if (stepped_cursor != selection_.cursor &&
+            map_view_offset(stepped_cursor, &document_cursor)) {
+          selection_.cursor = stepped_cursor;
+          pending_document_cursor_ = document_cursor;
+        }
+        pending_window_selection_step_ = 0;
+      }
+      document_selection_ = {pending_document_anchor_,
+                             pending_document_cursor_};
+      document_selection_valid_ = true;
       pending_document_selection_valid_ = false;
     } else if (!pending_find_view_) {
       selection_.anchor = std::min(selection_.anchor, viewport_text_.size());

@@ -525,7 +525,8 @@ void EditorUi::sync_text_area() {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (active_large_document() != nullptr) {
     (void)plainroot_ui_widget_set_input_callbacks_v1(
-        text_area_, large_document_input, nullptr, large_document_scroll, this);
+        text_area_, large_document_input, large_document_text_input,
+        large_document_scroll, this);
     sync_large_document_text_area();
     syncing_text_ = false;
     update_title();

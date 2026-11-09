@@ -737,6 +737,14 @@ msgstr "Не удалось зарегистрировать сочетания 
 msgid "The source file changed in place. Reopen it before saving."
 msgstr "Исходный файл был изменён на месте. Откройте его заново перед сохранением."
 
+#: src/editor_ui_large_document.cpp
+msgid "Select All is not available in the large-document preview yet."
+msgstr "Выделить всё пока недоступно в режиме предварительного просмотра больших документов."
+
+#: src/editor_ui_large_document.cpp
+msgid "This selection extends beyond the visible text window. Editing and copying it are not available yet."
+msgstr "Выделение выходит за пределы видимой области текста. Редактирование и копирование пока недоступны."
+
 #~ msgid "View menu"
 #~ msgstr "Меню «Вид»"
 
