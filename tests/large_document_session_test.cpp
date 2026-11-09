@@ -903,7 +903,9 @@ int main(int argc, char **argv) {
                                  nullptr);
     if (!session.start() ||
         !wait_until(session, [&session] {
-          return session.viewport_text().starts_with("\xe2\x80\xa6\n");
+          return session.viewport_text().starts_with("\xe2\x80\xa6\n") &&
+                 session.progress().index_complete &&
+                 !session.viewport_pending();
         }) ||
         !valid_utf8(session.viewport_text())) {
       std::cerr << "over-limit UTF-8 row did not become a valid placeholder\n";
@@ -923,15 +925,29 @@ int main(int argc, char **argv) {
       return 1;
     }
     edited.replace(following, 9, "changed");
-    if (session.replace_view(edited, {following + 7, following + 7}) !=
-            plainroot::editor::prototype::RequestStatus::queued ||
-        !wait_until(session, [&session] {
+    const auto edit_status =
+        session.replace_view(edited, {following + 7, following + 7});
+    const bool edit_visible =
+        edit_status == plainroot::editor::prototype::RequestStatus::queued &&
+        wait_until(session, [&session] {
           return session.dirty() &&
                  session.viewport_text().starts_with("\xe2\x80\xa6\nchanged");
-        }) ||
-        session.save_as(utf8_long_line_save_path.string()) !=
-            plainroot::editor::prototype::RequestStatus::queued) {
-      std::cerr << "edit beside an over-limit placeholder was not saved\n";
+        });
+    const auto save_status = edit_visible
+        ? session.save_as(utf8_long_line_save_path.string())
+        : plainroot::editor::prototype::RequestStatus::invalid_argument;
+    if (save_status != plainroot::editor::prototype::RequestStatus::queued) {
+      const auto progress = session.progress();
+      std::cerr << "edit beside an over-limit placeholder was not saved"
+                << " edit_status=" << static_cast<unsigned>(edit_status)
+                << " edit_visible=" << edit_visible
+                << " save_status=" << static_cast<unsigned>(save_status)
+                << " dirty=" << session.dirty()
+                << " operation_pending=" << session.operation_pending()
+                << " save_pending=" << session.save_pending()
+                << " source_failed=" << progress.failed
+                << " source_error=" << static_cast<unsigned>(progress.error)
+                << '\n';
       return 1;
     }
     SessionUpdate saved;
