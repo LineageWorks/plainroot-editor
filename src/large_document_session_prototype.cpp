@@ -1,6 +1,8 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_profile.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <limits>
 
 namespace plainroot::editor::prototype {
@@ -241,6 +243,28 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
   bool received = false;
   while (source_.take_completion(&completion)) {
     received = true;
+    if (completion.kind == CompletionKind::edit &&
+        large_document_profile_enabled() &&
+        completion.profile_queued_at.time_since_epoch().count() != 0 &&
+        completion.profile_worker_started_at.time_since_epoch().count() != 0 &&
+        completion.profile_worker_completed_at.time_since_epoch().count() != 0) {
+      const auto session_received_at = LargeDocumentProfileClock::now();
+      const auto milliseconds = [](auto later, auto earlier) {
+        return std::chrono::duration<double, std::milli>(later - earlier)
+            .count();
+      };
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=edit-pipeline "
+                   "request=%llu queue_ms=%.3f worker_ms=%.3f "
+                   "completion_dispatch_ms=%.3f\n",
+                   static_cast<unsigned long long>(completion.request_id),
+                   milliseconds(completion.profile_worker_started_at,
+                                completion.profile_queued_at),
+                   milliseconds(completion.profile_worker_completed_at,
+                                completion.profile_worker_started_at),
+                   milliseconds(session_received_at,
+                                completion.profile_worker_completed_at));
+    }
     update->source_error = completion.error;
     if (completion.kind == CompletionKind::view &&
         completion.request_id == pending_view_id_) {

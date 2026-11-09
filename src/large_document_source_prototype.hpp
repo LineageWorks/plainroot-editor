@@ -81,6 +81,9 @@ struct ViewCompletion final {
   std::uint64_t request_id = 0;
   std::uint64_t document_revision = 0;
   std::uint64_t first_line = 0;
+  std::chrono::steady_clock::time_point profile_queued_at{};
+  std::chrono::steady_clock::time_point profile_worker_started_at{};
+  std::chrono::steady_clock::time_point profile_worker_completed_at{};
   EditCompletion edit;
   std::uint64_t known_line_starts = 1;
   std::uint64_t indexed_line_starts = 1;
@@ -230,6 +233,8 @@ private:
     std::uint64_t search_from = 0;
     std::uint64_t search_from_line = 1;
     std::string save_path;
+    std::chrono::steady_clock::time_point profile_queued_at{};
+    std::chrono::steady_clock::time_point profile_worker_started_at{};
   };
 
   SourceError process_replace_request(const Request &request,

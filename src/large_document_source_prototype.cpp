@@ -1,5 +1,6 @@
 #include "large_document_source_prototype.hpp"
 #include "large_document_source_internal.hpp"
+#include "large_document_profile.hpp"
 #include "large_document_piece_table_prototype.hpp"
 
 #include <limits>
@@ -156,6 +157,8 @@ RequestStatus LargeDocumentSource::queue_request(Request request,
   if (next_request_id_ == std::numeric_limits<std::uint64_t>::max())
     return RequestStatus::invalid_argument;
 
+  if (large_document_profile_enabled())
+    request.profile_queued_at = std::chrono::steady_clock::now();
   const std::uint64_t id = next_request_id_;
   request.request_id = id;
   try {
@@ -276,6 +279,9 @@ void LargeDocumentSource::worker_main() {
       if (request_ready) {
         request = std::move(requests_.front());
         requests_.pop_front();
+        if (large_document_profile_enabled())
+          request.profile_worker_started_at =
+              std::chrono::steady_clock::now();
         if (request.kind == Request::Kind::find_next) {
           active_find_request_id_ = request.request_id;
           cancel_active_find_ = false;
@@ -318,6 +324,9 @@ void LargeDocumentSource::worker_main() {
       completion.request_id = request.request_id;
       completion.document_revision = request.document_revision;
       completion.first_line = request.first_line;
+      completion.profile_queued_at = request.profile_queued_at;
+      completion.profile_worker_started_at =
+          request.profile_worker_started_at;
       try {
         bool source_snapshot_valid = true;
         if (request.kind == Request::Kind::revert) {
@@ -467,6 +476,9 @@ void LargeDocumentSource::publish_failure(SourceError error,
 }
 
 void LargeDocumentSource::complete_request(ViewCompletion completion) {
+  if (large_document_profile_enabled())
+    completion.profile_worker_completed_at =
+        std::chrono::steady_clock::now();
   {
     std::lock_guard lock(mutex_);
     if (stop_requested_)

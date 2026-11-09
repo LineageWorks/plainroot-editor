@@ -308,6 +308,7 @@ class EditorUi final {
   std::jthread file_watch_thread_;
   int file_watch_stop_fd_ = -1;
   std::atomic_bool filesystem_dispatch_posted_ = false;
+  std::atomic<std::uint64_t> profile_filesystem_wakeup_ns_ = 0;
   std::atomic_bool file_watch_dispatch_posted_ = false;
   std::atomic_uint32_t pending_file_watch_events_ = 0;
   std::atomic_bool shutting_down_filesystem_ = false;

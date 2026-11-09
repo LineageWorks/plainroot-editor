@@ -6,6 +6,8 @@
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/core/log.hpp>
 
+#include <cstdio>
+
 namespace plainroot::editor {
 namespace {
 
@@ -101,7 +103,17 @@ void EditorUi::shutdown_file_operations() {
 
 void EditorUi::filesystem_wakeup(void* user_data) {
   auto* self = static_cast<EditorUi*>(user_data);
-  if (self != nullptr) self->post_filesystem_dispatch();
+  if (self == nullptr) return;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (prototype::large_document_profile_enabled()) {
+    const auto wakeup_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                               std::chrono::steady_clock::now().time_since_epoch())
+                               .count();
+    self->profile_filesystem_wakeup_ns_.store(
+        static_cast<std::uint64_t>(wakeup_ns));
+  }
+#endif
+  self->post_filesystem_dispatch();
 }
 
 void EditorUi::post_filesystem_dispatch() {
@@ -121,6 +133,23 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
   auto* self = static_cast<EditorUi*>(user_data);
   if (self == nullptr) return;
 
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (prototype::large_document_profile_enabled()) {
+    const auto wakeup_ns = self->profile_filesystem_wakeup_ns_.exchange(0);
+    if (wakeup_ns != 0) {
+      const auto dispatch_ns =
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+              std::chrono::steady_clock::now().time_since_epoch())
+              .count();
+      const double elapsed_ms = static_cast<double>(dispatch_ns - wakeup_ns) /
+                                1000000.0;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=wakeup-to-main-dispatch elapsed_ms=%.3f\n",
+                   elapsed_ms);
+    }
+  }
+#endif
   self->filesystem_dispatch_posted_.store(false);
   if (self->shutting_down_filesystem_.load()) return;
   (void)self->filesystem_executor_.dispatch();

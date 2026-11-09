@@ -147,9 +147,17 @@ void EditorUi::advance_large_document_interaction_profile(
 
   (void)plainroot_ui_widget_accessibility_perform_action_v1(
       text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  const auto edit_submit_started = ProfileClock::now();
   const auto insert_result = plainroot_ui_context_insert_text_v1(
       context_, opened.profile_interaction_insert_text.data(),
       static_cast<std::uint32_t>(opened.profile_interaction_insert_text.size()));
+  const auto edit_submitted_at = ProfileClock::now();
+  std::fprintf(stderr,
+               "plainroot-editor-large-profile op=edit-submit "
+               "elapsed_ms=%.3f\n",
+               std::chrono::duration<double, std::milli>(
+                   edit_submitted_at - edit_submit_started)
+                   .count());
   if (insert_result != PLAINROOT_UI_RESULT_OK || !session.operation_pending()) {
     opened.profile_interaction_action_active = false;
     opened.profile_interaction_started_at.reset();
