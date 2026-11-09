@@ -29,7 +29,7 @@ for ((run = 1; run <= 30; ++run)); do
     exit 1
   fi
   if ! rg -q -F \
-      'op=line-window-key-profile success=1 enter_guard=1 shift_enter_guard=1' \
+      'op=line-window-key-profile success=1 edit=1 enter_guard=1 shift_enter_guard=1' \
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
@@ -44,9 +44,9 @@ from pathlib import Path
 
 log_dir = Path(sys.argv[1])
 fixture = Path(sys.argv[2])
-steps = {name: [] for name in ("enter", "right", "left")}
+steps = {name: [] for name in ("enter", "right", "left", "edit")}
 pattern = re.compile(
-    r"step=(enter|right|left) success=1 elapsed_ms=([0-9.]+) text_bytes=8192"
+    r"step=(enter|right|left|edit) success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, 31):
     log_path = log_dir / f"run-{run}.log"

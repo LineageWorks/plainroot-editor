@@ -164,9 +164,13 @@ PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
 
 For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run
 `just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh`.
-The script prepares an isolated profile fixture and writes per-run logs under
-`build/large-document-measurements/line-window-profile/runs/`, preserving other
-generated measurement fixtures.
+The profile checks placeholder expansion, adjacent-window navigation, the
+unsupported newline guards, and one text insertion through the focused text
+area. It verifies the edited viewport, cursor, dirty state, and fixed 8 KiB
+window bound; it does not save the edit or measure physical input or presented
+frames. The script prepares an isolated profile fixture and writes per-run
+logs under `build/large-document-measurements/line-window-profile/runs/`,
+preserving other generated measurement fixtures.
 
 To profile interactive search cancellation, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another

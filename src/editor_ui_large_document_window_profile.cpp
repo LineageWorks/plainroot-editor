@@ -296,12 +296,89 @@ void EditorUi::update_large_document_line_window_profile(
       fail("shift_enter_inside_window_was_not_consumed");
       return;
     }
+    const std::size_t edit_cursor =
+        opened.profile_line_window_row_start + line.size() / 2;
+    opened.profile_line_window_expected_cursor = edit_cursor + 1;
+    if (!set_selection(edit_cursor)) {
+      fail("edit_selection_failed");
+      return;
+    }
+    try {
+      opened.profile_line_window_expected_view = viewport_before;
+      opened.profile_line_window_expected_view.insert(edit_cursor, "x");
+      if (line.size() ==
+              prototype::LargeDocumentSession::kMaximumEditableLineBytes &&
+          opened.profile_line_window_expected_view.size() >
+              opened.profile_line_window_row_start + line.size()) {
+        // The active source window stays capped at 8 KiB; the old last byte
+        // moves beyond this view while following rows retain their contents.
+        opened.profile_line_window_expected_view.erase(
+            opened.profile_line_window_row_start + line.size(), 1);
+      }
+    } catch (...) {
+      fail("edit_expectation_allocation_failed");
+      return;
+    }
+    if (plainroot_ui_widget_accessibility_perform_action_v1(
+            text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS) !=
+        PLAINROOT_UI_RESULT_OK) {
+      fail("edit_focus_failed");
+      return;
+    }
+    begin_action();
+    const auto edit_result =
+        plainroot_ui_context_insert_text_v1(context_, "x", 1);
+    if (edit_result != PLAINROOT_UI_RESULT_OK ||
+        !session.operation_pending()) {
+      fail("text_input_did_not_request_edit");
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_edit;
+    return;
+  }
+
+  case Phase::waiting_for_edit: {
+    if (session.operation_pending() || session.viewport_pending())
+      return;
+    const Selection selection = session.selection();
+    const std::string &actual_view = session.viewport_text();
+    const bool dirty = session.dirty();
+    const bool window_active =
+        session.line_window_active_at(opened.profile_line_window_row_start);
+    const bool view_matches =
+        actual_view == opened.profile_line_window_expected_view;
+    if (!dirty ||
+        !window_active || !view_matches ||
+        selection.anchor != opened.profile_line_window_expected_cursor ||
+        selection.cursor != opened.profile_line_window_expected_cursor) {
+      std::size_t first_difference = 0;
+      const std::size_t common = std::min(
+          actual_view.size(), opened.profile_line_window_expected_view.size());
+      while (first_difference < common &&
+             actual_view[first_difference] ==
+                 opened.profile_line_window_expected_view[first_difference])
+        ++first_difference;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile edit-state dirty=%u "
+                   "window_active=%u view_matches=%u actual_bytes=%zu "
+                   "expected_bytes=%zu first_difference=%zu "
+                   "actual_cursor=%zu expected_cursor=%zu\n",
+                   dirty ? 1U : 0U, window_active ? 1U : 0U,
+                   view_matches ? 1U : 0U, actual_view.size(),
+                   opened.profile_line_window_expected_view.size(),
+                   first_difference, selection.cursor,
+                   opened.profile_line_window_expected_cursor);
+      fail("edited_window_mismatch");
+      return;
+    }
+    log_step("edit", session.viewport_text().size());
     opened.profile_line_window_phase = Phase::complete;
     opened.profile_line_window_action_started_at.reset();
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr, "plainroot-editor-large-profile "
                          "op=line-window-key-profile success=1 "
-                         "enter_guard=1 shift_enter_guard=1\n");
+                         "edit=1 enter_guard=1 shift_enter_guard=1\n");
     plainroot_toolkit_application_quit(application_);
     return;
   }
