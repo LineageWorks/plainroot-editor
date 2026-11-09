@@ -98,6 +98,8 @@ void EditorUi::update_large_document_line_window_profile(
   }
 
   const auto fail = [this, &opened](const char *reason) {
+    if (large_document_save_profile_ != nullptr)
+      large_document_save_profile_->stop();
     opened.profile_line_window_phase = Phase::failed;
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
@@ -449,6 +451,17 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile save-memory "
                  "stage=same-path event=start\n");
+    try {
+      large_document_save_profile_ =
+          std::make_unique<LargeDocumentSaveResponsivenessProbe>();
+    } catch (...) {
+      fail("save_responsiveness_probe_allocation_failed");
+      return;
+    }
+    if (!large_document_save_profile_->start(application_)) {
+      fail("save_responsiveness_probe_start_failed");
+      return;
+    }
     save(false);
     if (!session.save_pending()) {
       fail("save_was_not_queued");
@@ -542,15 +555,21 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile save-memory "
                  "stage=overwrite event=complete\n");
-    opened.profile_line_window_phase = Phase::complete;
-    opened.profile_line_window_started_at.reset();
-    std::fprintf(stderr, "plainroot-editor-large-profile "
-                         "op=line-window-key-profile success=1 "
-                         "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
-                         "enter_guard=1 shift_enter_guard=1\n");
-    plainroot_toolkit_application_quit(application_);
+    opened.profile_line_window_phase = Phase::waiting_for_save_probe_report;
+    const auto report = [](void* user_data,
+                           const LargeDocumentSaveResponsivenessProbe::Stats& stats) {
+      auto* editor = static_cast<EditorUi*>(user_data);
+      if (editor != nullptr)
+        editor->complete_large_document_save_profile(stats);
+    };
+    if (large_document_save_profile_ == nullptr ||
+        !large_document_save_profile_->stop_and_report(report, this))
+      fail("save_responsiveness_probe_report_failed");
     return;
   }
+
+  case Phase::waiting_for_save_probe_report:
+    return;
 
   case Phase::complete:
   case Phase::failed:

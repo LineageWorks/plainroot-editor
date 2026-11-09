@@ -390,7 +390,10 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
   bool received = false;
   while (source_.take_completion(&completion)) {
     received = true;
-    if (completion.kind == CompletionKind::edit &&
+    const bool profile_pipeline_request =
+        completion.kind == CompletionKind::edit ||
+        completion.kind == CompletionKind::save_as;
+    if (profile_pipeline_request &&
         large_document_profile_enabled() &&
         completion.profile_queued_at.time_since_epoch().count() != 0 &&
         completion.profile_worker_started_at.time_since_epoch().count() != 0 &&
@@ -400,10 +403,13 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         return std::chrono::duration<double, std::milli>(later - earlier)
             .count();
       };
+      const char *operation = completion.kind == CompletionKind::save_as
+                                  ? "save-pipeline"
+                                  : "edit-pipeline";
       std::fprintf(stderr,
-                   "plainroot-editor-large-profile op=edit-pipeline "
-                   "request=%llu queue_ms=%.3f worker_ms=%.3f "
-                   "completion_dispatch_ms=%.3f\n",
+                   "plainroot-editor-large-profile op=%s request=%llu "
+                   "queue_ms=%.3f worker_ms=%.3f completion_dispatch_ms=%.3f\n",
+                   operation,
                    static_cast<unsigned long long>(completion.request_id),
                    milliseconds(completion.profile_worker_started_at,
                                 completion.profile_queued_at),

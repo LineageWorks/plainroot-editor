@@ -592,7 +592,7 @@ void EditorUi::dispatch_large_document_completions() {
       bool saved_path_ready = false;
       if (opened->profile_save_started_at.has_value()) {
         prototype::log_large_document_profile(
-            "save-to-worker-completion", *opened->profile_save_started_at,
+            "save-to-ui-completion", *opened->profile_save_started_at,
             session->first_line(), session->progress().source_size_bytes,
             update.operation_succeeded);
         opened->profile_save_started_at.reset();

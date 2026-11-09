@@ -25,6 +25,10 @@ void set_error(std::string* error, const char* message) {
 }  // namespace
 
 EditorUi::~EditorUi() {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (large_document_save_profile_ != nullptr)
+    large_document_save_profile_->stop();
+#endif
   shutdown_file_operations();
   if (app_bar_ != nullptr) plainroot_toolkit_app_bar_destroy(app_bar_);
   if (context_ != nullptr) plainroot_ui_context_destroy(context_);

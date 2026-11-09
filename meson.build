@@ -87,6 +87,7 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_history_profile.cpp',
     'src/editor_ui_large_document_pending_view_profile.cpp',
     'src/editor_ui_large_document_window_profile.cpp',
+    'src/editor_ui_large_document_save_profile.cpp',
     'src/editor_ui_large_document_clipboard.cpp',
     'src/editor_ui_large_document_input.cpp',
     'src/editor_ui_large_document.cpp',

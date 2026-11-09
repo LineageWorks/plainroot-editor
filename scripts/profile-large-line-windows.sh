@@ -62,6 +62,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   cp -- "$FIXTURE" "$working_file"
   printf 'external save target\n' >"$save_as_target"
   env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       "$EDITOR" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
@@ -85,7 +86,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     done < <(tail -n +2 "$run_memory")
   } >> "$memory_samples"
   if ! rg -q -F \
-      'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1' \
+      'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1 save_responsiveness=1' \
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
@@ -164,7 +165,8 @@ pattern = re.compile(
 )
 for run in range(1, run_count + 1):
     log_path = log_dir / f"run-{run}.log"
-    for step, duration in pattern.findall(log_path.read_text()):
+    log_text = log_path.read_text()
+    for step, duration in pattern.findall(log_text):
         steps[step].append(float(duration))
 
 print(
@@ -217,6 +219,49 @@ for stage in ("same-path", "overwrite"):
         f"max_samples_per_save={sample_counts[-1]} "
         f"interval_ms={rows[0]['interval_ms']}"
     )
+responsiveness = []
+for run in range(1, run_count + 1):
+    log_text = (log_dir / f"run-{run}.log").read_text()
+    entries = re.findall(
+        r"op=save-event-loop-responsiveness[^\n]*samples_ms=([^ ]*) success=([01])",
+        log_text,
+    )
+    if len(entries) != 1 or entries[0][1] != "1":
+        print(
+            f"error: run={run} missing or invalid save responsiveness profile",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    samples = [float(value) for value in entries[0][0].split(",") if value]
+    if not samples:
+        print(f"error: run={run} recorded no event-loop samples", file=sys.stderr)
+        sys.exit(1)
+    responsiveness.extend(samples)
+responsiveness.sort()
+
+def response_percentile(percentile: int) -> float:
+    index = max(0, (len(responsiveness) * percentile + 99) // 100 - 1)
+    return responsiveness[index]
+
+response_p95 = response_percentile(95)
+response_p99 = response_percentile(99)
+response_max = responsiveness[-1]
+target_pass = response_p95 <= 16.7 and response_p99 <= 33.4
+print(
+    f"save_event_loop_callback_latency samples={len(responsiveness)} "
+    f"probe_interval_ms=250 p50_ms={response_percentile(50):.3f} "
+    f"p95_ms={response_p95:.3f} p99_ms={response_p99:.3f} "
+    f"max_ms={response_max:.3f} tentative_target_p95_ms=16.7 "
+    f"tentative_target_p99_ms=33.4 target_pass={int(target_pass)}"
+)
+print(
+    "measurement_scope=toolkit_application_post_callback_latency_under_a_"
+    "250ms_probe_that_requests_ui_refresh; this_is_not_physical_input_to_"
+    "present_latency"
+)
 print(f"per_run_logs={log_dir}")
 print(f"save_memory_samples={memory_path}")
+if not target_pass:
+    print("error: pooled save responsiveness exceeded the tentative target", file=sys.stderr)
+    sys.exit(1)
 PY

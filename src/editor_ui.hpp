@@ -6,6 +6,7 @@
 #include "session_store.hpp"
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
 #include "large_document_session_prototype.hpp"
+#include "editor_ui_large_document_save_profile.hpp"
 #endif
 
 #include <plainroot/core/filesystem_async.hpp>
@@ -44,6 +45,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_save,
   waiting_for_conflict,
   waiting_for_overwrite,
+  waiting_for_save_probe_report,
   complete,
   failed,
 };
@@ -359,6 +361,8 @@ class EditorUi final {
                                         std::string_view replacement);
   void restore_large_document_replace_controls(OpenDocument& opened);
   void finish_large_document_replace(OpenDocument& opened, bool success);
+  void complete_large_document_save_profile(
+      const LargeDocumentSaveResponsivenessProbe::Stats& stats);
   bool save_large_document_to(std::string path, bool allow_overwrite);
   prototype::LargeDocumentSession *active_large_document() const;
 #endif
@@ -393,6 +397,10 @@ class EditorUi final {
   std::optional<SessionDocument> restore_active_document_;
   plainroot::core::filesystem::AsyncRequest open_request_;
   std::unordered_map<std::uint64_t, PendingFolderLoad> folder_loads_;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  std::unique_ptr<LargeDocumentSaveResponsivenessProbe>
+      large_document_save_profile_;
+#endif
   std::jthread file_watch_thread_;
   int file_watch_stop_fd_ = -1;
   std::atomic_bool filesystem_dispatch_posted_ = false;
