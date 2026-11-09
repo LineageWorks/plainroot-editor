@@ -243,42 +243,45 @@ void LargeDocumentSource::worker_main() {
       if (stop_requested_ || worker_done_)
         break;
 
-      bool request_ready = false;
-      if (!requests_.empty()) {
-        const Request &front = requests_.front();
-        if (front.kind == Request::Kind::view) {
+      const auto request_ready = [this](const Request &candidate) {
+        if (candidate.kind == Request::Kind::view) {
           const bool current_row_is_placeholder =
-              front.first_line == next_line_number_ &&
+              candidate.first_line == next_line_number_ &&
               scan_offset_ >= current_line_start_ &&
               scan_offset_ - current_line_start_ > kMaximumLineBytes &&
               utf8_remaining_ == 0;
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
-          request_ready =
-              front.document_revision != document_revision_ ||
-              front.first_line <= completed_line_count ||
-              current_row_is_placeholder ||
-              progress_.index_complete;
-        } else if (front.kind == Request::Kind::replace) {
-          const bool within_scanned_bytes =
-              front.offset <= progress_.bytes_scanned &&
-              front.remove_bytes <= progress_.bytes_scanned - front.offset;
-          const std::uint64_t end =
-              within_scanned_bytes ? front.offset + front.remove_bytes : 0;
-          request_ready = progress_.size_known && within_scanned_bytes &&
-                          (end < progress_.bytes_scanned ||
-                           progress_.line_count_exact);
-        } else if (front.kind == Request::Kind::find_next) {
-          request_ready = progress_.size_known;
-        } else if (front.kind == Request::Kind::revert) {
-          request_ready = true;
-        } else {
-          request_ready = progress_.line_count_exact;
+          return candidate.document_revision != document_revision_ ||
+                 candidate.first_line <= completed_line_count ||
+                 current_row_is_placeholder || progress_.index_complete;
         }
-      }
-      if (request_ready) {
-        request = std::move(requests_.front());
-        requests_.pop_front();
+        if (candidate.kind == Request::Kind::replace) {
+          const bool within_scanned_bytes =
+              candidate.offset <= progress_.bytes_scanned &&
+              candidate.remove_bytes <=
+                  progress_.bytes_scanned - candidate.offset;
+          const std::uint64_t end =
+              within_scanned_bytes
+                  ? candidate.offset + candidate.remove_bytes
+                  : 0;
+          return progress_.size_known && within_scanned_bytes &&
+                 (end < progress_.bytes_scanned ||
+                  progress_.line_count_exact);
+        }
+        if (candidate.kind == Request::Kind::find_next)
+          return progress_.size_known;
+        if (candidate.kind == Request::Kind::revert) return true;
+        return progress_.line_count_exact;
+      };
+
+      auto selected = requests_.begin();
+      while (selected != requests_.end() && !request_ready(*selected) &&
+             selected->kind == Request::Kind::view)
+        ++selected;
+      if (selected != requests_.end() && request_ready(*selected)) {
+        request = std::move(*selected);
+        requests_.erase(selected);
         if (large_document_profile_enabled())
           request.profile_worker_started_at =
               std::chrono::steady_clock::now();

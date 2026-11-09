@@ -147,7 +147,12 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
 
 RequestStatus LargeDocumentSession::replace_view(
     std::string_view next_text, Selection next_selection) {
-  if (pending_view_id_ != 0 || pending_operation_id_ != 0 ||
+  const bool pending_view_is_append =
+      pending_view_id_ != 0 && pending_view_append_ &&
+      pending_view_anchor_line_ == desired_first_line_ &&
+      viewport_first_line_ == desired_first_line_;
+  if ((pending_view_id_ != 0 && !pending_view_is_append) ||
+      pending_operation_id_ != 0 ||
       pending_save_id_ != 0 ||
       pending_find_id_ != 0 || pending_find_view_ ||
       lines_.empty() || next_text.size() > LargeDocumentSource::kMaximumEditBytes)
@@ -270,8 +275,14 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         completion.request_id == pending_view_id_) {
       const bool append = pending_view_append_;
       const std::uint64_t requested_anchor = pending_view_anchor_line_;
+      const bool superseded_by_edit =
+          pending_operation_id_ != 0 && pending_edit_view_match_;
       pending_view_id_ = 0;
-      if (requested_anchor != desired_first_line_) {
+      if (superseded_by_edit) {
+        // The user edited the displayed viewport while this append read was
+        // waiting for the index. Its result predates that edit; keep the
+        // optimistic text until the edit completion supplies a fresh view.
+      } else if (requested_anchor != desired_first_line_) {
         (void)request_view();
       } else if (completion.error == SourceError::stale_revision) {
         revision_ = completion.document_revision;
@@ -436,6 +447,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else {
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;
+        if (completion.kind == CompletionKind::edit && pending_view_id_ == 0)
+          (void)request_view();
       }
     }
     completion = {};

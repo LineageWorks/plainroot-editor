@@ -68,6 +68,12 @@ class LargeDocumentSession final {
   const std::string &viewport_text() const { return viewport_text_; }
   bool viewport_ready() const { return !lines_.empty(); }
   bool viewport_pending() const { return pending_view_id_ != 0; }
+  bool viewport_editable() const {
+    return pending_view_id_ == 0 ||
+           (pending_view_append_ &&
+            pending_view_anchor_line_ == desired_first_line_ &&
+            viewport_first_line_ == desired_first_line_);
+  }
   Selection selection() const { return selection_; }
   std::uint64_t first_line() const { return desired_first_line_; }
   std::uint64_t revision() const { return revision_; }

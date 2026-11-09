@@ -131,6 +131,8 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   const auto result = session->navigate_lines(delta);
   if (result == prototype::RequestStatus::queued) {
     *handled = 1;
+    if (session->first_line() != previous_first_line)
+      self->sync_large_document_text_area(false);
     if (session->first_line() != previous_first_line &&
         prototype::large_document_profile_enabled()) {
       self->active_open_document_->profile_navigation_started_at =
@@ -162,6 +164,8 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
   const auto result = session->navigate_lines(delta_y > 0.0F ? 3 : -3);
   if (result == prototype::RequestStatus::queued) {
     *handled = 1;
+    if (session->first_line() != previous_first_line)
+      self->sync_large_document_text_area(false);
     if (session->first_line() != previous_first_line &&
         prototype::large_document_profile_enabled()) {
       self->active_open_document_->profile_navigation_started_at =
@@ -194,7 +198,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
   (void)plainroot_ui_text_area_set_selection_v1(
       text_area_, selection.anchor, selection.cursor);
   (void)plainroot_ui_widget_set_enabled_v1(
-      text_area_, session->viewport_ready() &&
+      text_area_, session->viewport_ready() && session->viewport_editable() &&
                       !session->operation_pending() && !session->save_pending() &&
                       !session->search_pending()
                   ? 1

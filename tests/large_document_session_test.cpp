@@ -904,8 +904,7 @@ int main(int argc, char **argv) {
     if (!session.start() ||
         !wait_until(session, [&session] {
           return session.viewport_text().starts_with("\xe2\x80\xa6\n") &&
-                 session.progress().index_complete &&
-                 !session.viewport_pending();
+                 session.viewport_pending() && session.viewport_editable();
         }) ||
         !valid_utf8(session.viewport_text())) {
       std::cerr << "over-limit UTF-8 row did not become a valid placeholder\n";

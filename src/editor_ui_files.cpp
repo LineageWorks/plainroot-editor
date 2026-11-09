@@ -140,6 +140,7 @@ void EditorUi::accept_prompt() {
       set_status(_("That line is outside the document."));
       return;
     }
+    sync_large_document_text_area(false);
     set_status(_("Moved to the requested line."));
     return;
   }
