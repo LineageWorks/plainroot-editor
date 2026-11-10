@@ -25,6 +25,9 @@ inline constexpr std::size_t kParagraphSummaryCodepointLimit = 64;
  * fixed codepoint set keeps index memory bounded even for very large files. */
 struct ParagraphSummary final {
   ParagraphSummaryKind kind = ParagraphSummaryKind::unknown;
+  /* First strong bidi direction in the full paragraph. Kept for ordinary
+   * shaping when mixed text makes the optimized uniform summary unsafe. */
+  std::uint32_t base_direction = 0;
   std::uint32_t direction = 0;
   std::uint32_t script_tag = 0;
   std::uint32_t codepoint_count = 0;
@@ -51,6 +54,7 @@ class ParagraphSummaryBuilder final {
     ascii_candidate_ = true;
     unicode_candidate_ = true;
     bytes_seen_ = 0;
+    base_direction_ = 0;
     direction_ = 0;
     script_tag_ = 0;
     codepoint_count_ = 0;
@@ -91,6 +95,7 @@ class ParagraphSummaryBuilder final {
     else if (bidi == U_RIGHT_TO_LEFT || bidi == U_RIGHT_TO_LEFT_ARABIC)
       next_direction = 2;
     if (next_direction != 0) {
+      if (base_direction_ == 0) base_direction_ = next_direction;
       if (direction_ != 0 && direction_ != next_direction)
         unicode_candidate_ = false;
       direction_ = next_direction;
@@ -135,8 +140,10 @@ class ParagraphSummaryBuilder final {
                                          : ParagraphSummaryKind::unsupported;
       return summary;
     }
+    summary.base_direction = base_direction_;
     if (ascii_candidate_) {
       summary.kind = ParagraphSummaryKind::simple_ltr_ascii;
+      summary.base_direction = 1;
       summary.printable_ascii_characters = printable_ascii_characters_;
     } else if (unicode_candidate_ && direction_ != 0 && script_tag_ != 0 &&
                codepoint_count_ != 0) {
@@ -171,6 +178,7 @@ class ParagraphSummaryBuilder final {
   std::array<std::uint64_t, 2> printable_ascii_characters_{};
   std::uint64_t bytes_seen_ = 0;
   std::uint32_t codepoint_count_ = 0;
+  std::uint32_t base_direction_ = 0;
   std::uint32_t direction_ = 0;
   std::uint32_t script_tag_ = 0;
   bool ascii_candidate_ = true;

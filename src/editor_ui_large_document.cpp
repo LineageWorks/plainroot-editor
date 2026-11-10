@@ -152,6 +152,23 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
               line.shaping_context_item_offset;
         }
         summaries.push_back(summary);
+      } else if (line.windowed &&
+                 (line.paragraph_summary.base_direction ==
+                      PLAINROOT_UI_TEXT_LTR ||
+                  line.paragraph_summary.base_direction ==
+                      PLAINROOT_UI_TEXT_RTL)) {
+        plainroot_ui_text_area_paragraph_summary_v2 summary{};
+        summary.struct_size = sizeof(summary);
+        summary.summary.struct_size = sizeof(summary.summary);
+        summary.summary.kind =
+            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_DIRECTION_V1;
+        summary.summary.line_start_utf8_byte = line_start;
+        auto& paragraph = summary.summary.paragraph.direction;
+        paragraph.struct_size = sizeof(paragraph);
+        paragraph.direction = line.paragraph_summary.base_direction;
+        paragraph.paragraph_byte_length = line.byte_length;
+        paragraph.source_slice_byte_offset = line.window_offset;
+        summaries.push_back(summary);
       }
       line_start += line.oversized ? 3 : line.utf8.size();
       if (index + 1 < lines.size())

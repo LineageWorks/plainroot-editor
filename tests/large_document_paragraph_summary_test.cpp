@@ -92,14 +92,29 @@ int main() {
   builder.reset();
   append(&builder, 0x0645, 2);
   append(&builder, 'A', 1);
-  ok &= require(builder.finish(3).kind == ParagraphSummaryKind::unsupported,
+  const auto mixed_directions = builder.finish(3);
+  ok &= require(mixed_directions.kind == ParagraphSummaryKind::unsupported,
                 "mixed strong directions fall back to ordinary shaping");
+  ok &= require(mixed_directions.base_direction == 2,
+                "mixed text keeps the first strong RTL base direction");
+
+  builder.reset();
+  append(&builder, 'A', 1);
+  append(&builder, 0x0645, 2);
+  const auto mixed_directions_ltr_first = builder.finish(3);
+  ok &= require(mixed_directions_ltr_first.kind ==
+                    ParagraphSummaryKind::unsupported &&
+                    mixed_directions_ltr_first.base_direction == 1,
+                "mixed text keeps the first strong LTR base direction");
 
   builder.reset();
   append(&builder, 0x0645, 2);
   append(&builder, 0x05d0, 2);
-  ok &= require(builder.finish(4).kind == ParagraphSummaryKind::unsupported,
+  const auto mixed_scripts = builder.finish(4);
+  ok &= require(mixed_scripts.kind == ParagraphSummaryKind::unsupported,
                 "mixed scripts fall back to ordinary shaping");
+  ok &= require(mixed_scripts.base_direction == 2,
+                "mixed scripts preserve their first strong direction");
 
   builder.reset();
   for (std::uint32_t index = 0; index < 65; ++index)
