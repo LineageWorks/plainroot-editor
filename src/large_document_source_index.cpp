@@ -83,6 +83,7 @@ bool LargeDocumentSource::open_source() {
   original_document_bytes_ = info.size_bytes - original_byte_offset_;
   scan_offset_ = 0;
   current_line_start_ = 0;
+  current_line_summary_builder_.reset();
   carriage_return_offset_ = 0;
   try {
     editable_ = std::make_unique<LargeDocumentPieceTable>(
@@ -258,6 +259,8 @@ bool LargeDocumentSource::scan_chunk() {
     }
     if (scan_failed_)
       return false;
+    if (value != '\r' && value != '\n')
+      current_line_summary_builder_.append(value);
   }
 
   {
@@ -284,6 +287,7 @@ void LargeDocumentSource::begin_line(std::uint64_t byte_offset) {
   }
   ++next_line_number_;
   current_line_start_ = byte_offset;
+  current_line_summary_builder_.reset();
   const bool line_interval = next_line_number_ % kSparseLineStride == 0;
   const bool byte_interval =
       !anchors_.empty() && byte_offset >= anchors_.back().byte_offset &&
@@ -323,7 +327,9 @@ bool LargeDocumentSource::finish_line(std::uint64_t byte_end_offset,
   }
   try {
     oversized_lines_.push_back({next_line_number_, current_line_start_,
-                                byte_length, next_byte_offset});
+                                byte_length, next_byte_offset,
+                                current_line_summary_builder_.finish(
+                                    byte_length)});
   } catch (...) {
     scan_failed_ = true;
     publish_failure(SourceError::index_budget_exceeded, 0);

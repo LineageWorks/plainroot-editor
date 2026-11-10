@@ -97,6 +97,7 @@ SourceError LargeDocumentSource::repair_index_after_edit(
   std::uint64_t line_number = start_line_number;
   std::uint64_t line_bytes = 0;
   std::uint64_t previous_anchor_offset = start_byte_offset;
+  ParagraphSummaryBuilder line_summary_builder;
   std::uint64_t carriage_return_offset = 0;
   std::uint32_t codepoint = 0;
   std::uint32_t minimum = 0;
@@ -112,7 +113,8 @@ SourceError LargeDocumentSource::repair_index_after_edit(
     if (length > kMaximumLineBytes) {
       try {
         rebuilt_oversized.push_back(
-            {line_number, line_start, length, next_byte});
+            {line_number, line_start, length, next_byte,
+             line_summary_builder.finish(length)});
       } catch (...) {
         return false;
       }
@@ -126,6 +128,7 @@ SourceError LargeDocumentSource::repair_index_after_edit(
     ++line_number;
     line_start = byte_offset;
     line_bytes = 0;
+    line_summary_builder.reset();
     const bool line_interval = line_number % kSparseLineStride == 0;
     const bool byte_interval =
         byte_offset >= previous_anchor_offset &&
@@ -193,6 +196,7 @@ SourceError LargeDocumentSource::repair_index_after_edit(
         if (line_bytes == std::numeric_limits<std::uint64_t>::max())
           return fail(SourceError::io_error);
         ++line_bytes;
+        line_summary_builder.append(value);
       }
     }
   }

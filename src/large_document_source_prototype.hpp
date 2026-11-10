@@ -3,6 +3,8 @@
 #include <plainroot/core/filesystem.h>
 #include <plainroot/core/stream.hpp>
 
+#include "large_document_paragraph_summary.hpp"
+
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -99,6 +101,7 @@ struct ViewLine final {
   std::string utf8;
   bool windowed = false;
   std::uint64_t window_offset = 0;
+  ParagraphSummary paragraph_summary;
 };
 
 struct ViewCompletion final {
@@ -263,6 +266,7 @@ private:
     std::uint64_t byte_offset = 0;
     std::uint64_t byte_length = 0;
     std::uint64_t next_byte_offset = 0;
+    ParagraphSummary paragraph_summary;
   };
 
   enum class OversizedEditPlan {
@@ -382,6 +386,7 @@ private:
   SourceProgress progress_;
   std::uint64_t scan_offset_ = 0;
   std::uint64_t current_line_start_ = 0;
+  ParagraphSummaryBuilder current_line_summary_builder_;
   std::uint64_t original_byte_offset_ = 0;
   std::uint64_t original_document_bytes_ = 0;
   plainroot::core::stream::FileVersion original_file_version_{};

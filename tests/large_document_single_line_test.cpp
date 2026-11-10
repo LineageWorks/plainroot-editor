@@ -23,11 +23,15 @@ constexpr std::size_t kChunkBytes = 64 * 1024;
 struct FixtureFiles final {
   std::filesystem::path source;
   std::filesystem::path saved;
+  std::filesystem::path unsupported_summary;
+  std::filesystem::path reindexed_summary;
 
   ~FixtureFiles() {
     std::error_code ignored;
     std::filesystem::remove(source, ignored);
     std::filesystem::remove(saved, ignored);
+    std::filesystem::remove(unsupported_summary, ignored);
+    std::filesystem::remove(reindexed_summary, ignored);
   }
 };
 
@@ -48,6 +52,22 @@ bool write_single_line(const std::filesystem::path& path) {
     if (!output) return false;
     written += static_cast<std::uint64_t>(count);
   }
+  return static_cast<bool>(output);
+}
+
+bool write_non_ascii_oversized_line(const std::filesystem::path& path) {
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) return false;
+  std::array<char, LargeDocumentSource::kMaximumLineBytes + 1> prefix{};
+  prefix.fill('x');
+  output.write(prefix.data(), static_cast<std::streamsize>(prefix.size()));
+  output.write("\xd8\xa7", 2);
+  return static_cast<bool>(output);
+}
+
+bool write_short_two_line_file(const std::filesystem::path& path) {
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  output << "a\nb";
   return static_cast<bool>(output);
 }
 
@@ -100,7 +120,9 @@ int main(int argc, char** argv) {
   const std::filesystem::path build_dir(argv[1]);
   FixtureFiles files{
       build_dir / "plainroot-editor-single-line-256m.txt",
-      build_dir / "plainroot-editor-single-line-256m-saved.txt"};
+      build_dir / "plainroot-editor-single-line-256m-saved.txt",
+      build_dir / "plainroot-editor-single-line-summary-unsupported.txt",
+      build_dir / "plainroot-editor-single-line-summary-reindexed.txt"};
   bool ok = check(write_single_line(files.source),
                   "write the 256 MiB single-line fixture");
   if (!ok) return 1;
@@ -148,7 +170,12 @@ int main(int argc, char** argv) {
   if (!check(indexed.error == SourceError::none &&
                  indexed.lines.size() == 1 && indexed.lines[0].oversized &&
                  indexed.lines[0].byte_length == kDocumentBytes &&
-                 indexed.lines[0].utf8.empty(),
+                 indexed.lines[0].utf8.empty() &&
+                 indexed.lines[0].paragraph_summary.kind ==
+                     plainroot::editor::prototype::ParagraphSummaryKind::
+                         simple_ltr_ascii &&
+                 indexed.lines[0].paragraph_summary.contains_ascii('x') &&
+                 !indexed.lines[0].paragraph_summary.contains_ascii('y'),
              "the placeholder reports exact length and retains no text"))
     return 1;
 
@@ -197,6 +224,9 @@ int main(int argc, char** argv) {
                  edited.viewport_included && edited.lines.size() == 1 &&
                  edited.lines[0].windowed && edited.lines[0].byte_length ==
                      kDocumentBytes + 1 &&
+                 edited.lines[0].paragraph_summary.kind ==
+                     plainroot::editor::prototype::ParagraphSummaryKind::
+                         unknown &&
                  edited.lines[0].utf8.size() > 4 &&
                  edited.lines[0].utf8[4] == 'y',
              "the 256 MiB line-window edit returns its updated bounded view"))
@@ -219,6 +249,59 @@ int main(int argc, char** argv) {
 
   ok &= check(verify_single_line_save(files.saved, inserted_offset),
               "saved bytes preserve the 256 MiB line and its one-byte edit");
+
+  ok &= check(write_non_ascii_oversized_line(files.unsupported_summary),
+              "write a long paragraph outside the simple ASCII profile");
+  LargeDocumentSource unsupported(files.unsupported_summary.string());
+  if (!check(unsupported.start(), "start the non-ASCII source")) return 1;
+  if (!check(unsupported.wait_for_index(10s),
+             "index the non-ASCII oversized paragraph"))
+    return 1;
+  request_id = 0;
+  if (!check(unsupported.request_lines(1, 1, 1, &request_id) ==
+                 RequestStatus::queued,
+             "queue a viewport for the non-ASCII paragraph"))
+    return 1;
+  ViewCompletion unsupported_view;
+  if (!check(await_request(unsupported, request_id, &unsupported_view),
+             "receive the non-ASCII paragraph summary"))
+    return 1;
+  ok &= check(unsupported_view.error == SourceError::none &&
+                  unsupported_view.lines.size() == 1 &&
+                  unsupported_view.lines[0].paragraph_summary.kind ==
+                      plainroot::editor::prototype::ParagraphSummaryKind::
+                          unsupported,
+              "non-ASCII long paragraphs stay on the explicit fallback path");
+  unsupported.stop();
+
+  ok &= check(write_short_two_line_file(files.reindexed_summary),
+              "write a short source for summary reindex coverage");
+  LargeDocumentSource reindexed(files.reindexed_summary.string());
+  if (!check(reindexed.start(), "start the reindex summary source")) return 1;
+  if (!check(reindexed.wait_for_index(10s),
+             "index the initial short source"))
+    return 1;
+  const std::string expanded_line(7 * 1024, 'a');
+  request_id = 0;
+  if (!check(reindexed.request_replace(2, 1, expanded_line, 1, &request_id,
+                                      2, 1) == RequestStatus::queued,
+             "expand a short line into an oversized paragraph"))
+    return 1;
+  ViewCompletion reindexed_view;
+  if (!check(await_request(reindexed, request_id, &reindexed_view),
+             "receive the reindexed oversized paragraph"))
+    return 1;
+  ok &= check(reindexed_view.error == SourceError::none &&
+                  reindexed_view.lines.size() == 1 &&
+                  reindexed_view.lines[0].oversized &&
+                  reindexed_view.lines[0].byte_length == expanded_line.size() &&
+                  reindexed_view.lines[0].paragraph_summary.kind ==
+                      plainroot::editor::prototype::ParagraphSummaryKind::
+                          simple_ltr_ascii &&
+                  reindexed_view.lines[0].paragraph_summary.contains_ascii('a'),
+              "edit reindex builds summaries for new oversized paragraphs");
+  reindexed.stop();
+
   if (ok) std::cout << "large-document 256 MiB single-line checks passed\n";
   return ok ? 0 : 1;
 }

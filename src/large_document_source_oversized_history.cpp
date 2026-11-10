@@ -222,7 +222,7 @@ SourceError LargeDocumentSource::repair_merged_oversized_line_edit(
     next_oversized.insert(next_oversized.end(), oversized_lines_.begin(), first);
     if (merged_length > kMaximumLineBytes)
       next_oversized.push_back({line.line_number, first_offset, merged_length,
-                                merged_next});
+                                merged_next, {}});
     for (auto iterator = following_start;
          iterator != oversized_lines_.end(); ++iterator) {
       if (iterator->line_number <= second_line_number ||

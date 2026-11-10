@@ -165,6 +165,7 @@ SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
   if (new_line_length > kMaximumLineBytes) {
     oversized_lines_[target_index].byte_length = new_line_length;
     oversized_lines_[target_index].next_byte_offset = shifted_next;
+    oversized_lines_[target_index].paragraph_summary = {};
   } else {
     oversized_lines_.erase(oversized_lines_.begin() + target_index);
   }

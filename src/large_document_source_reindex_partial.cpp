@@ -40,6 +40,7 @@ SourceError LargeDocumentSource::restart_partial_index_after_edit(
 
   scan_offset_ = restart_offset;
   current_line_start_ = restart_offset;
+  current_line_summary_builder_.reset();
   next_line_number_ = restart_line;
   carriage_return_offset_ = 0;
   utf8_codepoint_ = 0;

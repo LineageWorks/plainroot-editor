@@ -18,6 +18,7 @@ SourceError LargeDocumentSource::reset_index_after_revert() {
 
   scan_offset_ = 0;
   current_line_start_ = 0;
+  current_line_summary_builder_.reset();
   next_line_number_ = 1;
   carriage_return_offset_ = 0;
   utf8_codepoint_ = 0;

@@ -118,7 +118,7 @@ SourceError LargeDocumentSource::repair_split_oversized_line_edit(
     if (lines == nullptr || next < start || length > next - start)
       return false;
     try {
-      lines->push_back({number, start, length, next});
+      lines->push_back({number, start, length, next, {}});
     } catch (...) {
       return false;
     }
