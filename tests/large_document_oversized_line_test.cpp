@@ -244,7 +244,7 @@ bool check_unicode_paragraph_summary(const std::filesystem::path& fixture) {
                                   ViewCompletion* completion) {
     std::uint64_t request_id = 0;
     return source.request_line_window(
-               1, 1, 1, LargeDocumentSource::kMaximumLineBytes, revision,
+               1, 1, 1, 1024, revision,
                &request_id) == RequestStatus::queued &&
            await_request(source, request_id, completion);
   };
@@ -261,6 +261,22 @@ bool check_unicode_paragraph_summary(const std::filesystem::path& fixture) {
                  completion.lines[0].paragraph_summary.script_tag ==
                      0x41726162U,
              "index retains RTL Arabic script facts for the visible slice"))
+    return false;
+  const auto& arabic_window = completion.lines[0];
+  const std::string_view shaping_context(arabic_window.shaping_context_utf8);
+  const bool context_matches_item =
+      arabic_window.shaping_context_item_offset <= shaping_context.size() &&
+      arabic_window.utf8.size() <=
+          shaping_context.size() - arabic_window.shaping_context_item_offset &&
+      shaping_context.substr(arabic_window.shaping_context_item_offset,
+                             arabic_window.utf8.size()) == arabic_window.utf8;
+  if (!check(context_matches_item &&
+                 arabic_window.shaping_context_item_offset > 0 &&
+                 arabic_window.shaping_context_item_offset +
+                         arabic_window.utf8.size() <
+                     shaping_context.size() &&
+                 shaping_context.size() <= 160 * 1024,
+             "Arabic window carries bounded matching prefix and suffix context"))
     return false;
 
   std::uint64_t edit_request = 0;
