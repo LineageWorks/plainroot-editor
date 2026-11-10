@@ -25,8 +25,9 @@ inline constexpr std::size_t kParagraphSummaryCodepointLimit = 64;
  * fixed codepoint set keeps index memory bounded even for very large files. */
 struct ParagraphSummary final {
   ParagraphSummaryKind kind = ParagraphSummaryKind::unknown;
-  /* First strong bidi direction in the full paragraph. Kept for ordinary
-   * shaping when mixed text makes the optimized uniform summary unsafe. */
+  /* First strong bidi direction in the full paragraph when no explicit bidi
+   * controls are present. Kept for ordinary shaping when mixed text makes the
+   * optimized uniform summary unsafe. */
   std::uint32_t base_direction = 0;
   std::uint32_t direction = 0;
   std::uint32_t script_tag = 0;
@@ -53,6 +54,7 @@ class ParagraphSummaryBuilder final {
   void reset() noexcept {
     ascii_candidate_ = true;
     unicode_candidate_ = true;
+    base_direction_supported_ = true;
     bytes_seen_ = 0;
     base_direction_ = 0;
     direction_ = 0;
@@ -80,8 +82,10 @@ class ParagraphSummaryBuilder final {
     }
     bytes_seen_ += utf8_length;
 
-    if (u_hasBinaryProperty(static_cast<UChar32>(codepoint),
-                                UCHAR_BIDI_CONTROL) ||
+    const bool bidi_control = u_hasBinaryProperty(
+        static_cast<UChar32>(codepoint), UCHAR_BIDI_CONTROL);
+    if (bidi_control) base_direction_supported_ = false;
+    if (bidi_control ||
         codepoint < 0x20 || (codepoint >= 0x7f && codepoint <= 0x9f) ||
         codepoint == 0x2028 || codepoint == 0x2029) {
       unicode_candidate_ = false;
@@ -140,7 +144,8 @@ class ParagraphSummaryBuilder final {
                                          : ParagraphSummaryKind::unsupported;
       return summary;
     }
-    summary.base_direction = base_direction_;
+    summary.base_direction =
+        base_direction_supported_ ? base_direction_ : 0;
     if (ascii_candidate_) {
       summary.kind = ParagraphSummaryKind::simple_ltr_ascii;
       summary.base_direction = 1;
@@ -183,6 +188,7 @@ class ParagraphSummaryBuilder final {
   std::uint32_t script_tag_ = 0;
   bool ascii_candidate_ = true;
   bool unicode_candidate_ = true;
+  bool base_direction_supported_ = true;
 };
 
 }  // namespace plainroot::editor::prototype

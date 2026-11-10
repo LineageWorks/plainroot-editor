@@ -117,6 +117,16 @@ int main() {
                 "mixed scripts preserve their first strong direction");
 
   builder.reset();
+  append(&builder, 0x2066, 3);  // LEFT-TO-RIGHT ISOLATE
+  append(&builder, 0x05d0, 2);  // Isolated Hebrew must not seed the paragraph.
+  append(&builder, 0x2069, 3);  // POP DIRECTIONAL ISOLATE
+  append(&builder, 'A', 1);
+  const auto isolated_text = builder.finish(9);
+  ok &= require(isolated_text.kind == ParagraphSummaryKind::unsupported &&
+                    isolated_text.base_direction == 0,
+                "explicit bidi controls disable the direction-only summary");
+
+  builder.reset();
   for (std::uint32_t index = 0; index < 65; ++index)
     append(&builder, 0x0621 + index, 2);
   ok &= require(builder.finish(130).kind == ParagraphSummaryKind::unsupported,
