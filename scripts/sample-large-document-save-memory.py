@@ -18,7 +18,7 @@ MARKER = re.compile(
 EXPECTED = ("same-path", "overwrite")
 
 
-def read_memory(pid: int) -> tuple[int, int] | None:
+def read_memory(pid: int) -> tuple[int, int, int, int] | None:
     root = pathlib.Path(f"/proc/{pid}")
     try:
         rollup = (root / "smaps_rollup").read_text()
@@ -29,7 +29,9 @@ def read_memory(pid: int) -> tuple[int, int] | None:
     fields: dict[str, int] = {}
     for line in rollup.splitlines():
         name, separator, rest = line.partition(":")
-        if separator and name in {"Private_Clean", "Private_Dirty"}:
+        if separator and name in {
+            "Rss", "Pss", "Private_Clean", "Private_Dirty"
+        }:
             try:
                 fields[name] = int(rest.strip().split()[0])
             except (ValueError, IndexError):
@@ -42,9 +44,54 @@ def read_memory(pid: int) -> tuple[int, int] | None:
             except (ValueError, IndexError):
                 return None
             break
-    if len(fields) != 2 or high_water is None:
+    if len(fields) != 4 or high_water is None:
         return None
-    return fields["Private_Clean"] + fields["Private_Dirty"], high_water
+    private = fields["Private_Clean"] + fields["Private_Dirty"]
+    return fields["Rss"], fields["Pss"], private, high_water
+
+
+def write_process_samples(
+    output_path: pathlib.Path,
+    interval_ms: float,
+    samples: list[tuple[int, int, int, int, int]],
+) -> pathlib.Path:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", newline="") as output:
+        writer = csv.writer(output, delimiter="\t", lineterminator="\n")
+        writer.writerow(
+            ("monotonic_ns", "elapsed_ms", "rss_kib", "pss_kib", "private_kib", "vmhwm_kib")
+        )
+        first_sample_ns = samples[0][0]
+        for now_ns, rss, pss, private, high_water in samples:
+            writer.writerow(
+                (
+                    now_ns,
+                    f"{(now_ns - first_sample_ns) / 1_000_000:.3f}",
+                    rss,
+                    pss,
+                    private,
+                    high_water,
+                )
+            )
+
+    summary_path = output_path.with_name(output_path.stem + ".summary.tsv")
+    peaks = [max(sample[index] for sample in samples) for index in range(1, 5)]
+    with summary_path.open("w", newline="") as output:
+        writer = csv.writer(output, delimiter="\t", lineterminator="\n")
+        writer.writerow(
+            (
+                "samples", "interval_ms", "duration_ms", "rss_peak_kib",
+                "pss_peak_kib", "private_peak_kib", "vmhwm_peak_kib",
+            )
+        )
+        writer.writerow(
+            (
+                len(samples), interval_ms,
+                f"{(samples[-1][0] - samples[0][0]) / 1_000_000:.3f}",
+                *peaks,
+            )
+        )
+    return summary_path
 
 
 def main() -> int:
@@ -52,6 +99,11 @@ def main() -> int:
     parser.add_argument("pid", type=int)
     parser.add_argument("log", type=pathlib.Path)
     parser.add_argument("output", type=pathlib.Path)
+    parser.add_argument(
+        "--process-output",
+        type=pathlib.Path,
+        help="also write the process-wide periodic memory sample stream",
+    )
     parser.add_argument("--interval-ms", type=float, default=25.0)
     args = parser.parse_args()
     if args.pid <= 0 or args.interval_ms <= 0:
@@ -59,7 +111,8 @@ def main() -> int:
 
     phases: dict[str, dict[str, int | None]] = {}
     pending_line = ""
-    last_memory: tuple[int, int] | None = None
+    last_memory: tuple[int, int, int, int] | None = None
+    process_samples: list[tuple[int, int, int, int, int]] = []
     try:
         with args.log.open("r", encoding="utf-8", errors="replace") as log:
             while True:
@@ -77,7 +130,11 @@ def main() -> int:
                                 f"cannot read memory for editor PID {args.pid}"
                             )
                         last_memory = memory
-                        private, high_water = memory
+                        rss, pss, private, high_water = memory
+                        if args.process_output is not None:
+                            process_samples.append(
+                                (time.monotonic_ns(), rss, pss, private, high_water)
+                            )
                         if event == "start":
                             if stage in phases:
                                 raise RuntimeError(f"duplicate start marker: {stage}")
@@ -118,8 +175,12 @@ def main() -> int:
                             break
                         continue
                 else:
-                    private, high_water = memory
+                    rss, pss, private, high_water = memory
                     last_memory = memory
+                    if args.process_output is not None:
+                        process_samples.append(
+                            (time.monotonic_ns(), rss, pss, private, high_water)
+                        )
                     for state in phases.values():
                         if state["private_end"] is None:
                             state["samples"] = int(state["samples"]) + 1
@@ -145,6 +206,18 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
+
+    if args.process_output is not None:
+        if not process_samples:
+            print("save memory sampler: no process-wide samples collected", file=sys.stderr)
+            return 1
+        summary_path = write_process_samples(
+            args.process_output, args.interval_ms, process_samples
+        )
+        print(
+            f"process_memory_samples={len(process_samples)} "
+            f"summary={summary_path}"
+        )
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="") as output:

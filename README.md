@@ -212,7 +212,8 @@ fixture size, output directory, and save-memory sampling interval with
 `PLAINROOT_LINE_WINDOW_PROFILE_MIB` (default 16),
 `PLAINROOT_LINE_WINDOW_PROFILE_DIR` (default
 `build/large-document-measurements/line-window-profile`), and
-`PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS` (default 25 ms).
+`PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS` (default 25 ms). The older
+`PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS` name remains an alias.
 Set `PLAINROOT_EDITOR_BINARY` to select a different editor executable; the
 profile summary records the resolved path. For a 30-run 256 MiB check against
 the staged editor and libraries, run from the workspace root:
@@ -249,14 +250,30 @@ the native file-chooser interaction is not measured. For each run, the script
 compares both the same-path save and the overwritten target byte-for-byte with
 the expected insertion in bounded 64 KiB chunks. It verifies the edited
 viewport, cursor, clean state after each successful save, and the fixed 6 KiB
-editable-window bound. A separate sampler reads process private memory and
-`VmHWM` from `/proc` while each save phase is active. It writes per-run data to
-`save-memory-samples.tsv`. Sampling is periodic and can miss short-lived peaks,
-so treat these memory values as observed samples rather than exact peaks. The
-profile does not measure the native file chooser, physical input, or presented
-frames. It writes per-run logs under the selected profile directory's `runs/`
-subdirectory, preserving other generated measurement fixtures. Successful
-temporary document copies are removed; copies are retained if a run fails.
+editable-window bound. One sampler reads process private memory and `VmHWM`
+from `/proc` while each save phase is active and records a process-wide RSS,
+PSS, private-memory, and `VmHWM` trace from launch through shutdown. It writes
+save-phase data to `save-memory-samples.tsv`, process samples to
+`lifetime-memory-samples.tsv`, and per-process maxima to
+`lifetime-memory-summary.tsv`; raw per-run traces and summaries remain under
+`runs/`. RSS/PSS/private values are periodic samples and can miss short-lived
+peaks. `VmHWM` is the kernel's monotonically increasing RSS high-water counter,
+read during those samples. The profile does not measure the native file
+chooser, physical input, or presented frames. It writes per-run logs under the
+selected profile directory's `runs/` subdirectory, preserving other generated
+measurement fixtures. Successful temporary document copies are removed;
+copies are retained if a run fails.
+
+The `just measure-large-document-memory` runner also records process-wide
+memory from editor launch through indexing and any configured history edits.
+Its `samples.tsv`
+contains sampled lifetime RSS/PSS/private maxima and `VmHWM`, plus sample count,
+interval, and duration. `summary.txt` reports absolute maxima and
+same-numbered empty-editor paired deltas. Set
+`PLAINROOT_MEMORY_SAMPLE_INTERVAL_MS` to change its default 25 ms interval.
+Periodic RSS/PSS/private samples may miss brief transients; the summary labels
+them as sampled peaks. The line-window UI profile above records through its
+same-path save and explicit overwrite phases.
 
 To profile interactive search cancellation, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS` to 30 (or another

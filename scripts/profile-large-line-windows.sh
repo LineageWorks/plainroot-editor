@@ -11,7 +11,7 @@ fi
 PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
-SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}"
+SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
 FIXTURE_DIR="$PROFILE_DIR/fixtures"
@@ -27,6 +27,11 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; early-index requirement must be 0 or 1\n' >&2
+  exit 2
+fi
+if ! awk -v interval="$SAMPLE_INTERVAL_MS" \
+    'BEGIN { exit (interval > 0 ? 0 : 1) }'; then
+  printf 'error: memory sampling interval must be positive\n' >&2
   exit 2
 fi
 if ((PROFILE_RUNS > 100 || PROFILE_MIB > 4096)); then
@@ -54,15 +59,24 @@ print(f"fixture={path} bytes={path.stat().st_size}")
 PY
 mkdir -p -- "$LOG_DIR"
 memory_samples="$PROFILE_DIR/save-memory-samples.tsv"
+process_memory_samples="$PROFILE_DIR/lifetime-memory-samples.tsv"
+process_memory_summary="$PROFILE_DIR/lifetime-memory-summary.tsv"
 printf '%s\n' \
   $'run\tstage\tsamples\tinterval_ms\tprivate_start_kib\tprivate_peak_kib\tprivate_end_kib\tprivate_peak_delta_kib\tvmhwm_start_kib\tvmhwm_peak_kib\tvmhwm_end_kib' \
   > "$memory_samples"
+printf '%s\n' \
+  $'run\tmonotonic_ns\telapsed_ms\trss_kib\tpss_kib\tprivate_kib\tvmhwm_kib' \
+  > "$process_memory_samples"
+printf '%s\n' \
+  $'run\tsamples\tinterval_ms\tduration_ms\trss_peak_kib\tpss_peak_kib\tprivate_peak_kib\tvmhwm_peak_kib' \
+  > "$process_memory_summary"
 
 for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   log_file="$LOG_DIR/run-$run.log"
   working_file="$LOG_DIR/document-$run.txt"
   save_as_target="$working_file.save-as-target"
   run_memory="$LOG_DIR/run-$run.memory.tsv"
+  run_process_memory="$LOG_DIR/run-$run.process-memory.tsv"
   insert_at=$((7 + EDITABLE_WINDOW_BYTES / 2 + 4))
   cp -- "$FIXTURE" "$working_file"
   printf 'external save target\n' >"$save_as_target"
@@ -73,7 +87,8 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   editor_pid=$!
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
     "$editor_pid" "$log_file" "$run_memory" \
-    --interval-ms "$SAMPLE_INTERVAL_MS" &
+    --interval-ms "$SAMPLE_INTERVAL_MS" \
+    --process-output "$run_process_memory" &
   sampler_pid=$!
   editor_status=0
   wait "$editor_pid" || editor_status=$?
@@ -90,6 +105,14 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       printf '%s\t%s\n' "$run" "$memory_row"
     done < <(tail -n +2 "$run_memory")
   } >> "$memory_samples"
+  {
+    while IFS= read -r memory_row; do
+      printf '%s\t%s\n' "$run" "$memory_row"
+    done < <(tail -n +2 "$run_process_memory")
+  } >> "$process_memory_samples"
+  process_summary_row=$(tail -n 1 "${run_process_memory%.tsv}.summary.tsv")
+  printf '%s\t%s\n' "$run" "$process_summary_row" \
+    >> "$process_memory_summary"
   if ! rg -q -F \
       'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1 save_responsiveness=1' \
       "$log_file"; then
@@ -148,7 +171,8 @@ PY
   rm -- "$save_as_target"
 done
 
-python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" "$EDITOR" <<'PY'
+python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
+    "$EDITOR" "$process_memory_samples" "$process_memory_summary" <<'PY'
 import csv
 import re
 import sys
@@ -158,6 +182,8 @@ log_dir = Path(sys.argv[1])
 fixture = Path(sys.argv[2])
 run_count = int(sys.argv[3])
 memory_path = Path(sys.argv[4])
+process_memory_path = Path(sys.argv[6])
+process_memory_summary_path = Path(sys.argv[7])
 steps = {
     name: []
     for name in (
@@ -194,6 +220,45 @@ early_requests = sum(
 )
 print(
     f"first_window_requests_during_indexing={early_requests}/{run_count}"
+)
+with process_memory_summary_path.open(newline="") as stream:
+    process_summaries = list(csv.DictReader(stream, delimiter="\t"))
+if len(process_summaries) != run_count:
+    print(
+        f"error: process memory summaries expected={run_count} "
+        f"actual={len(process_summaries)} file={process_memory_summary_path}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+for field in (
+    "duration_ms", "rss_peak_kib", "pss_peak_kib", "private_peak_kib",
+    "vmhwm_peak_kib",
+):
+    values = sorted(float(row[field]) for row in process_summaries)
+
+    def process_percentile(percentile: int) -> float:
+        index = max(0, (len(values) * percentile + 99) // 100 - 1)
+        return values[index]
+
+    print(
+        f"full_process_sampled_{field} runs={len(values)} "
+        f"p50={process_percentile(50):.3f} "
+        f"p95={process_percentile(95):.3f} "
+        f"p99={process_percentile(99):.3f} max={values[-1]:.3f}"
+    )
+with process_memory_path.open(newline="") as stream:
+    process_samples = list(csv.DictReader(stream, delimiter="\t"))
+sample_counts = sorted(
+    int(row["samples"]) for row in process_summaries
+)
+intervals = sorted(float(row["interval_ms"]) for row in process_summaries)
+print(
+    f"full_process_memory_sampling runs={run_count} "
+    f"samples_per_run_min={sample_counts[0]} "
+    f"samples_per_run_max={sample_counts[-1]} "
+    f"interval_ms={intervals[0]:.3f} "
+    f"raw_samples={len(process_samples)} "
+    "scope=periodic_samples_may_miss_short_private_or_pss_peaks"
 )
 for step, durations in steps.items():
     if len(durations) != run_count:
@@ -282,6 +347,8 @@ print(
 )
 print(f"per_run_logs={log_dir}")
 print(f"save_memory_samples={memory_path}")
+print(f"lifetime_memory_samples={process_memory_path}")
+print(f"lifetime_memory_summary={process_memory_summary_path}")
 if not target_pass:
     print("error: pooled save responsiveness exceeded the tentative target", file=sys.stderr)
     sys.exit(1)
