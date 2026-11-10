@@ -23,6 +23,10 @@ struct LargeDocumentSaveProbeState {
   std::condition_variable wait_condition;
   mutable std::mutex samples_mutex;
   std::vector<double> samples_ms;
+  std::chrono::steady_clock::time_point posted_at{};
+  std::chrono::steady_clock::time_point callback_at{};
+  bool posted_at_ready = false;
+  bool callback_at_ready = false;
 };
 
 namespace {
@@ -31,7 +35,6 @@ using Clock = std::chrono::steady_clock;
 
 struct HeartbeatTask {
   std::shared_ptr<LargeDocumentSaveProbeState> state;
-  Clock::time_point posted_at;
   bool completed = false;
 };
 
@@ -41,28 +44,56 @@ struct ReportTask {
   void* user_data = nullptr;
 };
 
+void finalize_heartbeat_locked(LargeDocumentSaveProbeState& state) {
+  if (!state.posted_at_ready || !state.callback_at_ready) return;
+
+  const double elapsed_ms = std::max(
+      0.0, std::chrono::duration<double, std::milli>(
+               state.callback_at - state.posted_at)
+               .count());
+  try {
+    state.samples_ms.push_back(elapsed_ms);
+  } catch (...) {
+    state.failed.store(true);
+  }
+  state.posted_at_ready = false;
+  state.callback_at_ready = false;
+  state.sample_pending.store(false);
+}
+
 void record_heartbeat(void* user_data) {
   auto* task = static_cast<HeartbeatTask*>(user_data);
   task->completed = true;
-  const double elapsed_ms = std::chrono::duration<double, std::milli>(
-                                Clock::now() - task->posted_at)
-                                .count();
-  try {
+  const auto callback_at = Clock::now();
+  {
     std::lock_guard lock(task->state->samples_mutex);
-    task->state->samples_ms.push_back(elapsed_ms);
-  } catch (...) {
-    task->state->failed.store(true);
+    task->state->callback_at = callback_at;
+    task->state->callback_at_ready = true;
+    finalize_heartbeat_locked(*task->state);
   }
-  task->state->sample_pending.store(false);
 }
 
 void destroy_heartbeat(void* user_data) {
   auto* task = static_cast<HeartbeatTask*>(user_data);
   if (!task->completed) {
-    task->state->sample_pending.store(false);
+    {
+      std::lock_guard lock(task->state->samples_mutex);
+      task->state->posted_at_ready = false;
+      task->state->callback_at_ready = false;
+      task->state->sample_pending.store(false);
+    }
     task->state->failed.store(true);
   }
   delete task;
+}
+
+void record_heartbeat_posted(
+    const std::shared_ptr<LargeDocumentSaveProbeState>& state) {
+  const auto posted_at = Clock::now();
+  std::lock_guard lock(state->samples_mutex);
+  state->posted_at = posted_at;
+  state->posted_at_ready = true;
+  finalize_heartbeat_locked(*state);
 }
 
 LargeDocumentSaveResponsivenessProbe::Stats summarize(
@@ -147,7 +178,7 @@ bool LargeDocumentSaveResponsivenessProbe::start(
           wait_lock.lock();
           continue;
         }
-        auto* task = new (std::nothrow) HeartbeatTask{state, Clock::now()};
+        auto* task = new (std::nothrow) HeartbeatTask{state};
         if (task == nullptr) {
           state->sample_pending.store(false);
           state->failed.store(true);
@@ -161,6 +192,10 @@ bool LargeDocumentSaveResponsivenessProbe::start(
           state->failed.store(true);
           break;
         }
+        // Start the dispatch-latency interval after the toolkit accepted the
+        // task. Keep this timestamp handshake safe if the owner thread runs
+        // and destroys the callback before post_v1 returns.
+        record_heartbeat_posted(state);
         wait_lock.lock();
       }
     });
