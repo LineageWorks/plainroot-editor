@@ -18,9 +18,9 @@ using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
-using plainroot::editor::Selection;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
+using plainroot::editor::Selection;
 
 bool check(bool condition, std::string_view message) {
   if (!condition) std::cerr << "FAIL: " << message << '\n';
@@ -145,6 +145,12 @@ int main(int argc, char** argv) {
              "long-line window backs up to and retains the whole combining "
              "grapheme"))
     return 1;
+  if (!check(accent_window.lines[0].shaping_context_is_complete_paragraph &&
+                 accent_window.lines[0].shaping_context_utf8 == grapheme_line &&
+                 accent_window.lines[0].shaping_context_item_offset ==
+                     accent_window.lines[0].window_offset,
+             "bounded complete-line context retains exact paragraph offsets"))
+    return 1;
 
   ViewCompletion zwj_window;
   if (!check(request_grapheme_window(zwj_cluster_offset + 1, &zwj_window),
@@ -156,6 +162,12 @@ int main(int argc, char** argv) {
                  zwj_window.lines[0].utf8.starts_with(zwj_cluster),
              "long-line window backs up to and retains the whole emoji ZWJ "
              "grapheme"))
+    return 1;
+  if (!check(zwj_window.lines[0].shaping_context_is_complete_paragraph &&
+                 zwj_window.lines[0].shaping_context_utf8 == grapheme_line &&
+                 zwj_window.lines[0].shaping_context_item_offset ==
+                     zwj_window.lines[0].window_offset,
+             "complete context remains stable for a later grapheme window"))
     return 1;
   grapheme_source.stop();
 

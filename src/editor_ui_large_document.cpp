@@ -101,7 +101,24 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     const auto &lines = session->viewport_lines();
     for (std::size_t index = 0; index < lines.size(); ++index) {
       const auto &line = lines[index];
-      if (line.windowed &&
+      if (line.windowed && line.shaping_context_is_complete_paragraph) {
+        plainroot_ui_text_area_paragraph_summary_v2 summary{};
+        summary.struct_size = sizeof(summary);
+        summary.summary.struct_size = sizeof(summary.summary);
+        summary.summary.kind =
+            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_COMPLETE_CONTEXT_V1;
+        summary.summary.line_start_utf8_byte = line_start;
+        auto& paragraph = summary.summary.paragraph.direction;
+        paragraph.struct_size = sizeof(paragraph);
+        paragraph.direction = line.paragraph_summary.base_direction;
+        paragraph.paragraph_byte_length = line.byte_length;
+        paragraph.source_slice_byte_offset = line.window_offset;
+        summary.shaping_context_utf8 = line.shaping_context_utf8.data();
+        summary.shaping_context_utf8_length =
+            static_cast<uint32_t>(line.shaping_context_utf8.size());
+        summary.shaping_context_item_offset = line.shaping_context_item_offset;
+        summaries.push_back(summary);
+      } else if (line.windowed &&
           line.paragraph_summary.kind ==
               prototype::ParagraphSummaryKind::simple_ltr_ascii) {
         plainroot_ui_text_area_paragraph_summary_v2 summary{};

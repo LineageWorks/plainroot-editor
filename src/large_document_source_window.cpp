@@ -53,15 +53,18 @@ SourceError LargeDocumentSource::read_line_window(
     bool line_length_known, std::uint64_t requested_offset,
     std::string *text, std::string *shaping_context,
     std::uint32_t *shaping_context_item_offset,
+    bool *shaping_context_is_complete_paragraph,
     std::uint64_t *actual_offset,
     std::int32_t *native_error) {
   if (text == nullptr || shaping_context == nullptr ||
-      shaping_context_item_offset == nullptr || actual_offset == nullptr ||
-      editable_ == nullptr)
+      shaping_context_item_offset == nullptr ||
+      shaping_context_is_complete_paragraph == nullptr ||
+      actual_offset == nullptr || editable_ == nullptr)
     return SourceError::io_error;
   text->clear();
   shaping_context->clear();
   *shaping_context_item_offset = 0;
+  *shaping_context_is_complete_paragraph = false;
   *actual_offset = 0;
   if (!line_length_known && requested_offset != 0)
     return SourceError::out_of_range;
@@ -72,10 +75,13 @@ SourceError LargeDocumentSource::read_line_window(
     return SourceError::none;
   }
 
-  std::uint64_t context_offset =
-      requested_offset > kMaximumGraphemeContextBytes
-          ? requested_offset - kMaximumGraphemeContextBytes
-          : 0;
+  const bool complete_paragraph_context =
+      line_length_known && line_length <= kMaximumShapingContextBytes;
+
+  std::uint64_t context_offset = 0;
+  if (!complete_paragraph_context &&
+      requested_offset > kMaximumGraphemeContextBytes)
+    context_offset = requested_offset - kMaximumGraphemeContextBytes;
   while (context_offset > 0) {
     char byte = 0;
     std::size_t bytes_read = 0;
@@ -94,8 +100,10 @@ SourceError LargeDocumentSource::read_line_window(
 
   constexpr std::size_t kWindowBytes = kMaximumLineBytes;
   const std::uint64_t prefix_bytes = requested_offset - context_offset;
-  const std::size_t capacity = static_cast<std::size_t>(prefix_bytes) +
-                               kWindowBytes + kWindowLookaheadBytes;
+  const std::size_t capacity = std::max(
+      static_cast<std::size_t>(prefix_bytes) + kWindowBytes +
+          kWindowLookaheadBytes,
+      complete_paragraph_context ? static_cast<std::size_t>(line_length) : 0);
   std::vector<char> buffer;
   try {
     buffer.resize(capacity);
@@ -139,7 +147,7 @@ SourceError LargeDocumentSource::read_line_window(
 
   const auto prefix_size = static_cast<std::size_t>(prefix_bytes);
   std::size_t segment_start_in_buffer = 0;
-  if (context_offset != 0 &&
+  if (context_offset != 0 && !complete_paragraph_context &&
       !latest_reset_pair(available.substr(0, prefix_size),
                          &segment_start_in_buffer))
     return SourceError::result_too_large;
@@ -190,6 +198,9 @@ SourceError LargeDocumentSource::read_line_window(
   }
   *shaping_context_item_offset = static_cast<std::uint32_t>(start_in_segment);
   *actual_offset = actual_start;
+  *shaping_context_is_complete_paragraph = complete_paragraph_context &&
+                                           segment_offset == 0 &&
+                                           content_bytes == line_length;
   return SourceError::none;
 }
 

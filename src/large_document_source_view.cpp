@@ -79,11 +79,14 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           std::string text;
           std::string shaping_context;
           std::uint32_t shaping_context_item_offset = 0;
+          bool shaping_context_is_complete_paragraph = false;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
               indexed.byte_offset, indexed.byte_length, true,
               request.window_offset, &text, &shaping_context,
-              &shaping_context_item_offset, &actual_offset, &native_error);
+              &shaping_context_item_offset,
+              &shaping_context_is_complete_paragraph, &actual_offset,
+              &native_error);
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
@@ -108,6 +111,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.shaping_context_utf8 = std::move(shaping_context);
           view_line.shaping_context_item_offset =
               shaping_context_item_offset;
+          view_line.shaping_context_is_complete_paragraph =
+              shaping_context_is_complete_paragraph;
           completion->lines.push_back(std::move(view_line));
           window_found = true;
         } else {
@@ -134,10 +139,13 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           std::string text;
           std::string shaping_context;
           std::uint32_t shaping_context_item_offset = 0;
+          bool shaping_context_is_complete_paragraph = false;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
               current_line_start_, 0, false, 0, &text, &shaping_context,
-              &shaping_context_item_offset, &actual_offset, &native_error);
+              &shaping_context_item_offset,
+              &shaping_context_is_complete_paragraph, &actual_offset,
+              &native_error);
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
@@ -148,6 +156,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.document_byte_offset = current_line_start_;
           view_line.utf8 = std::move(text);
           view_line.windowed = true;
+          view_line.shaping_context_is_complete_paragraph =
+              shaping_context_is_complete_paragraph;
           completion->lines.push_back(std::move(view_line));
           window_found = true;
         } else {

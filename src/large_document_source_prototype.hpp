@@ -104,6 +104,7 @@ struct ViewLine final {
   ParagraphSummary paragraph_summary;
   std::string shaping_context_utf8;
   std::uint32_t shaping_context_item_offset = 0;
+  bool shaping_context_is_complete_paragraph = false;
 };
 
 struct ViewCompletion final {
@@ -372,6 +373,7 @@ private:
                                std::string *text,
                                std::string *shaping_context,
                                std::uint32_t *shaping_context_item_offset,
+                               bool *shaping_context_is_complete_paragraph,
                                std::uint64_t *actual_offset,
                                std::int32_t *native_error);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);

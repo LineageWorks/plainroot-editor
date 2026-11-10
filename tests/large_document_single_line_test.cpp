@@ -204,6 +204,10 @@ int main(int argc, char** argv) {
                              [](char value) { return value == 'x'; }),
              "middle window is bounded and matches the 256 MiB source"))
     return 1;
+  if (!check(!window.lines[0].shaping_context_is_complete_paragraph &&
+                 window.lines[0].shaping_context_utf8.size() <= 160U * 1024U,
+             "oversized paragraph context stays bounded and marked partial"))
+    return 1;
 
   const std::uint64_t inserted_offset =
       window.lines[0].document_byte_offset + window.lines[0].window_offset + 4;
