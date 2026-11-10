@@ -365,6 +365,22 @@ if get_option('build_large_document_prototype')
     timeout: 45,
   )
 
+  large_document_early_line_window_test = executable(
+    'plainroot-editor-large-document-early-line-window-test',
+    large_document_source_files + [
+      'tests/large_document_early_line_window_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document early editable window during line indexing',
+    large_document_early_line_window_test,
+    args: [meson.current_build_dir()],
+    timeout: 180,
+  )
+
   large_document_save_race_test = executable(
     'plainroot-editor-large-document-save-race-test',
     large_document_source_files + [

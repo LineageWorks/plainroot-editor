@@ -313,7 +313,6 @@ void LargeDocumentSource::worker_main() {
       const auto request_ready = [this](const Request &candidate) {
         if (candidate.kind == Request::Kind::view) {
           const bool current_row_is_placeholder =
-              candidate.first_line == next_line_number_ &&
               scan_offset_ >= current_line_start_ &&
               scan_offset_ - current_line_start_ > kMaximumLineBytes &&
               utf8_remaining_ == 0;
@@ -322,11 +321,16 @@ void LargeDocumentSource::worker_main() {
           if (candidate.window_line != 0) {
             return progress_.index_complete
                        ? candidate.window_line <= progress_.known_line_starts
-                       : candidate.window_line <= completed_line_count;
+                       : candidate.window_line <= completed_line_count ||
+                             (candidate.window_line == next_line_number_ &&
+                              candidate.window_offset == 0 &&
+                              current_row_is_placeholder);
           }
           return candidate.document_revision != document_revision_ ||
                  candidate.first_line <= completed_line_count ||
-                 current_row_is_placeholder || progress_.index_complete;
+                 (candidate.first_line == next_line_number_ &&
+                  current_row_is_placeholder) ||
+                 progress_.index_complete;
         }
         if (candidate.kind == Request::Kind::replace) {
           const bool within_scanned_bytes =
