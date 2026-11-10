@@ -308,12 +308,31 @@ bool EditorUi::build(std::string* error) {
   }
   (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
 
+  auto* status_row = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
   const char* ready = _("Ready.");
   status_label_ = plainroot_ui_label_create_v1(
       context_, ready, length(ready),
-      PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
-  if (status_label_ == nullptr || !append(content, status_label_, error))
+      PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 1.0F);
+  const char* cancel_clipboard_name = _("Cancel clipboard transfer");
+  cancel_clipboard_button_ = plainroot_ui_button_create_v1(
+      context_, _("Cancel"), length(_("Cancel")), 0.0F,
+      button_activated, this);
+  if (status_row == nullptr || status_label_ == nullptr ||
+      cancel_clipboard_button_ == nullptr ||
+      plainroot_ui_button_set_style_v1(
+          cancel_clipboard_button_, PLAINROOT_UI_BUTTON_STYLE_TEXT) !=
+          PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_accessible_name_v1(
+          cancel_clipboard_button_, cancel_clipboard_name,
+          length(cancel_clipboard_name)) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_widget_set_text_direction_v1(status_row, text_direction_) !=
+          PLAINROOT_UI_RESULT_OK ||
+      !append(content, status_row, error) ||
+      !append(status_row, status_label_, error) ||
+      !append(status_row, cancel_clipboard_button_, error))
     return false;
+  (void)plainroot_ui_widget_set_visible_v1(cancel_clipboard_button_, 0);
 
   if (!build_prompt_dialog(error) || !build_find_dialog(error) ||
       !build_unsaved_dialog(error))

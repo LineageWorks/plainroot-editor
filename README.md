@@ -356,11 +356,18 @@ highlighting only the current bounded viewport; Delete, Backspace, text input,
 Enter, and paste (up to the 1 MiB edit-operation bound) can replace that
 document-wide range through the editor's source.
 Home and End move to the current window's boundaries. Pointer selection
-remains within the visible text. Copy and cut for off-screen selections,
-pointer selection across windows, and edits spanning physical lines remain
-unavailable; those copy/cut shortcuts are consumed without copying or removing
-only the visible portion. The preview supports bounded undo/redo and streams
-saves through `plainroot-core`'s atomic writer. A
+remains within the visible text. Copy and cut can stream selected off-screen
+bytes to the clipboard without assembling the selection in memory. While the
+selection is being prepared, a Cancel button appears beside the status text;
+Escape also cancels while the text area has focus, and Ctrl+Tab moves keyboard
+focus to the Cancel button. Cancelled or incomplete
+streams are never registered with the toolkit clipboard. Cut removes the
+selection only after the toolkit accepts clipboard ownership. One clipboard
+preparation can run at a time across open documents; cancellation ends when
+the completed file-backed selection is handed to the toolkit. Pointer
+selection across windows and edits spanning physical lines remain unavailable.
+The preview supports bounded undo/redo and streams saves through
+`plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
 to the opened source object itself block saving until it is reopened. Save As

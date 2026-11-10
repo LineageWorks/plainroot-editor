@@ -34,7 +34,9 @@ bool EditorUi::current_large_document_busy() const {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (const auto *large = active_large_document(); large != nullptr)
     return large->operation_pending() || large->save_pending() ||
-           large->search_pending();
+           large->search_pending() || large->stream_pending() ||
+           (active_open_document_ != nullptr &&
+            active_open_document_->pending_large_clipboard_fd >= 0);
 #endif
   return false;
 }
@@ -135,6 +137,12 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     close_folder();
     return;
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (widget == cancel_clipboard_button_) {
+    cancel_large_document_clipboard();
+    return;
+  }
+#endif
   if (widget == file_navigation_button_) {
     toggle_file_navigation();
     return;
@@ -324,7 +332,9 @@ int EditorUi::close_requested(void* user_data,
       [](const auto &document) {
         return document->large_document != nullptr &&
                (document->large_document->operation_pending() ||
-                document->large_document->save_pending());
+                document->large_document->save_pending() ||
+                document->large_document->stream_pending() ||
+                document->pending_large_clipboard_fd >= 0);
       });
   if (pending_large_operation != self->open_documents_.end()) {
     self->set_status(_("Please wait for the current file operation to finish."));

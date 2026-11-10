@@ -777,6 +777,34 @@ msgstr "تم إلغاء البحث."
 msgid "Wait for indexing to finish before moving to the end of this long line."
 msgstr "انتظر حتى يكتمل الفهرس قبل الانتقال إلى نهاية هذا السطر الطويل."
 
+#: src/editor_ui.cpp:317
+msgid "Cancel clipboard transfer"
+msgstr "إلغاء نقل الحافظة"
+
+#: src/editor_ui_large_document_clipboard.cpp:102
+msgid "Preparing clipboard transfer…"
+msgstr "جارٍ تجهيز بيانات الحافظة…"
+
+#: src/editor_ui_large_document_clipboard.cpp:113
+msgid "Unable to cancel clipboard transfer."
+msgstr "تعذّر إلغاء نقل الحافظة."
+
+#: src/editor_ui_large_document_clipboard.cpp:119
+msgid "Cancelling clipboard transfer…"
+msgstr "جارٍ إلغاء نقل الحافظة…"
+
+#: src/editor_ui_large_document_clipboard.cpp:120
+msgid "Clipboard transfer is finishing."
+msgstr "جارٍ إكمال نقل الحافظة."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Copy cancelled."
+msgstr "تم إلغاء النسخ."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Cut cancelled."
+msgstr "تم إلغاء القص."
+
 #~ msgid "Search and replace are not available in large document preview yet."
 #~ msgstr "البحث والاستبدال غير متاحين بعد في وضع معاينة المستندات الكبيرة."
 

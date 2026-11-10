@@ -2,6 +2,7 @@
 
 #include <plainroot/i18n/i18n.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdlib>
@@ -71,7 +72,11 @@ bool EditorUi::queue_large_document_clipboard(bool cut) {
   auto *session = active_large_document();
   auto *opened = active_open_document_;
   if (session == nullptr || opened == nullptr ||
-      opened->pending_large_clipboard_fd >= 0 || session->stream_pending()) {
+      std::any_of(open_documents_.begin(), open_documents_.end(),
+                  [](const auto &document) {
+                    return document->pending_large_clipboard_fd >= 0;
+                  }) ||
+      session->stream_pending()) {
     set_status(fail_message);
     return false;
   }
@@ -92,9 +97,44 @@ bool EditorUi::queue_large_document_clipboard(bool cut) {
   opened->pending_large_clipboard_fd = fd;
   opened->pending_large_clipboard_bytes = byte_length;
   opened->pending_large_clipboard_cut = cut;
-  (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
-  set_status(_("Please wait for the current file operation to finish."));
+  opened->pending_large_clipboard_cancel_requested = false;
+  update_large_document_clipboard_cancel_control();
+  set_status(_("Preparing clipboard transfer…"));
   return true;
+}
+
+void EditorUi::cancel_large_document_clipboard() {
+  for (const auto &document : open_documents_) {
+    if (document->pending_large_clipboard_fd < 0 ||
+        document->pending_large_clipboard_cancel_requested)
+      continue;
+    auto *session = document->large_document.get();
+    if (session == nullptr) {
+      set_status(_("Unable to cancel clipboard transfer."));
+      return;
+    }
+    const bool worker_cancelled = session->cancel_stream();
+    document->pending_large_clipboard_cancel_requested = true;
+    update_large_document_clipboard_cancel_control();
+    set_status(worker_cancelled ? _("Cancelling clipboard transfer…")
+                               : _("Clipboard transfer is finishing."));
+    return;
+  }
+}
+
+void EditorUi::update_large_document_clipboard_cancel_control() {
+  if (cancel_clipboard_button_ == nullptr) return;
+  const auto pending = std::find_if(
+      open_documents_.begin(), open_documents_.end(), [](const auto &document) {
+        return document->pending_large_clipboard_fd >= 0;
+      });
+  const bool transfer_pending = pending != open_documents_.end();
+  const bool can_cancel =
+      transfer_pending && !(*pending)->pending_large_clipboard_cancel_requested;
+  (void)plainroot_ui_widget_set_visible_v1(cancel_clipboard_button_,
+                                           transfer_pending ? 1 : 0);
+  (void)plainroot_ui_widget_set_enabled_v1(cancel_clipboard_button_,
+                                           can_cancel ? 1 : 0);
 }
 
 void EditorUi::complete_large_document_clipboard(
@@ -103,11 +143,16 @@ void EditorUi::complete_large_document_clipboard(
   const int fd = opened.pending_large_clipboard_fd;
   const std::uint64_t expected_bytes = opened.pending_large_clipboard_bytes;
   const bool was_cut = opened.pending_large_clipboard_cut;
+  const bool cancellation_requested =
+      opened.pending_large_clipboard_cancel_requested;
   opened.pending_large_clipboard_fd = -1;
   opened.pending_large_clipboard_bytes = 0;
   opened.pending_large_clipboard_cut = false;
+  opened.pending_large_clipboard_cancel_requested = false;
+  update_large_document_clipboard_cancel_control();
 
-  bool clipboard_ready = update.stream_succeeded && fd >= 0 &&
+  bool clipboard_ready = !cancellation_requested && update.stream_succeeded &&
+                         fd >= 0 &&
                          application_ != nullptr &&
                          update.stream_bytes_written == expected_bytes;
   if (clipboard_ready) {
@@ -120,17 +165,20 @@ void EditorUi::complete_large_document_clipboard(
     close(fd);
 
   if (!clipboard_ready) {
-    if (is_active) {
-      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
-      set_status(was_cut ? _("Unable to cut the selection.")
-                         : _("Unable to copy the selection."));
+    if (is_active || cancellation_requested) {
+      if (cancellation_requested ||
+          update.source_error == prototype::SourceError::cancelled) {
+        set_status(was_cut ? _("Cut cancelled.") : _("Copy cancelled."));
+      } else {
+        set_status(was_cut ? _("Unable to cut the selection.")
+                           : _("Unable to copy the selection."));
+      }
     }
     return;
   }
 
   if (!was_cut) {
     if (is_active) {
-      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
       set_status(_("Selection copied."));
     }
     return;
@@ -143,7 +191,6 @@ void EditorUi::complete_large_document_clipboard(
     return;
   }
   if (is_active) {
-    (void)plainroot_ui_widget_set_enabled_v1(text_area_, 1);
     set_status(_("Unable to cut the selection."));
   }
 }

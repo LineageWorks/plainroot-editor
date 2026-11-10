@@ -130,7 +130,9 @@ void EditorUi::request_close_open_document(std::uint64_t id) {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (state->large_document != nullptr &&
       (state->large_document->operation_pending() ||
-       state->large_document->save_pending())) {
+       state->large_document->save_pending() ||
+       state->large_document->stream_pending() ||
+       state->pending_large_clipboard_fd >= 0)) {
     set_status(_("Please wait for the current file operation to finish."));
     return;
   }

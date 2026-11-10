@@ -797,6 +797,34 @@ msgstr ""
 "Warten Sie, bis die Indizierung abgeschlossen ist, bevor Sie zum Ende dieser "
 "langen Zeile springen."
 
+#: src/editor_ui.cpp:317
+msgid "Cancel clipboard transfer"
+msgstr "Zwischenablageübertragung abbrechen"
+
+#: src/editor_ui_large_document_clipboard.cpp:102
+msgid "Preparing clipboard transfer…"
+msgstr "Zwischenablage wird vorbereitet…"
+
+#: src/editor_ui_large_document_clipboard.cpp:113
+msgid "Unable to cancel clipboard transfer."
+msgstr "Die Zwischenablageübertragung kann nicht abgebrochen werden."
+
+#: src/editor_ui_large_document_clipboard.cpp:119
+msgid "Cancelling clipboard transfer…"
+msgstr "Zwischenablageübertragung wird abgebrochen…"
+
+#: src/editor_ui_large_document_clipboard.cpp:120
+msgid "Clipboard transfer is finishing."
+msgstr "Die Zwischenablageübertragung wird abgeschlossen."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Copy cancelled."
+msgstr "Kopieren abgebrochen."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Cut cancelled."
+msgstr "Ausschneiden abgebrochen."
+
 #~ msgid "Search and replace are not available in large document preview yet."
 #~ msgstr ""
 #~ "Suchen und Ersetzen sind in der Vorschau großer Dokumente noch nicht "

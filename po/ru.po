@@ -781,6 +781,34 @@ msgstr "Поиск отменён."
 msgid "Wait for indexing to finish before moving to the end of this long line."
 msgstr "Дождитесь завершения индексирования, прежде чем перейти к концу этой длинной строки."
 
+#: src/editor_ui.cpp:317
+msgid "Cancel clipboard transfer"
+msgstr "Отменить передачу в буфер обмена"
+
+#: src/editor_ui_large_document_clipboard.cpp:102
+msgid "Preparing clipboard transfer…"
+msgstr "Подготовка данных буфера обмена…"
+
+#: src/editor_ui_large_document_clipboard.cpp:113
+msgid "Unable to cancel clipboard transfer."
+msgstr "Не удалось отменить передачу в буфер обмена."
+
+#: src/editor_ui_large_document_clipboard.cpp:119
+msgid "Cancelling clipboard transfer…"
+msgstr "Отмена передачи в буфер обмена…"
+
+#: src/editor_ui_large_document_clipboard.cpp:120
+msgid "Clipboard transfer is finishing."
+msgstr "Передача в буфер обмена завершается."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Copy cancelled."
+msgstr "Копирование отменено."
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Cut cancelled."
+msgstr "Вырезание отменено."
+
 #~ msgid "Search and replace are not available in large document preview yet."
 #~ msgstr ""
 #~ "Поиск и замена пока недоступны в предварительном режиме для больших "

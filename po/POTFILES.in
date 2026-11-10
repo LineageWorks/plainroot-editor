@@ -13,4 +13,5 @@ src/editor_ui_menu.cpp
 src/editor_ui_search.cpp
 src/main.cpp
 src/editor_ui_large_document.cpp
+src/editor_ui_large_document_clipboard.cpp
 src/editor_ui_large_document_input.cpp

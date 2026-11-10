@@ -778,3 +778,31 @@ msgstr ""
 #: src/editor_ui_large_document_input.cpp:117
 msgid "Wait for indexing to finish before moving to the end of this long line."
 msgstr ""
+
+#: src/editor_ui.cpp:317
+msgid "Cancel clipboard transfer"
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:102
+msgid "Preparing clipboard transfer…"
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:113
+msgid "Unable to cancel clipboard transfer."
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:119
+msgid "Cancelling clipboard transfer…"
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:120
+msgid "Clipboard transfer is finishing."
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Copy cancelled."
+msgstr ""
+
+#: src/editor_ui_large_document_clipboard.cpp:170
+msgid "Cut cancelled."
+msgstr ""

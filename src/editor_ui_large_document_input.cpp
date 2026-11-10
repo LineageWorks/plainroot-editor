@@ -65,6 +65,19 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  if (self->active_open_document_ != nullptr &&
+      self->active_open_document_->pending_large_clipboard_fd >= 0) {
+    if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
+        event->key == PLAINROOT_UI_KEY_ESCAPE) {
+      *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+      self->cancel_large_document_clipboard();
+    } else if (!(event->key == PLAINROOT_UI_KEY_TAB &&
+                 ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 ||
+                  (event->modifiers & PLAINROOT_UI_MODIFIER_CONTROL) != 0))) {
+      *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+    }
+    return PLAINROOT_UI_RESULT_OK;
+  }
   if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
     session->clear_document_selection();
     return PLAINROOT_UI_RESULT_OK;

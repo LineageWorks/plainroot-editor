@@ -115,6 +115,7 @@ class EditorUi final {
     int pending_large_clipboard_fd = -1;
     std::uint64_t pending_large_clipboard_bytes = 0;
     bool pending_large_clipboard_cut = false;
+    bool pending_large_clipboard_cancel_requested = false;
     bool pending_large_clipboard_cut_edit = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_first_view_started_at;
@@ -351,6 +352,8 @@ class EditorUi final {
   void finish_initial_large_document_open();
   void dispatch_large_document_completions();
   bool queue_large_document_clipboard(bool cut);
+  void cancel_large_document_clipboard();
+  void update_large_document_clipboard_cancel_control();
   void complete_large_document_clipboard(
       OpenDocument& opened, const prototype::SessionUpdate& update);
   void update_large_document_interaction_profile(
@@ -501,6 +504,7 @@ class EditorUi final {
       recovery_draft_close_ids_;
   std::vector<DraftStore::Entry> recovery_drafts_;
   plainroot_ui_widget* status_label_ = nullptr;
+  plainroot_ui_widget* cancel_clipboard_button_ = nullptr;
   plainroot_ui_widget* undo_button_ = nullptr;
   plainroot_ui_widget* redo_button_ = nullptr;
   plainroot_ui_widget* find_button_ = nullptr;

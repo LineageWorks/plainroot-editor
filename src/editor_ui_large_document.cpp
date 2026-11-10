@@ -32,6 +32,11 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  if (self->active_open_document_ != nullptr &&
+      self->active_open_document_->pending_large_clipboard_fd >= 0) {
+    *handled = 1;
+    return PLAINROOT_UI_RESULT_OK;
+  }
   std::size_t anchor = 0;
   std::size_t cursor = 0;
   if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==

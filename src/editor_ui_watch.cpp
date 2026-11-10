@@ -163,8 +163,12 @@ void EditorUi::dispatch_file_watch_events() {
     active_open_document_->file_watch_available = false;
   if ((events & kFileWatchChanged) != 0)
     active_open_document_->external_change_detected = true;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (events != 0 &&
       !active_open_document_->large_document_initial_view_pending)
+#else
+  if (events != 0)
+#endif
     update_status_position();
 
   if (pending_file_watch_events_.load() != 0)
