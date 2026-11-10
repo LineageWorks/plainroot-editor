@@ -49,6 +49,24 @@ int main() {
                 "Latin letter insertion preserves the ASCII line-start rule");
 
   builder.reset();
+  append(&builder, '!', 1);
+  append(&builder, 'A', 1);
+  const auto punctuation_leading_ascii = builder.finish(2);
+  ok &= require(punctuation_leading_ascii.kind ==
+                        ParagraphSummaryKind::uniform_unicode &&
+                    punctuation_leading_ascii.base_direction == 1 &&
+                    punctuation_leading_ascii.script_tag == 0x4c61746e,
+                "ASCII fast path preserves direction and script after punctuation");
+
+  builder.reset();
+  append(&builder, 'A', 1);
+  append(&builder, 0x7f, 1);
+  const auto ascii_control = builder.finish(2);
+  ok &= require(ascii_control.kind == ParagraphSummaryKind::unsupported &&
+                    ascii_control.base_direction == 1,
+                "ASCII controls remain unsupported while retaining base direction");
+
+  builder.reset();
   append(&builder, 0x0645, 2);  // meem
   append(&builder, 0x0631, 2);  // reh
   append(&builder, 0x062d, 2);  // hah

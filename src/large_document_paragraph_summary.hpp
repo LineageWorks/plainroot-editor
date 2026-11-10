@@ -71,6 +71,10 @@ class ParagraphSummaryBuilder final {
       unicode_candidate_ = false;
       return;
     }
+    if (utf8_length == 1 && codepoint <= 0x7f) {
+      append_ascii_codepoint(codepoint);
+      return;
+    }
     if (bytes_seen_ == 0 && !is_latin_letter(codepoint))
       ascii_candidate_ = false;
     if (codepoint < 0x20 || codepoint > 0x7e)
@@ -165,6 +169,46 @@ class ParagraphSummaryBuilder final {
   }
 
  private:
+  void append_ascii_codepoint(std::uint32_t codepoint) noexcept {
+    if (bytes_seen_ == 0 && !is_latin_letter(codepoint))
+      ascii_candidate_ = false;
+    if (codepoint < 0x20 || codepoint > 0x7e)
+      ascii_candidate_ = false;
+    if (ascii_candidate_) {
+      const std::size_t bit = codepoint - 0x20;
+      printable_ascii_characters_[bit / 64] |=
+          std::uint64_t{1} << (bit % 64);
+    }
+    ++bytes_seen_;
+
+    if (codepoint < 0x20 || codepoint == 0x7f) {
+      unicode_candidate_ = false;
+      return;
+    }
+    if (is_latin_letter(codepoint)) {
+      if (base_direction_ == 0) base_direction_ = 1;
+      if (direction_ != 0 && direction_ != 1)
+        unicode_candidate_ = false;
+      direction_ = 1;
+      constexpr std::uint32_t kLatinScriptTag = 0x4c61746e;  // Latn
+      if (script_tag_ != 0 && script_tag_ != kLatinScriptTag)
+        unicode_candidate_ = false;
+      script_tag_ = kLatinScriptTag;
+    }
+
+    const auto begin = codepoints_.begin();
+    const auto end = begin + static_cast<std::ptrdiff_t>(codepoint_count_);
+    const auto position = std::lower_bound(begin, end, codepoint);
+    if (position != end && *position == codepoint) return;
+    if (codepoint_count_ == codepoints_.size()) {
+      unicode_candidate_ = false;
+      return;
+    }
+    std::move_backward(position, end, end + 1);
+    *position = codepoint;
+    ++codepoint_count_;
+  }
+
   static bool is_latin_letter(std::uint32_t value) noexcept {
     return (value >= 'A' && value <= 'Z') ||
            (value >= 'a' && value <= 'z');
