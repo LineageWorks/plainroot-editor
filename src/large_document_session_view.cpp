@@ -1,4 +1,5 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_grapheme.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -24,26 +25,6 @@ bool add_document_offset_u64(std::uint64_t base, std::uint64_t delta,
     return false;
   *result = base + delta;
   return true;
-}
-
-bool is_utf8_continuation(char value) {
-  return (static_cast<unsigned char>(value) & 0xc0U) == 0x80U;
-}
-
-std::size_t next_codepoint_boundary(std::string_view text,
-                                    std::size_t offset) {
-  if (offset >= text.size()) return text.size();
-  ++offset;
-  while (offset < text.size() && is_utf8_continuation(text[offset])) ++offset;
-  return offset;
-}
-
-std::size_t previous_codepoint_boundary(std::string_view text,
-                                        std::size_t offset) {
-  if (offset == 0) return 0;
-  --offset;
-  while (offset > 0 && is_utf8_continuation(text[offset])) --offset;
-  return offset;
 }
 
 void enforce_editable_line_limit(ViewLine *line) noexcept {
@@ -362,9 +343,29 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
         pending_document_cursor_line_ = target->line_number;
       }
       if (pending_window_selection_step_ != 0) {
-        const std::size_t stepped_cursor = pending_window_selection_step_ > 0
-            ? next_codepoint_boundary(viewport_text_, selection_.cursor)
-            : previous_codepoint_boundary(viewport_text_, selection_.cursor);
+        std::size_t line_view_start = 0;
+        const ViewLine *selection_line = nullptr;
+        for (const ViewLine &line : lines_) {
+          const std::size_t line_view_end =
+              line_view_start + display_bytes(line);
+          if (line.line_number == pending_document_cursor_line_ &&
+              selection_.cursor >= line_view_start &&
+              selection_.cursor <= line_view_end) {
+            selection_line = &line;
+            break;
+          }
+          line_view_start = line_view_end + 1;
+        }
+        if (selection_line == nullptr || !selection_line->windowed ||
+            selection_.cursor - line_view_start > selection_line->utf8.size())
+          return false;
+        std::size_t line_cursor = 0;
+        const std::size_t line_offset = selection_.cursor - line_view_start;
+        if (!detail::adjacent_grapheme_boundary(
+                selection_line->utf8, line_offset,
+                pending_window_selection_step_, &line_cursor))
+          return false;
+        const std::size_t stepped_cursor = line_view_start + line_cursor;
         std::uint64_t document_cursor = 0;
         if (stepped_cursor != selection_.cursor &&
             map_view_offset(stepped_cursor, &document_cursor)) {

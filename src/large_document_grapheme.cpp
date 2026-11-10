@@ -5,6 +5,8 @@
 #include <unicode/utext.h>
 #include <unicode/utf8.h>
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
 
 namespace plainroot::editor::prototype::detail {
@@ -53,6 +55,27 @@ bool grapheme_boundaries(std::string_view utf8,
   }
   return !boundaries->empty() && boundaries->front() == 0 &&
          boundaries->back() == utf8.size();
+}
+
+bool adjacent_grapheme_boundary(std::string_view utf8, std::size_t offset,
+                                int direction, std::size_t *boundary) {
+  if (boundary == nullptr || offset > utf8.size() ||
+      (direction != -1 && direction != 1))
+    return false;
+  std::vector<std::size_t> boundaries;
+  if (!grapheme_boundaries(utf8, &boundaries))
+    return false;
+
+  if (direction > 0) {
+    const auto next = std::upper_bound(boundaries.begin(), boundaries.end(),
+                                       offset);
+    *boundary = next == boundaries.end() ? offset : *next;
+  } else {
+    const auto current =
+        std::lower_bound(boundaries.begin(), boundaries.end(), offset);
+    *boundary = current == boundaries.begin() ? 0 : *std::prev(current);
+  }
+  return true;
 }
 
 bool is_grapheme_context_reset(std::uint32_t codepoint) {

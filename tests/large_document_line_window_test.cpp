@@ -159,6 +159,67 @@ int main(int argc, char** argv) {
     return 1;
   grapheme_source.stop();
 
+  const std::filesystem::path navigation_path =
+      std::filesystem::path(argv[1]) / "large-document-grapheme-navigation.txt";
+  std::string navigation_line(LargeDocumentSource::kMaximumLineBytes - 1, 'x');
+  navigation_line.append("e\xcc\x81");
+  navigation_line.append(8192, 'y');
+  {
+    std::ofstream output(navigation_path,
+                         std::ios::binary | std::ios::trunc);
+    output << navigation_line;
+    if (!output.good())
+      return 1;
+  }
+  LargeDocumentSession navigation_session(navigation_path.string(), nullptr,
+                                          nullptr);
+  if (!check(navigation_session.start(), "start grapheme navigation session") ||
+      !check(wait_for_update(navigation_session, [&] {
+               return navigation_session.viewport_ready() &&
+                      !navigation_session.viewport_pending();
+             }),
+             "load the grapheme navigation viewport"))
+    return 1;
+  navigation_session.set_selection({0, 0});
+  if (!check(navigation_session.navigate_line_window(0, 0) ==
+                 RequestStatus::queued,
+             "materialize the first grapheme navigation window"))
+    return 1;
+  if (!check(wait_for_update(navigation_session, [&] {
+               return !navigation_session.viewport_pending() &&
+                      navigation_session.viewport_text() != "\xe2\x80\xa6";
+             }),
+             "load the first grapheme navigation window"))
+    return 1;
+  const std::string first_navigation_window =
+      navigation_session.viewport_text();
+  const std::size_t first_navigation_end = first_navigation_window.size();
+  navigation_session.set_selection(
+      {first_navigation_end, first_navigation_end});
+  DocumentSelection navigation_anchor;
+  if (!check(navigation_session.document_selection(&navigation_anchor) &&
+                 navigation_anchor.cursor == first_navigation_end,
+             "map the grapheme navigation anchor"))
+    return 1;
+  if (!check(navigation_session.navigate_line_window(
+                 first_navigation_end, 1, true) == RequestStatus::queued,
+             "extend selection over a grapheme at the window edge"))
+    return 1;
+  if (!check(wait_for_update(navigation_session, [&] {
+               return !navigation_session.viewport_pending() &&
+                      navigation_session.viewport_text() !=
+                          first_navigation_window;
+             }),
+             "load the next grapheme navigation window"))
+    return 1;
+  DocumentSelection navigation_result;
+  if (!check(navigation_session.document_selection(&navigation_result) &&
+                 navigation_result.anchor == navigation_anchor.cursor &&
+                 navigation_result.cursor == first_navigation_end + 3 &&
+                 navigation_session.selection().cursor == 3,
+             "cross-window selection advances over the whole combining grapheme"))
+    return 1;
+
   const std::filesystem::path path =
       std::filesystem::path(argv[1]) / "large-document-line-window.txt";
   std::string long_line = "x";
