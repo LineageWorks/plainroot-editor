@@ -10,6 +10,8 @@
 #include <fstream>
 #include <iostream>
 #include <string_view>
+#include <sys/stat.h>
+#include <thread>
 #include <utility>
 #include <unistd.h>
 
@@ -29,6 +31,7 @@ struct FixtureFiles final {
   std::filesystem::path source;
   std::filesystem::path saved;
   std::filesystem::path selection_export;
+  std::filesystem::path selection_cancel;
   std::filesystem::path unsupported_summary;
   std::filesystem::path reindexed_summary;
 
@@ -37,6 +40,7 @@ struct FixtureFiles final {
     std::filesystem::remove(source, ignored);
     std::filesystem::remove(saved, ignored);
     std::filesystem::remove(selection_export, ignored);
+    std::filesystem::remove(selection_cancel, ignored);
     std::filesystem::remove(unsupported_summary, ignored);
     std::filesystem::remove(reindexed_summary, ignored);
   }
@@ -141,7 +145,8 @@ bool files_equal_bounded(const std::filesystem::path& left_path,
 
 bool verify_large_document_selection_export(
     const std::filesystem::path& source_path,
-    const std::filesystem::path& export_path) {
+    const std::filesystem::path& export_path,
+    const std::filesystem::path& cancel_path) {
   LargeDocumentSession session(source_path.string(), nullptr, nullptr);
   if (!session.start()) {
     std::cerr << "FAIL: start the 256 MiB editor session for clipboard export\n";
@@ -232,7 +237,6 @@ bool verify_large_document_selection_export(
     }
     (void)session.wait_for_update(10ms);
   }
-  session.stop();
   const int close_result = close(export_fd);
   const bool byte_exact = close_result == 0 &&
                           files_equal_bounded(source_path, export_path);
@@ -240,7 +244,56 @@ bool verify_large_document_selection_export(
   if (!stream_finished || !stream_succeeded ||
       stream_bytes_written != progress.source_size_bytes || !byte_exact ||
       session.stream_pending()) {
-    std::cerr << "FAIL: select-all clipboard export did not preserve all large-file bytes\n";
+    std::cerr << "FAIL: select-all clipboard export did not preserve all "
+                 "large-file bytes\n";
+    session.stop();
+    return false;
+  }
+
+  std::filesystem::remove(cancel_path, ignored);
+  const int cancel_fd =
+      open(cancel_path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (cancel_fd < 0) {
+    session.stop();
+    std::cerr << "FAIL: create the large-document cancellation spool file\n";
+    return false;
+  }
+
+  exported_size = 0;
+  if (session.stream_document_selection(cancel_fd, &exported_size) !=
+          RequestStatus::queued ||
+      exported_size != progress.source_size_bytes || !session.stream_pending()) {
+    close(cancel_fd);
+    session.stop();
+    std::cerr << "FAIL: queue the cancellable select-all stream\n";
+    return false;
+  }
+
+  bool partial_output_observed = false;
+  const auto partial_deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < partial_deadline) {
+    struct stat info {};
+    if (fstat(cancel_fd, &info) < 0) break;
+    if (info.st_size > 0 &&
+        static_cast<std::uint64_t>(info.st_size) < progress.source_size_bytes) {
+      partial_output_observed = true;
+      break;
+    }
+    std::this_thread::sleep_for(100us);
+  }
+
+  session.stop();
+  struct stat cancelled_info {};
+  const bool partial_copy_stopped =
+      fstat(cancel_fd, &cancelled_info) == 0 && cancelled_info.st_size > 0 &&
+      static_cast<std::uint64_t>(cancelled_info.st_size) <
+          progress.source_size_bytes;
+  const int cancel_close_result = close(cancel_fd);
+  std::filesystem::remove(cancel_path, ignored);
+  if (!partial_output_observed || !partial_copy_stopped ||
+      cancel_close_result != 0) {
+    std::cerr << "FAIL: stopping the editor session did not cancel its active "
+                 "large selection stream\n";
     return false;
   }
   return true;
@@ -259,6 +312,7 @@ int main(int argc, char** argv) {
       build_dir / "plainroot-editor-single-line-256m.txt",
       build_dir / "plainroot-editor-single-line-256m-saved.txt",
       build_dir / "plainroot-editor-single-line-256m-selection-export.txt",
+      build_dir / "plainroot-editor-single-line-256m-selection-cancel.txt",
       build_dir / "plainroot-editor-single-line-summary-unsupported.txt",
       build_dir / "plainroot-editor-single-line-summary-reindexed.txt"};
   bool ok = check(write_single_line(files.source),
@@ -392,9 +446,11 @@ int main(int argc, char** argv) {
 
   ok &= check(verify_single_line_save(files.saved, inserted_offset),
               "saved bytes preserve the 256 MiB line and its one-byte edit");
-  ok &= check(verify_large_document_selection_export(files.saved,
-                                                     files.selection_export),
-              "editor select-all clipboard export streams 256 MiB exactly");
+  ok &= check(
+      verify_large_document_selection_export(files.saved, files.selection_export,
+                                              files.selection_cancel),
+      "editor selection export streams 256 MiB exactly and stops "
+      "on session close");
 
   ok &= check(write_non_ascii_oversized_line(files.unsupported_summary),
               "write a long paragraph outside the simple ASCII profile");
@@ -448,6 +504,7 @@ int main(int argc, char** argv) {
               "edit reindex builds summaries for new oversized paragraphs");
   reindexed.stop();
 
-  if (ok) std::cout << "large-document 256 MiB single-line checks passed\n";
+  if (ok)
+    std::cout << "large-document 256 MiB single-line checks passed\n";
   return ok ? 0 : 1;
 }

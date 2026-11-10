@@ -231,7 +231,7 @@ if get_option('build_large_document_prototype')
     install: false,
   )
   test(
-    'large-document 256 MiB single-line edit, save, and selection export',
+    'large-document 256 MiB single-line edit, save, selection export, and cancellation',
     large_document_single_line_test,
     args: [meson.current_build_dir()],
     timeout: 300,

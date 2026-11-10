@@ -61,6 +61,8 @@ SourceError LargeDocumentSource::stream_range(
 
   std::array<char, 64 * 1024> buffer{};
   while (completion->stream_bytes_written < request.range_length) {
+    if (request.stream_sink->cancelled.load(std::memory_order_acquire))
+      return SourceError::cancelled;
     const std::uint64_t remaining =
         request.range_length - completion->stream_bytes_written;
     const std::size_t requested = static_cast<std::size_t>(
@@ -75,6 +77,8 @@ SourceError LargeDocumentSource::stream_range(
 
     std::size_t chunk_written = 0;
     while (chunk_written < bytes_read) {
+      if (request.stream_sink->cancelled.load(std::memory_order_acquire))
+        return SourceError::cancelled;
       const auto count = pwrite(
           request.stream_sink->fd, buffer.data() + chunk_written,
           bytes_read - chunk_written,

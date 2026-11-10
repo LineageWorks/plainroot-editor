@@ -5,6 +5,7 @@
 
 #include "large_document_paragraph_summary.hpp"
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -91,6 +92,7 @@ struct LargeDocumentStreamSink final {
   LargeDocumentStreamSink &operator=(const LargeDocumentStreamSink &) = delete;
 
   int fd = -1;
+  std::atomic_bool cancelled = false;
 };
 
 struct ViewLine final {
@@ -421,6 +423,7 @@ private:
   std::uint64_t next_request_id_ = 1;
   std::size_t outstanding_requests_ = 0;
   std::uint64_t active_find_request_id_ = 0;
+  std::shared_ptr<LargeDocumentStreamSink> active_stream_sink_;
   std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;
   bool cancel_active_find_ = false;
