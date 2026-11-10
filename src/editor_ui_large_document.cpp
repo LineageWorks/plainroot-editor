@@ -21,157 +21,6 @@ prototype::LargeDocumentSession *EditorUi::active_large_document() const {
              : active_open_document_->large_document.get();
 }
 
-bool EditorUi::start_large_document(std::string path, bool replace_active) {
-  if (!prototype::large_document_preview_enabled()) return false;
-
-  Document loaded_document;
-  std::int32_t native_error = 0;
-  const auto document_result =
-      loaded_document.open_loaded_utf8(path, {}, &native_error);
-  if (document_result != PLAINROOT_CORE_FS_OK) {
-    report_file_error(document_result, "open", native_error);
-    return true;
-  }
-
-  std::unique_ptr<prototype::LargeDocumentSession> session;
-  try {
-    session = std::make_unique<prototype::LargeDocumentSession>(
-        path, filesystem_wakeup, this);
-  } catch (...) {
-    set_status(_("Unable to display the document."));
-    return true;
-  }
-  if (!session->start()) {
-    set_status(_("Unable to display the document."));
-    return true;
-  }
-
-  OpenDocument *destination = nullptr;
-  try {
-    if (replace_active && active_open_document_ != nullptr) {
-      destination = active_open_document_;
-      discard_active_draft();
-      destination->document = std::move(loaded_document);
-      destination->large_document = std::move(session);
-    } else {
-      auto opened = std::make_unique<OpenDocument>();
-      opened->id = next_open_document_id_++;
-      opened->document = std::move(loaded_document);
-      opened->large_document = std::move(session);
-      destination = opened.get();
-      open_documents_.push_back(std::move(opened));
-    }
-  } catch (...) {
-    set_status(_("Unable to open another document."));
-    return true;
-  }
-
-  destination->pending_overwrite_path.clear();
-  destination->pending_large_save_path.clear();
-  destination->profile_first_view_started_at =
-      profile_pending_large_open_started_at_;
-  destination->profile_open_started_monotonic_ns =
-      profile_pending_large_open_started_monotonic_ns_;
-  destination->profile_first_view_presentation_baseline = 0;
-  destination->profile_first_view_synced_monotonic_ns = 0;
-  destination->profile_first_view_source_size_bytes = 0;
-  destination->profile_first_view_line = 0;
-  destination->profile_first_view_waiting_for_presentation = false;
-  destination->profile_index_started_at =
-      std::move(profile_pending_large_open_started_at_);
-  destination->profile_navigation_started_at.reset();
-  destination->profile_navigation_target_line = 0;
-  destination->profile_edit_started_at.reset();
-  destination->profile_save_started_at.reset();
-  destination->profile_line_window_enabled =
-      prototype::large_document_profile_line_windows();
-  destination->profile_line_window_phase =
-      LargeLineWindowProfilePhase::waiting_for_index;
-  destination->profile_line_window_row_start = 0;
-  destination->profile_line_window_expected_cursor = 0;
-  destination->profile_line_window_original_view.clear();
-  destination->profile_line_window_expected_view.clear();
-  destination->profile_line_window_save_as_path.clear();
-  destination->profile_line_window_started_at =
-      destination->profile_line_window_enabled
-          ? std::optional<prototype::LargeDocumentProfileClock::time_point>(
-                prototype::LargeDocumentProfileClock::now())
-          : std::nullopt;
-  destination->profile_line_window_action_started_at.reset();
-  if (destination->profile_line_window_enabled)
-    std::fprintf(stderr,
-                 "plainroot-editor-large-profile "
-                 "op=line-window-key-profile start=1\n");
-  destination->profile_history_target =
-      destination->profile_line_window_enabled
-          ? 0
-          : prototype::large_document_profile_history_edit_count();
-  destination->profile_search_cancel_target =
-      !destination->profile_line_window_enabled &&
-              destination->profile_history_target == 0 &&
-              !prototype::large_document_profile_pending_view_edit() &&
-              prototype::large_document_profile_interaction_count() == 0
-          ? prototype::large_document_profile_search_cancel_count()
-          : 0;
-  destination->profile_search_cancel_completed = 0;
-  destination->profile_search_cancel_started = false;
-  destination->profile_search_cancel_dialog_open = false;
-  destination->profile_search_cancel_in_flight = false;
-  destination->profile_search_cancel_requested = false;
-  destination->profile_search_cancel_requested_at.reset();
-  destination->profile_search_cancel_ui_ms.clear();
-  if (destination->profile_search_cancel_target != 0) {
-    try {
-      destination->profile_search_cancel_ui_ms.reserve(
-          destination->profile_search_cancel_target);
-    } catch (...) {
-      destination->profile_search_cancel_target = 0;
-    }
-  }
-  destination->profile_interaction_target =
-      destination->profile_line_window_enabled ||
-              destination->profile_history_target != 0
-          ? 0
-          : (prototype::large_document_profile_pending_view_edit()
-                 ? 1
-                 : prototype::large_document_profile_interaction_count());
-  destination->profile_interaction_completed = 0;
-  destination->profile_interaction_target_line = 0;
-  destination->profile_interaction_insert_text.clear();
-  destination->profile_interaction_started = false;
-  destination->profile_interaction_action_active = false;
-  destination->profile_interaction_is_navigation = false;
-  destination->profile_interaction_view_ready = false;
-  destination->profile_interaction_operation_ready = false;
-  destination->profile_interaction_started_at.reset();
-  destination->profile_interaction_navigation_ms.clear();
-  destination->profile_interaction_edit_ms.clear();
-  destination->profile_interaction_expected_view.clear();
-  destination->profile_history_completed = 0;
-  destination->profile_history_phase =
-      LargeHistoryProfilePhase::edit;
-  destination->profile_history_started = false;
-  destination->profile_history_action_active = false;
-  destination->profile_history_view_ready = false;
-  destination->profile_history_operation_ready = false;
-  destination->profile_history_finished = false;
-  destination->profile_history_phase_started_at.reset();
-  destination->profile_pending_view_edit_started = false;
-  destination->large_document_restore_focus_after_edit = false;
-  destination->external_change_detected = false;
-  destination->draft_id.clear();
-  active_open_document_ = destination;
-  document_ = &destination->document;
-  stop_file_watch();
-  start_file_watch(document_->path());
-  sync_text_area();
-  if (text_area_ != nullptr)
-    (void)plainroot_ui_widget_accessibility_perform_action_v1(
-        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
-  set_status(_("File opened."));
-  return true;
-}
-
 plainroot_ui_result_v1 EditorUi::large_document_text_input(
     void *user_data, plainroot_ui_widget *widget, const char *utf8,
     uint32_t utf8_length, uint8_t *handled) {
@@ -393,6 +242,7 @@ bool EditorUi::save_large_document_to(std::string path,
 
 void EditorUi::dispatch_large_document_completions() {
   bool perform_action_after_revert = false;
+  bool advance_queued_opens = false;
   for (const auto &opened : open_documents_) {
     auto *session = opened->large_document.get();
     if (session == nullptr) continue;
@@ -464,9 +314,19 @@ void EditorUi::dispatch_large_document_completions() {
           profile_first_view
               ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
               : 0;
-      if (sync_viewport)
+      const bool initial_view =
+          sync_viewport && opened->large_document_initial_view_pending;
+      if (initial_view) {
+        sync_text_area();
+        if (text_area_ != nullptr)
+          (void)plainroot_ui_widget_accessibility_perform_action_v1(
+              text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+        finish_initial_large_document_open();
+        advance_queued_opens = true;
+      } else if (sync_viewport) {
         sync_large_document_text_area(
             !update.viewport_matches_submitted_edit);
+      }
       if (prototype::large_document_profile_enabled()) {
         const auto &viewport = session->viewport_text();
         const auto newline_count = static_cast<std::size_t>(
@@ -512,7 +372,13 @@ void EditorUi::dispatch_large_document_completions() {
     if (update.viewport_failed && is_active) {
       if (opened->large_replace_state == LargeReplaceState::awaiting_view)
         finish_large_document_replace(*opened, false);
-      sync_large_document_text_area();
+      if (opened->large_document_initial_view_pending) {
+        sync_text_area();
+        finish_initial_large_document_open();
+        advance_queued_opens = true;
+      } else {
+        sync_large_document_text_area();
+      }
       set_status(_("Unable to display the document."));
     }
     if (update.stream_finished)
@@ -719,6 +585,7 @@ void EditorUi::dispatch_large_document_completions() {
   }
   if (perform_action_after_revert)
     perform_deferred_action();
+  if (advance_queued_opens) open_next_queued_path();
 }
 
 }  // namespace plainroot::editor

@@ -308,9 +308,13 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
   pending_open_replaces_active_ = replace_active;
   open_pending_ = true;
   update_sidebar_selection();
-  if (text_area_ != nullptr)
+  const bool has_active_document = active_open_document_ != nullptr;
+  if (has_active_document && text_area_ != nullptr)
     (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
-  set_status(_("Loading file…"));
+  // Keep the welcome view stable while the first file is classified. Large
+  // documents can show their initial viewport without first drawing an empty
+  // document state; smaller files display this status once stat completes.
+  if (has_active_document) set_status(_("Loading file…"));
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (!recovery_draft && prototype::large_document_preview_enabled()) {
     const auto result = filesystem_executor_.stat(

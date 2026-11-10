@@ -184,19 +184,24 @@ void EditorUi::complete_open_stat(
       prototype::large_document_preview_enabled()) {
     const std::string path = pending_open_path_;
     const bool replace_active = pending_open_replaces_active_;
-    if (text_area_ != nullptr)
+    if (document_ != nullptr && text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(
-          text_area_, document_ != nullptr ? 1 : 0);
+          text_area_, 0);
     open_request_ = {};
     if (start_large_document(path, replace_active)) {
-      open_pending_ = false;
-      pending_open_path_.clear();
-      pending_open_is_draft_ = false;
-      pending_open_draft_id_.clear();
-      pending_open_replaces_active_ = false;
-      if (restoring_session_) restore_has_opened_document_ = true;
-      update_sidebar_selection();
-      open_next_queued_path();
+      const bool waiting_for_first_view =
+          active_open_document_ != nullptr &&
+          active_open_document_->large_document_initial_view_pending;
+      if (!waiting_for_first_view) {
+        open_pending_ = false;
+        pending_open_path_.clear();
+        pending_open_is_draft_ = false;
+        pending_open_draft_id_.clear();
+        pending_open_replaces_active_ = false;
+        if (restoring_session_) restore_has_opened_document_ = true;
+        update_sidebar_selection();
+        open_next_queued_path();
+      }
       return;
     }
     if (text_area_ != nullptr)
@@ -205,6 +210,8 @@ void EditorUi::complete_open_stat(
     open_request_ = {};
   }
 
+  if (active_open_document_ == nullptr)
+    set_status(_("Loading file…"));
   submit_open_read();
 }
 #endif

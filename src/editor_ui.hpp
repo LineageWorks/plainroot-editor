@@ -111,6 +111,7 @@ class EditorUi final {
     Document document;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     std::unique_ptr<prototype::LargeDocumentSession> large_document;
+    bool large_document_initial_view_pending = false;
     int pending_large_clipboard_fd = -1;
     std::uint64_t pending_large_clipboard_bytes = 0;
     bool pending_large_clipboard_cut = false;
@@ -346,6 +347,7 @@ class EditorUi final {
       void *user_data, plainroot_ui_widget *widget, float delta_x,
       float delta_y, uint8_t *handled);
   bool start_large_document(std::string path, bool replace_active);
+  void finish_initial_large_document_open();
   void dispatch_large_document_completions();
   bool queue_large_document_clipboard(bool cut);
   void complete_large_document_clipboard(
