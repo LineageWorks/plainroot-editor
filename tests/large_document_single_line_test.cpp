@@ -1,19 +1,24 @@
 #include "large_document_source_prototype.hpp"
+#include "large_document_session_prototype.hpp"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <fcntl.h>
 #include <fstream>
 #include <iostream>
 #include <string_view>
 #include <utility>
+#include <unistd.h>
 
 namespace {
 using namespace std::chrono_literals;
 using plainroot::editor::prototype::LargeDocumentSource;
+using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
+using plainroot::editor::prototype::SessionUpdate;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
 
@@ -23,6 +28,7 @@ constexpr std::size_t kChunkBytes = 64 * 1024;
 struct FixtureFiles final {
   std::filesystem::path source;
   std::filesystem::path saved;
+  std::filesystem::path selection_export;
   std::filesystem::path unsupported_summary;
   std::filesystem::path reindexed_summary;
 
@@ -30,6 +36,7 @@ struct FixtureFiles final {
     std::error_code ignored;
     std::filesystem::remove(source, ignored);
     std::filesystem::remove(saved, ignored);
+    std::filesystem::remove(selection_export, ignored);
     std::filesystem::remove(unsupported_summary, ignored);
     std::filesystem::remove(reindexed_summary, ignored);
   }
@@ -109,6 +116,136 @@ bool verify_single_line_save(const std::filesystem::path& path,
   return input.eof() && bytes == kDocumentBytes + 1;
 }
 
+bool files_equal_bounded(const std::filesystem::path& left_path,
+                         const std::filesystem::path& right_path) {
+  std::ifstream left(left_path, std::ios::binary);
+  std::ifstream right(right_path, std::ios::binary);
+  if (!left || !right) return false;
+  std::array<char, kChunkBytes> left_chunk{};
+  std::array<char, kChunkBytes> right_chunk{};
+  while (true) {
+    left.read(left_chunk.data(),
+              static_cast<std::streamsize>(left_chunk.size()));
+    right.read(right_chunk.data(),
+               static_cast<std::streamsize>(right_chunk.size()));
+    const std::streamsize left_count = left.gcount();
+    const std::streamsize right_count = right.gcount();
+    if (left_count != right_count ||
+        !std::equal(left_chunk.begin(), left_chunk.begin() + left_count,
+                    right_chunk.begin()))
+      return false;
+    if (left_count == 0) return left.eof() && right.eof();
+    if (left.bad() || right.bad()) return false;
+  }
+}
+
+bool verify_large_document_selection_export(
+    const std::filesystem::path& source_path,
+    const std::filesystem::path& export_path) {
+  LargeDocumentSession session(source_path.string(), nullptr, nullptr);
+  if (!session.start()) {
+    std::cerr << "FAIL: start the 256 MiB editor session for clipboard export\n";
+    return false;
+  }
+
+  const auto index_deadline = std::chrono::steady_clock::now() + 120s;
+  while (std::chrono::steady_clock::now() < index_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update) &&
+        (update.source_failed || update.viewport_failed)) {
+      session.stop();
+      std::cerr << "FAIL: index the 256 MiB editor session for clipboard export\n";
+      return false;
+    }
+    const auto progress = session.progress();
+    if (progress.failed) {
+      session.stop();
+      std::cerr << "FAIL: large-document session source failed during indexing\n";
+      return false;
+    }
+    if (progress.index_complete && session.viewport_ready() &&
+        !session.viewport_pending())
+      break;
+    (void)session.wait_for_update(10ms);
+  }
+
+  const auto progress = session.progress();
+  if (!progress.index_complete || !progress.size_known ||
+      progress.source_size_bytes != kDocumentBytes + 1 ||
+      !session.viewport_ready() || session.viewport_pending()) {
+    session.stop();
+    std::cerr << "FAIL: the 256 MiB editor session did not become ready\n";
+    return false;
+  }
+
+  plainroot::editor::prototype::DocumentSelection selection;
+  if (!session.select_all() || !session.document_selection_is_all() ||
+      !session.document_selection(&selection) || selection.anchor != 0 ||
+      selection.cursor != progress.source_size_bytes) {
+    session.stop();
+    std::cerr << "FAIL: select-all did not cover the complete large document\n";
+    return false;
+  }
+  const auto retained = session.memory_profile();
+  if (retained.total_capacity_bytes() >= 2U * 1024U * 1024U) {
+    session.stop();
+    std::cerr << "FAIL: large-document session retained "
+              << retained.total_capacity_bytes()
+              << " bytes before clipboard streaming\n";
+    return false;
+  }
+
+  std::error_code ignored;
+  std::filesystem::remove(export_path, ignored);
+  const int export_fd =
+      open(export_path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  if (export_fd < 0) {
+    session.stop();
+    std::cerr << "FAIL: create the large-document clipboard spool file\n";
+    return false;
+  }
+
+  std::uint64_t exported_size = 0;
+  if (session.stream_document_selection(export_fd, &exported_size) !=
+          RequestStatus::queued ||
+      exported_size != progress.source_size_bytes || !session.stream_pending()) {
+    close(export_fd);
+    session.stop();
+    std::cerr << "FAIL: queue the select-all clipboard stream\n";
+    return false;
+  }
+
+  bool stream_finished = false;
+  bool stream_succeeded = false;
+  std::uint64_t stream_bytes_written = 0;
+  const auto stream_deadline = std::chrono::steady_clock::now() + 120s;
+  while (std::chrono::steady_clock::now() < stream_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed) break;
+      if (update.stream_finished) {
+        stream_finished = true;
+        stream_succeeded = update.stream_succeeded;
+        stream_bytes_written = update.stream_bytes_written;
+        break;
+      }
+    }
+    (void)session.wait_for_update(10ms);
+  }
+  session.stop();
+  const int close_result = close(export_fd);
+  const bool byte_exact = close_result == 0 &&
+                          files_equal_bounded(source_path, export_path);
+  std::filesystem::remove(export_path, ignored);
+  if (!stream_finished || !stream_succeeded ||
+      stream_bytes_written != progress.source_size_bytes || !byte_exact ||
+      session.stream_pending()) {
+    std::cerr << "FAIL: select-all clipboard export did not preserve all large-file bytes\n";
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -121,6 +258,7 @@ int main(int argc, char** argv) {
   FixtureFiles files{
       build_dir / "plainroot-editor-single-line-256m.txt",
       build_dir / "plainroot-editor-single-line-256m-saved.txt",
+      build_dir / "plainroot-editor-single-line-256m-selection-export.txt",
       build_dir / "plainroot-editor-single-line-summary-unsupported.txt",
       build_dir / "plainroot-editor-single-line-summary-reindexed.txt"};
   bool ok = check(write_single_line(files.source),
@@ -254,6 +392,9 @@ int main(int argc, char** argv) {
 
   ok &= check(verify_single_line_save(files.saved, inserted_offset),
               "saved bytes preserve the 256 MiB line and its one-byte edit");
+  ok &= check(verify_large_document_selection_export(files.saved,
+                                                     files.selection_export),
+              "editor select-all clipboard export streams 256 MiB exactly");
 
   ok &= check(write_non_ascii_oversized_line(files.unsupported_summary),
               "write a long paragraph outside the simple ASCII profile");

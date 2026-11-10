@@ -218,6 +218,12 @@ if get_option('build_large_document_prototype')
   large_document_single_line_test = executable(
     'plainroot-editor-large-document-single-line-test',
     large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
+      'src/large_document_session_selection_navigation.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
       'tests/large_document_single_line_test.cpp',
     ],
     include_directories: include_directories('src'),
@@ -225,10 +231,10 @@ if get_option('build_large_document_prototype')
     install: false,
   )
   test(
-    'large-document 256 MiB single-line window edit and save',
+    'large-document 256 MiB single-line edit, save, and selection export',
     large_document_single_line_test,
     args: [meson.current_build_dir()],
-    timeout: 180,
+    timeout: 300,
   )
 
   large_document_many_lines_test = executable(
