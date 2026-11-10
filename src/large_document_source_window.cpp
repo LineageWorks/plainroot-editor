@@ -66,8 +66,6 @@ SourceError LargeDocumentSource::read_line_window(
   *shaping_context_item_offset = 0;
   *shaping_context_is_complete_paragraph = false;
   *actual_offset = 0;
-  if (!line_length_known && requested_offset != 0)
-    return SourceError::out_of_range;
   if (line_length_known && requested_offset > line_length)
     return SourceError::out_of_range;
   if (line_length_known && requested_offset == line_length) {

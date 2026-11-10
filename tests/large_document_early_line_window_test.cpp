@@ -1,4 +1,4 @@
-#include "large_document_source_prototype.hpp"
+#include "large_document_session_prototype.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,7 +16,9 @@ namespace {
 using namespace std::chrono_literals;
 using plainroot::editor::prototype::EditResult;
 using plainroot::editor::prototype::LargeDocumentSource;
+using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
+using plainroot::editor::prototype::SessionUpdate;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
 
@@ -27,11 +29,14 @@ bool check(bool condition, std::string_view message) {
 
 bool make_fixture(const std::filesystem::path &path) {
   constexpr std::uint64_t kLongLineBytes = 256ULL * 1024 * 1024;
+  constexpr std::size_t kInitialWindowBytes = 6144;
   std::array<char, 64 * 1024> chunk{};
-  chunk.fill('L');
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output) return false;
   for (std::uint64_t written = 0; written < kLongLineBytes;) {
+    chunk.fill('M');
+    if (written == 0)
+      std::fill_n(chunk.begin(), kInitialWindowBytes, 'L');
     const auto count = static_cast<std::streamsize>(
         std::min<std::uint64_t>(chunk.size(), kLongLineBytes - written));
     output.write(chunk.data(), count);
@@ -39,6 +44,16 @@ bool make_fixture(const std::filesystem::path &path) {
     written += static_cast<std::uint64_t>(count);
   }
   return true;
+}
+
+bool file_contains_inserted_byte(const std::filesystem::path &path,
+                                 std::uint64_t offset, char inserted) {
+  std::ifstream input(path, std::ios::binary);
+  if (!input) return false;
+  input.seekg(static_cast<std::streamoff>(offset));
+  char value = 0;
+  input.get(value);
+  return input && value == inserted;
 }
 
 bool await_completions(LargeDocumentSource &source, std::size_t expected,
@@ -55,6 +70,37 @@ bool await_completions(LargeDocumentSource &source, std::size_t expected,
     if (progress.failed) return false;
   }
   return completions->size() >= expected;
+}
+
+template <typename Predicate>
+bool wait_for_session(LargeDocumentSession &session, Predicate predicate,
+                      std::chrono::seconds timeout = 30s) {
+  const auto deadline = std::chrono::steady_clock::now() + timeout;
+  while (std::chrono::steady_clock::now() < deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed || update.viewport_failed) {
+        std::cerr << "session failure source=" << update.source_failed
+                  << " viewport=" << update.viewport_failed
+                  << " error=" << static_cast<int>(update.source_error)
+                  << "\n";
+        return false;
+      }
+    }
+    if (predicate()) return true;
+    (void)session.wait_for_update(10ms);
+  }
+  const bool ready = predicate();
+  if (!ready) {
+    const auto progress = session.progress();
+    std::cerr << "session wait timeout index_complete="
+              << progress.index_complete
+              << " bytes_scanned=" << progress.bytes_scanned
+              << " viewport_pending=" << session.viewport_pending()
+              << " viewport_bytes=" << session.viewport_text().size()
+              << "\n";
+  }
+  return ready;
 }
 
 const ViewCompletion *completion_for(
@@ -117,6 +163,26 @@ int main(int argc, char **argv) {
                     window->lines.front().utf8.find_first_not_of('L') ==
                         std::string::npos,
                 "return the first bounded line window before index completion");
+    if (edit == nullptr || edit->error != SourceError::none ||
+        edit->edit.result != EditResult::applied ||
+        edit->edit.document_revision != 2 || edit->edit.line_count_exact) {
+      std::cerr << "partial-index edit diagnostics completion="
+                << (edit != nullptr)
+                << " error="
+                << (edit == nullptr ? -1 : static_cast<int>(edit->error))
+                << " result="
+                << (edit == nullptr ? -1
+                                    : static_cast<int>(edit->edit.result))
+                << " revision="
+                << (edit == nullptr ? 0 : edit->edit.document_revision)
+                << " line_count="
+                << (edit == nullptr ? 0 : edit->edit.line_count)
+                << " exact="
+                << (edit == nullptr ? 0 : edit->edit.line_count_exact)
+                << " index_complete=" << source.progress().index_complete
+                << " bytes_scanned=" << source.progress().bytes_scanned
+                << "\n";
+    }
     ok &= check(edit != nullptr && edit->error == SourceError::none &&
                     edit->edit.result == EditResult::applied &&
                     edit->edit.document_revision == 2 &&
@@ -125,7 +191,170 @@ int main(int argc, char **argv) {
     source.stop();
   }
 
+  {
+    const std::filesystem::path save_path = fixture.string() + ".early-save";
+    std::error_code ignored;
+    std::filesystem::remove(save_path, ignored);
+    LargeDocumentSession session(fixture.string(), nullptr, nullptr);
+    ok &= check(session.start(), "start the large-document session");
+    ok &= check(wait_for_session(session, [&session] {
+                  return session.viewport_ready() &&
+                         !session.viewport_pending();
+                }),
+                "show the initial viewport without waiting for line indexing");
+    ok &= check(!session.progress().index_complete &&
+                    session.viewport_text() == "\xe2\x80\xa6",
+                "keep the oversized-line placeholder interactive while indexing");
+
+    session.set_selection({0, 0});
+    ok &= check(session.navigate_line_window(0, 0) == RequestStatus::queued,
+                "request the first line window through the editor session");
+    ok &= check(wait_for_session(session, [&session] {
+                  return session.line_window_active_at(0) &&
+                         !session.viewport_pending();
+                }),
+                "activate the first line window through the editor session");
+    ok &= check(!session.progress().index_complete &&
+                    session.viewport_text().size() ==
+                        LargeDocumentSession::kMaximumEditableLineBytes &&
+                    session.viewport_text().find_first_not_of('L') ==
+                        std::string::npos,
+                "show the bounded first window before line indexing completes");
+
+    const std::string first_window = session.viewport_text();
+    const std::size_t first_window_end = first_window.size();
+    session.set_selection({first_window_end, first_window_end});
+    const RequestStatus next_window_status =
+        session.navigate_line_window(first_window_end, 1);
+    ok &= check(!session.progress().index_complete &&
+                    next_window_status == RequestStatus::queued,
+                "request the next bounded window before line indexing completes");
+    const bool next_window_loaded = wait_for_session(
+        session, [&session, &first_window] {
+                  return session.line_window_active_at(0) &&
+                         !session.viewport_pending() &&
+                         session.viewport_text() != first_window;
+                }, 5s);
+    if (!next_window_loaded) {
+      const auto progress = session.progress();
+      std::cerr << "next-window diagnostics status="
+                << static_cast<int>(next_window_status)
+                << " active=" << session.line_window_active_at(0)
+                << " pending=" << session.viewport_pending()
+                << " cursor=" << session.selection().cursor
+                << " index_complete=" << progress.index_complete
+                << " text_first="
+                << (session.viewport_text().empty()
+                        ? '?'
+                        : session.viewport_text().front())
+                << " text_last="
+                << (session.viewport_text().empty()
+                        ? '?'
+                        : session.viewport_text().back())
+                << "\n";
+    }
+    ok &= check(next_window_loaded,
+                "load the next bounded window while line indexing is partial");
+    ok &= check(!session.progress().index_complete &&
+                    session.viewport_text().size() ==
+                        LargeDocumentSession::kMaximumEditableLineBytes &&
+                    session.viewport_text().find('M') != std::string::npos &&
+                    session.selection().cursor < 4,
+                "show later long-line content before full indexing completes");
+
+    const std::string second_window = session.viewport_text();
+    std::string edited_view = session.viewport_text();
+    edited_view.insert(100, "X");
+    edited_view.resize(LargeDocumentSession::kMaximumEditableLineBytes);
+    session.set_selection({100, 100});
+    const std::uint64_t scanned_before_edit =
+        session.progress().bytes_scanned;
+    ok &= check(!session.progress().index_complete,
+                "begin the session edit while line indexing is partial");
+    ok &= check(session.replace_view(edited_view, {101, 101}) ==
+                    RequestStatus::queued,
+                "queue an edit through the session's bounded line window");
+    ok &= check(wait_for_session(session, [&session, &edited_view] {
+                  return session.dirty() && !session.operation_pending() &&
+                         session.viewport_text() == edited_view;
+                }),
+                "complete the edit while the session's line index is partial");
+    ok &= check(session.progress().bytes_scanned >= scanned_before_edit,
+                "preserve scan progress after editing the current long line");
+
+    ok &= check(!session.progress().index_complete,
+                "begin undo and redo while the line index is partial");
+    const std::uint64_t scanned_before_undo =
+        session.progress().bytes_scanned;
+    ok &= check(session.undo() == RequestStatus::queued,
+                "queue undo for the partial-index line-window edit");
+    ok &= check(wait_for_session(session, [&session, &second_window] {
+                  return !session.operation_pending() &&
+                         !session.viewport_pending() &&
+                         session.line_window_active_at(100) &&
+                         session.viewport_text() == second_window;
+                }),
+                "undo without losing the active window during indexing");
+    ok &= check(!session.progress().index_complete,
+                "complete undo before the long-line index finishes");
+    ok &= check(session.progress().bytes_scanned >= scanned_before_undo,
+                "preserve scan progress after undoing the current line edit");
+    // The fixed-size viewport edit replaces one byte in place, so undo keeps
+    // the caret at the same document offset.
+    ok &= check(session.selection().cursor == 101,
+                "undo keeps the caret at the replaced byte in the active window");
+
+    const std::uint64_t scanned_before_redo =
+        session.progress().bytes_scanned;
+    ok &= check(session.redo() == RequestStatus::queued,
+                "queue redo for the partial-index line-window edit");
+    ok &= check(wait_for_session(session, [&session, &edited_view] {
+                  return !session.operation_pending() &&
+                         !session.viewport_pending() &&
+                         session.line_window_active_at(100) &&
+                         session.viewport_text() == edited_view;
+                }),
+                "redo without losing the active window during indexing");
+    ok &= check(!session.progress().index_complete,
+                "complete redo before the long-line index finishes");
+    ok &= check(session.progress().bytes_scanned >= scanned_before_redo,
+                "preserve scan progress after redoing the current line edit");
+    ok &= check(session.selection().cursor == 101,
+                "redo restores the caret in the active line window");
+
+    ok &= check(!session.progress().index_complete && session.dirty(),
+                "start the save while the edited document index is partial");
+    const std::uint64_t scanned_before_save =
+        session.progress().bytes_scanned;
+    ok &= check(session.save_as(save_path.string()) == RequestStatus::queued,
+                "queue a snapshot save before the line index completes");
+    ok &= check(wait_for_session(session, [&session] {
+                  return !session.save_pending() && !session.dirty();
+                }),
+                "finish saving without waiting for complete line indexing");
+    ok &= check(!session.progress().index_complete &&
+                    session.progress().bytes_scanned >= scanned_before_save,
+                "resume the partial line scan after completing the save");
+    std::error_code file_error;
+    const std::uint64_t saved_size = std::filesystem::file_size(
+        save_path, file_error);
+    ok &= check(!file_error && saved_size == 256ULL * 1024 * 1024 &&
+                    file_contains_inserted_byte(save_path, 6144 + 100, 'X'),
+                "save the edited snapshot exactly while indexing is partial");
+
+    ok &= check(wait_for_session(session, [&session] {
+                  return session.progress().index_complete &&
+                         !session.viewport_pending();
+                }),
+                "finish indexing while keeping the active line window settled");
+    ok &= check(session.line_window_active_at(100) &&
+                    session.viewport_text() == edited_view &&
+                    session.selection().cursor == 101,
+                "index completion preserves the edited window and caret");
+  }
+
   std::error_code ignored;
   std::filesystem::remove(fixture, ignored);
+  std::filesystem::remove(fixture.string() + ".early-save", ignored);
   return ok ? 0 : 1;
 }

@@ -35,9 +35,13 @@ editing and preview are planned for a later phase.
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
 - The default editor accepts files up to 64 MiB. An experimental, opt-in large
-  document preview is available in development builds; it does not change the
-  default file-size limit. The proposed 256 MiB acceptance profile and memory
-  and responsiveness targets have not passed workload validation.
+  document path is available in development builds. It has exercised 256 MiB
+  files, including early bounded editing, undo/redo, and asynchronous saving
+  while a long line is still indexing. Its memory, early-index responsiveness,
+  mixed-script long-line, clipboard, and save-conflict evidence is still
+  incomplete, so this work does not change the default file-size limit. See the
+  [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
+  for measurements and remaining acceptance gates.
 
 The text area owns interactive cursor movement and selection. Line numbers are
 available from Edit → View and are hidden by default. The C++ document

@@ -152,6 +152,7 @@ class LargeDocumentSession final {
   std::string viewport_text_;
   std::uint64_t revision_ = 1;
   std::uint64_t pending_history_line_count_ = 0;
+  bool pending_history_line_count_exact_ = false;
   std::uint64_t desired_first_line_ = 1;
   std::uint64_t line_window_line_ = 0;
   std::uint64_t line_window_offset_ = 0;

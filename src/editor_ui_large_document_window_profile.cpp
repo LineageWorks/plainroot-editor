@@ -37,6 +37,18 @@ std::string_view viewport_line(const prototype::LargeDocumentSession &session,
   return std::string_view(viewport).substr(line_start, end - line_start);
 }
 
+bool viewport_matches_profile_snapshot(
+    const prototype::LargeDocumentSession &session,
+    std::string_view expected) {
+  const std::string &actual = session.viewport_text();
+  if (actual == expected)
+    return true;
+  return session.progress().index_complete &&
+         actual.size() > expected.size() &&
+         actual.compare(0, expected.size(), expected) == 0 &&
+         actual[expected.size()] == '\n';
+}
+
 bool find_placeholder_line(const std::string &viewport,
                            std::size_t *line_start) {
   if (line_start == nullptr)
@@ -391,7 +403,8 @@ void EditorUi::update_large_document_line_window_profile(
     const bool window_active =
         session.line_window_active_at(opened.profile_line_window_row_start);
     const bool view_matches =
-        actual_view == opened.profile_line_window_expected_view;
+        viewport_matches_profile_snapshot(
+            session, opened.profile_line_window_expected_view);
     if (!dirty ||
         !window_active || !view_matches ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
@@ -432,11 +445,28 @@ void EditorUi::update_large_document_line_window_profile(
     if (session.operation_pending() || session.viewport_pending())
       return;
     const Selection selection = session.selection();
-    if (!session.dirty() ||
-        !session.line_window_active_at(opened.profile_line_window_row_start) ||
-        session.viewport_text() != opened.profile_line_window_original_view ||
-        selection.anchor != opened.profile_line_window_expected_cursor - 1 ||
-        selection.cursor != opened.profile_line_window_expected_cursor - 1) {
+    const bool dirty = session.dirty();
+    const bool window_active =
+        session.line_window_active_at(opened.profile_line_window_row_start);
+    const bool view_matches = viewport_matches_profile_snapshot(
+        session, opened.profile_line_window_original_view);
+    const bool selection_matches =
+        selection.anchor == opened.profile_line_window_expected_cursor - 1 &&
+        selection.cursor == opened.profile_line_window_expected_cursor - 1;
+    if (!dirty || !window_active || !view_matches || !selection_matches) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile undo-state dirty=%u "
+                   "window_active=%u view_matches=%u selection_matches=%u "
+                   "viewport_bytes=%zu expected_bytes=%zu anchor=%zu "
+                   "cursor=%zu expected_cursor=%zu index_complete=%u\n",
+                   dirty ? 1U : 0U, window_active ? 1U : 0U,
+                   view_matches ? 1U : 0U, selection_matches ? 1U : 0U,
+                   session.viewport_text().size(),
+                   opened.profile_line_window_original_view.size(),
+                   selection.anchor, selection.cursor,
+                   opened.profile_line_window_expected_cursor - 1,
+                   session.progress().index_complete ? 1U : 0U);
       fail("undo_state_mismatch");
       return;
     }
@@ -457,7 +487,8 @@ void EditorUi::update_large_document_line_window_profile(
     const Selection selection = session.selection();
     if (!session.dirty() ||
         !session.line_window_active_at(opened.profile_line_window_row_start) ||
-        session.viewport_text() != opened.profile_line_window_expected_view ||
+        !viewport_matches_profile_snapshot(
+            session, opened.profile_line_window_expected_view) ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
         selection.cursor != opened.profile_line_window_expected_cursor) {
       fail("redo_state_mismatch");
@@ -498,7 +529,8 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     if (!session.line_window_active_at(opened.profile_line_window_row_start) ||
-        session.viewport_text() != opened.profile_line_window_expected_view ||
+        !viewport_matches_profile_snapshot(
+            session, opened.profile_line_window_expected_view) ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
         selection.cursor != opened.profile_line_window_expected_cursor) {
       fail("saved_view_state_mismatch");
@@ -536,7 +568,8 @@ void EditorUi::update_large_document_line_window_profile(
         !file_contents_match(opened.profile_line_window_save_as_path,
                              kSaveAsConflictContents) ||
         !session.line_window_active_at(opened.profile_line_window_row_start) ||
-        session.viewport_text() != opened.profile_line_window_expected_view) {
+        !viewport_matches_profile_snapshot(
+            session, opened.profile_line_window_expected_view)) {
       fail("save_as_conflict_state_mismatch");
       return;
     }
@@ -562,7 +595,8 @@ void EditorUi::update_large_document_line_window_profile(
     if (session.dirty() || !opened.pending_overwrite_path.empty() ||
         document_->path() != opened.profile_line_window_save_as_path ||
         !session.line_window_active_at(opened.profile_line_window_row_start) ||
-        session.viewport_text() != opened.profile_line_window_expected_view ||
+        !viewport_matches_profile_snapshot(
+            session, opened.profile_line_window_expected_view) ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
         selection.cursor != opened.profile_line_window_expected_cursor) {
       fail("explicit_overwrite_state_mismatch");

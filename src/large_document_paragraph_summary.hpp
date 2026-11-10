@@ -57,10 +57,19 @@ class ParagraphSummaryBuilder final {
     base_direction_supported_ = true;
     bytes_seen_ = 0;
     base_direction_ = 0;
+    first_strong_byte_offset_ = UINT64_MAX;
     direction_ = 0;
     script_tag_ = 0;
     codepoint_count_ = 0;
     printable_ascii_characters_.fill(0);
+  }
+
+  void invalidate_after_edit(std::uint64_t byte_offset) noexcept {
+    ascii_candidate_ = false;
+    unicode_candidate_ = false;
+    if (first_strong_byte_offset_ == UINT64_MAX ||
+        byte_offset <= first_strong_byte_offset_)
+      base_direction_supported_ = false;
   }
 
   void append_codepoint(std::uint32_t codepoint,
@@ -103,7 +112,10 @@ class ParagraphSummaryBuilder final {
     else if (bidi == U_RIGHT_TO_LEFT || bidi == U_RIGHT_TO_LEFT_ARABIC)
       next_direction = 2;
     if (next_direction != 0) {
-      if (base_direction_ == 0) base_direction_ = next_direction;
+      if (base_direction_ == 0) {
+        base_direction_ = next_direction;
+        first_strong_byte_offset_ = bytes_seen_ - utf8_length;
+      }
       if (direction_ != 0 && direction_ != next_direction)
         unicode_candidate_ = false;
       direction_ = next_direction;
@@ -146,6 +158,8 @@ class ParagraphSummaryBuilder final {
     if (bytes_seen_ == 0 || bytes_seen_ != expected_bytes) {
       summary.kind = expected_bytes == 0 ? ParagraphSummaryKind::unknown
                                          : ParagraphSummaryKind::unsupported;
+      summary.base_direction =
+          base_direction_supported_ ? base_direction_ : 0;
       return summary;
     }
     summary.base_direction =
@@ -170,6 +184,7 @@ class ParagraphSummaryBuilder final {
 
  private:
   void append_ascii_codepoint(std::uint32_t codepoint) noexcept {
+    const std::uint64_t byte_offset = bytes_seen_;
     if (bytes_seen_ == 0 && !is_latin_letter(codepoint))
       ascii_candidate_ = false;
     if (codepoint < 0x20 || codepoint > 0x7e)
@@ -186,7 +201,10 @@ class ParagraphSummaryBuilder final {
       return;
     }
     if (is_latin_letter(codepoint)) {
-      if (base_direction_ == 0) base_direction_ = 1;
+      if (base_direction_ == 0) {
+        base_direction_ = 1;
+        first_strong_byte_offset_ = byte_offset;
+      }
       if (direction_ != 0 && direction_ != 1)
         unicode_candidate_ = false;
       direction_ = 1;
@@ -226,6 +244,7 @@ class ParagraphSummaryBuilder final {
   std::array<std::uint32_t, kParagraphSummaryCodepointLimit> codepoints_{};
   std::array<std::uint64_t, 2> printable_ascii_characters_{};
   std::uint64_t bytes_seen_ = 0;
+  std::uint64_t first_strong_byte_offset_ = UINT64_MAX;
   std::uint32_t codepoint_count_ = 0;
   std::uint32_t base_direction_ = 0;
   std::uint32_t direction_ = 0;

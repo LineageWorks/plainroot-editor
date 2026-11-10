@@ -9,6 +9,7 @@
 
 namespace plainroot::editor::prototype {
 using detail::add_would_overflow;
+using detail::scanned_current_line_bytes;
 using detail::kMaximumOutstandingRequests;
 
 LargeDocumentSource::LargeDocumentSource(std::string path, Wakeup wakeup,
@@ -316,6 +317,10 @@ void LargeDocumentSource::worker_main() {
               scan_offset_ >= current_line_start_ &&
               scan_offset_ - current_line_start_ > kMaximumLineBytes &&
               utf8_remaining_ == 0;
+          const std::uint64_t scanned_current_line =
+              scanned_current_line_bytes(scan_offset_, current_line_start_,
+                                         pending_carriage_return_,
+                                         utf8_remaining_);
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
           if (candidate.window_line != 0) {
@@ -323,8 +328,9 @@ void LargeDocumentSource::worker_main() {
                        ? candidate.window_line <= progress_.known_line_starts
                        : candidate.window_line <= completed_line_count ||
                              (candidate.window_line == next_line_number_ &&
-                              candidate.window_offset == 0 &&
-                              current_row_is_placeholder);
+                              current_row_is_placeholder &&
+                              candidate.window_offset <
+                                  scanned_current_line);
           }
           return candidate.document_revision != document_revision_ ||
                  candidate.first_line <= completed_line_count ||
@@ -349,7 +355,12 @@ void LargeDocumentSource::worker_main() {
           return progress_.size_known;
         if (candidate.kind == Request::Kind::stream_range)
           return progress_.size_known;
+        if (candidate.kind == Request::Kind::save_as)
+          return progress_.size_known;
         if (candidate.kind == Request::Kind::revert) return true;
+        if (candidate.kind == Request::Kind::undo ||
+            candidate.kind == Request::Kind::redo)
+          return progress_.size_known;
         return progress_.line_count_exact;
       };
 

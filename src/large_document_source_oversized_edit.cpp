@@ -44,6 +44,11 @@ LargeDocumentSource::plan_oversized_line_edit(
     if (!flat_text)
       return OversizedEditPlan::split_content;
   }
+  if (!found && inserted.find_first_of("\r\n") == std::string_view::npos &&
+      current.source_size_bytes == editable_->size_bytes() &&
+      partial_current_line_edit_range_supported(offset, remove_bytes,
+                                                current))
+    return OversizedEditPlan::partial_flat_content;
   return found ? OversizedEditPlan::flat_content : OversizedEditPlan::none;
 }
 

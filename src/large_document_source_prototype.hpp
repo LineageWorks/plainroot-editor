@@ -278,6 +278,7 @@ private:
   enum class OversizedEditPlan {
     none,
     flat_content,
+    partial_flat_content,
     split_content,
     merge_content,
     unsupported,
@@ -325,6 +326,12 @@ private:
   bool open_source();
   bool scan_chunk();
   SourceError repair_index_after_edit(const EditCompletion &change);
+  bool partial_current_line_edit_range_supported(
+      std::uint64_t offset, std::uint64_t remove_bytes,
+      const SourceProgress &previous) const;
+  SourceError repair_partial_current_line_edit(
+      const EditCompletion &change, std::string_view inserted,
+      const SourceProgress &previous);
   SourceError repair_flat_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change,
       std::string_view inserted = {});

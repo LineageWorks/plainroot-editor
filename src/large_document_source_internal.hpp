@@ -2,6 +2,7 @@
 
 #include "large_document_source_prototype.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -34,6 +35,19 @@ inline SourceError map_stream_error(plainroot_core_stream_result_v1 result) {
 
 inline bool add_would_overflow(std::uint64_t left, std::uint64_t right) {
   return right > std::numeric_limits<std::uint64_t>::max() - left;
+}
+
+inline std::uint64_t scanned_current_line_bytes(
+    std::uint64_t scan_offset, std::uint64_t line_start,
+    bool pending_carriage_return, std::uint8_t utf8_remaining) {
+  if (scan_offset < line_start)
+    return 0;
+  std::uint64_t scanned = scan_offset - line_start;
+  if (pending_carriage_return && scanned != 0)
+    --scanned;
+  if (utf8_remaining != 0)
+    scanned -= std::min<std::uint64_t>(scanned, 4);
+  return scanned;
 }
 
 inline bool accept_utf8_byte(std::uint8_t value, std::uint32_t *codepoint,

@@ -305,6 +305,33 @@ SourceError LargeDocumentSource::repair_merged_oversized_line_edit(
 
 SourceError LargeDocumentSource::repair_oversized_line_history_edit(
     const EditCompletion &change, const SourceProgress &previous) {
+  if (change.inserted_bytes <= LargeDocumentPieceTable::kMaximumEditBytes &&
+      partial_current_line_edit_range_supported(
+          change.change_offset, change.removed_bytes, previous)) {
+    std::string inserted;
+    try {
+      inserted.resize(static_cast<std::size_t>(change.inserted_bytes));
+    } catch (...) {
+      return repair_index_after_edit(change);
+    }
+    if (!inserted.empty()) {
+      std::size_t bytes_read = 0;
+      std::int32_t native_error = 0;
+      const SourceError read_error = editable_->read(
+          change.change_offset, std::span<char>(inserted.data(), inserted.size()),
+          &bytes_read, &native_error);
+      if (read_error != SourceError::none || bytes_read != inserted.size())
+        return repair_index_after_edit(change);
+    }
+    if (inserted.find_first_of("\r\n") == std::string::npos) {
+      const SourceError error =
+          repair_partial_current_line_edit(change, inserted, previous);
+      if (error == SourceError::none)
+        return error;
+      return repair_index_after_edit(change);
+    }
+  }
+
   OversizedLine line;
   const auto plan = plan_oversized_line_history_edit(change, previous, &line);
   if (plan == OversizedEditPlan::merge_content)

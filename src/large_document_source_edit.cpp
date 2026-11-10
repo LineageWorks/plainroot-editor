@@ -18,6 +18,7 @@ SourceError LargeDocumentSource::process_replace_request(
     completion->edit.document_revision = document_revision_;
     return SourceError::io_error;
   }
+  const SourceProgress previous = progress();
   OversizedLine oversized_line;
   const OversizedEditPlan oversized_plan = plan_oversized_line_edit(
       request.offset, request.remove_bytes, request.inserted, &oversized_line);
@@ -51,6 +52,12 @@ SourceError LargeDocumentSource::process_replace_request(
       error = repair_flat_oversized_line_edit(oversized_line,
                                               completion->edit,
                                               request.inserted);
+    } else if (oversized_plan ==
+               OversizedEditPlan::partial_flat_content) {
+      error = repair_partial_current_line_edit(
+          completion->edit, request.inserted, previous);
+      if (error != SourceError::none)
+        error = repair_index_after_edit(completion->edit);
     } else if (oversized_plan == OversizedEditPlan::split_content) {
       error = repair_split_oversized_line_edit(
           oversized_line, completion->edit, request.inserted);

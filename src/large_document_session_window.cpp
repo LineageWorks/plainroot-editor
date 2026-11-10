@@ -1,4 +1,5 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_profile.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -97,6 +98,17 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   } else {
     return RequestStatus::invalid_argument;
   }
+
+  if (large_document_profile_enabled())
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=line-window-request "
+                 "line=%llu view_offset=%zu requested_offset=%llu "
+                 "direction=%d pending=%llu append=%u\n",
+                 static_cast<unsigned long long>(selected_line->line_number),
+                 view_offset,
+                 static_cast<unsigned long long>(requested_offset), direction,
+                 static_cast<unsigned long long>(pending_view_id_),
+                 waiting_for_append ? 1U : 0U);
 
   std::uint64_t previous_document_cursor = selected_document_offset;
   if (extend_selection &&

@@ -333,7 +333,9 @@ RequestStatus LargeDocumentSession::undo() {
       pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
-  pending_history_line_count_ = source_.progress().known_line_starts;
+  const SourceProgress current = source_.progress();
+  pending_history_line_count_ = current.known_line_starts;
+  pending_history_line_count_exact_ = current.line_count_exact;
   std::uint64_t request_id = 0;
   const auto result = source_.request_undo(revision_, &request_id);
   if (result == RequestStatus::queued) {
@@ -349,7 +351,9 @@ RequestStatus LargeDocumentSession::redo() {
       pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   remember_document_selection_for_view_change();
-  pending_history_line_count_ = source_.progress().known_line_starts;
+  const SourceProgress current = source_.progress();
+  pending_history_line_count_ = current.known_line_starts;
+  pending_history_line_count_exact_ = current.line_count_exact;
   std::uint64_t request_id = 0;
   const auto result = source_.request_redo(revision_, &request_id);
   if (result == RequestStatus::queued) {
@@ -624,6 +628,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         }
         if ((completion.kind == CompletionKind::undo ||
              completion.kind == CompletionKind::redo) &&
+            pending_history_line_count_exact_ &&
+            completion.edit.line_count_exact &&
             completion.edit.line_count != pending_history_line_count_) {
           // A newline history operation can invalidate the old long-line
           // window number. Reload as placeholders so the next window request

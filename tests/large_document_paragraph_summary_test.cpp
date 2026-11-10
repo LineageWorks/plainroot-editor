@@ -145,6 +145,26 @@ int main() {
                 "explicit bidi controls disable the direction-only summary");
 
   builder.reset();
+  append(&builder, 0x0645, 2);  // First strong character is RTL.
+  append(&builder, 0x0631, 2);
+  builder.invalidate_after_edit(32);
+  const auto edited_after_first_strong = builder.finish(5);
+  ok &= require(edited_after_first_strong.kind ==
+                        ParagraphSummaryKind::unsupported &&
+                    edited_after_first_strong.base_direction == 2,
+                "edit after first strong text preserves known RTL base direction");
+
+  builder.reset();
+  append(&builder, 0x0645, 2);
+  append(&builder, 0x0631, 2);
+  builder.invalidate_after_edit(0);
+  const auto edited_at_first_strong = builder.finish(5);
+  ok &= require(edited_at_first_strong.kind ==
+                        ParagraphSummaryKind::unsupported &&
+                    edited_at_first_strong.base_direction == 0,
+                "edit at the first strong text clears unsafe base direction");
+
+  builder.reset();
   for (std::uint32_t index = 0; index < 65; ++index)
     append(&builder, 0x0621 + index, 2);
   ok &= require(builder.finish(130).kind == ParagraphSummaryKind::unsupported,

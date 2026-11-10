@@ -1,4 +1,5 @@
 #include "large_document_source_internal.hpp"
+#include "large_document_profile.hpp"
 #include "large_document_source_prototype.hpp"
 #include "large_document_piece_table_prototype.hpp"
 
@@ -11,6 +12,7 @@ namespace plainroot::editor::prototype {
 using detail::accept_utf8_byte;
 using detail::kScanChunkBytes;
 using detail::kSparseLineStride;
+using detail::scanned_current_line_bytes;
 
 SourceError LargeDocumentSource::read_view(const Request &request,
                                            ViewCompletion *completion) {
@@ -87,6 +89,17 @@ SourceError LargeDocumentSource::read_view(const Request &request,
               &shaping_context_item_offset,
               &shaping_context_is_complete_paragraph, &actual_offset,
               &native_error);
+          if (large_document_profile_enabled())
+            std::fprintf(stderr,
+                         "plainroot-editor-large-profile "
+                         "op=line-window-read line=%llu requested_offset=%llu "
+                         "actual_offset=%llu bytes=%zu indexed=1 complete=%u "
+                         "result=%d\n",
+                         static_cast<unsigned long long>(line_number),
+                         static_cast<unsigned long long>(request.window_offset),
+                         static_cast<unsigned long long>(actual_offset),
+                         text.size(), current_progress.index_complete ? 1U : 0U,
+                         static_cast<int>(window_error));
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
@@ -134,18 +147,35 @@ SourceError LargeDocumentSource::read_view(const Request &request,
 
     if (current_row_is_placeholder && line_number == next_line_number_) {
       if (line_number >= request.first_line) {
+        const std::uint64_t scanned_line_bytes =
+            scanned_current_line_bytes(scan_offset_, current_line_start_,
+                                       pending_carriage_return_,
+                                       utf8_remaining_);
         if (request.window_line == line_number &&
-            request.window_offset == 0) {
+            request.window_offset < scanned_line_bytes) {
           std::string text;
           std::string shaping_context;
           std::uint32_t shaping_context_item_offset = 0;
           bool shaping_context_is_complete_paragraph = false;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
-              current_line_start_, 0, false, 0, &text, &shaping_context,
+              current_line_start_, 0, false, request.window_offset, &text,
+              &shaping_context,
               &shaping_context_item_offset,
               &shaping_context_is_complete_paragraph, &actual_offset,
               &native_error);
+          if (large_document_profile_enabled())
+            std::fprintf(stderr,
+                         "plainroot-editor-large-profile "
+                         "op=line-window-read line=%llu requested_offset=%llu "
+                         "actual_offset=%llu bytes=%zu indexed=0 complete=%u "
+                         "scanned_line_bytes=%llu result=%d\n",
+                         static_cast<unsigned long long>(line_number),
+                         static_cast<unsigned long long>(request.window_offset),
+                         static_cast<unsigned long long>(actual_offset),
+                         text.size(), current_progress.index_complete ? 1U : 0U,
+                         static_cast<unsigned long long>(scanned_line_bytes),
+                         static_cast<int>(window_error));
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
@@ -156,6 +186,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.document_byte_offset = current_line_start_;
           view_line.utf8 = std::move(text);
           view_line.windowed = true;
+          view_line.window_offset = actual_offset;
           view_line.shaping_context_is_complete_paragraph =
               shaping_context_is_complete_paragraph;
           completion->lines.push_back(std::move(view_line));

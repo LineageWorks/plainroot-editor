@@ -84,6 +84,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_index.cpp',
     'src/large_document_source_reindex.cpp',
     'src/large_document_source_oversized_edit.cpp',
+    'src/large_document_source_partial_line_edit.cpp',
     'src/large_document_source_oversized_history.cpp',
     'src/large_document_source_oversized_split.cpp',
     'src/large_document_source_reindex_partial.cpp',
@@ -368,6 +369,12 @@ if get_option('build_large_document_prototype')
   large_document_early_line_window_test = executable(
     'plainroot-editor-large-document-early-line-window-test',
     large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'src/large_document_session_window.cpp',
+      'src/large_document_session_boundary.cpp',
       'tests/large_document_early_line_window_test.cpp',
     ],
     include_directories: include_directories('src'),
