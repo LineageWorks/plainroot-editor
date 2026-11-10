@@ -382,8 +382,10 @@ void LargeDocumentSource::worker_main() {
       if (selected != requests_.end() && request_ready(*selected)) {
         request = std::move(*selected);
         requests_.erase(selected);
-        if (request.kind == Request::Kind::stream_range)
+        if (request.kind == Request::Kind::stream_range) {
           active_stream_sink_ = request.stream_sink;
+          active_stream_request_id_ = request.request_id;
+        }
         if (large_document_profile_enabled())
           request.profile_worker_started_at =
               std::chrono::steady_clock::now();
@@ -575,8 +577,10 @@ void LargeDocumentSource::worker_main() {
       }
       if (request.kind == Request::Kind::stream_range) {
         std::lock_guard lock(mutex_);
-        if (active_stream_sink_ == request.stream_sink)
+        if (active_stream_sink_ == request.stream_sink) {
           active_stream_sink_.reset();
+          active_stream_request_id_ = 0;
+        }
       }
       if (completion.error == SourceError::source_changed)
         publish_failure(SourceError::source_changed, completion.native_error);

@@ -252,7 +252,8 @@ bool verify_large_document_selection_export(
 
   std::filesystem::remove(cancel_path, ignored);
   const int cancel_fd =
-      open(cancel_path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+      open(cancel_path.c_str(),
+           O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_SYNC, 0600);
   if (cancel_fd < 0) {
     session.stop();
     std::cerr << "FAIL: create the large-document cancellation spool file\n";
@@ -269,31 +270,83 @@ bool verify_large_document_selection_export(
     return false;
   }
 
-  bool partial_output_observed = false;
-  const auto partial_deadline = std::chrono::steady_clock::now() + 10s;
-  while (std::chrono::steady_clock::now() < partial_deadline) {
-    struct stat info {};
-    if (fstat(cancel_fd, &info) < 0) break;
-    if (info.st_size > 0 &&
-        static_cast<std::uint64_t>(info.st_size) < progress.source_size_bytes) {
-      partial_output_observed = true;
-      break;
+  const auto wait_for_partial_output = [&](int fd) {
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (std::chrono::steady_clock::now() < deadline) {
+      struct stat info {};
+      if (fstat(fd, &info) < 0) return false;
+      if (info.st_size > 0 && static_cast<std::uint64_t>(info.st_size) <
+                                   progress.source_size_bytes)
+        return true;
+      std::this_thread::sleep_for(100us);
     }
-    std::this_thread::sleep_for(100us);
+    return false;
+  };
+
+  const bool cancellation_accepted =
+      wait_for_partial_output(cancel_fd) && session.cancel_stream();
+  bool cancellation_finished = false;
+  bool cancellation_succeeded = true;
+  std::uint64_t cancelled_bytes_written = 0;
+  const auto cancellation_deadline = std::chrono::steady_clock::now() + 10s;
+  while (cancellation_accepted &&
+         std::chrono::steady_clock::now() < cancellation_deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.stream_finished) {
+        cancellation_finished = true;
+        cancellation_succeeded = update.stream_succeeded;
+        cancelled_bytes_written = update.stream_bytes_written;
+        break;
+      }
+      if (update.source_failed) break;
+    }
+    (void)session.wait_for_update(10ms);
   }
 
-  session.stop();
   struct stat cancelled_info {};
-  const bool partial_copy_stopped =
+  const bool partial_copy_cancelled =
       fstat(cancel_fd, &cancelled_info) == 0 && cancelled_info.st_size > 0 &&
       static_cast<std::uint64_t>(cancelled_info.st_size) <
           progress.source_size_bytes;
   const int cancel_close_result = close(cancel_fd);
   std::filesystem::remove(cancel_path, ignored);
-  if (!partial_output_observed || !partial_copy_stopped ||
+  if (!cancellation_accepted || !cancellation_finished ||
+      cancellation_succeeded || cancelled_bytes_written == 0 ||
+      cancelled_bytes_written >= progress.source_size_bytes ||
+      !partial_copy_cancelled || session.stream_pending() ||
       cancel_close_result != 0) {
-    std::cerr << "FAIL: stopping the editor session did not cancel its active "
-                 "large selection stream\n";
+    session.stop();
+    std::cerr << "FAIL: cancel_stream did not stop an active range transfer\n";
+    return false;
+  }
+
+  const int stop_fd =
+      open(cancel_path.c_str(),
+           O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_SYNC, 0600);
+  if (stop_fd < 0 ||
+      session.stream_document_selection(stop_fd, &exported_size) !=
+          RequestStatus::queued ||
+      exported_size != progress.source_size_bytes || !session.stream_pending() ||
+      !wait_for_partial_output(stop_fd)) {
+    if (stop_fd >= 0) close(stop_fd);
+    session.stop();
+    std::filesystem::remove(cancel_path, ignored);
+    std::cerr << "FAIL: start an active stream for session shutdown\n";
+    return false;
+  }
+
+  session.stop();
+  struct stat stopped_info {};
+  const bool partial_copy_stopped =
+      fstat(stop_fd, &stopped_info) == 0 && stopped_info.st_size > 0 &&
+      static_cast<std::uint64_t>(stopped_info.st_size) <
+          progress.source_size_bytes;
+  const int stop_close_result = close(stop_fd);
+  std::filesystem::remove(cancel_path, ignored);
+  if (!partial_copy_stopped || stop_close_result != 0) {
+    std::cerr << "FAIL: session shutdown did not cancel its active "
+                 "range transfer\n";
     return false;
   }
   return true;
@@ -447,10 +500,9 @@ int main(int argc, char** argv) {
   ok &= check(verify_single_line_save(files.saved, inserted_offset),
               "saved bytes preserve the 256 MiB line and its one-byte edit");
   ok &= check(
-      verify_large_document_selection_export(files.saved, files.selection_export,
-                                              files.selection_cancel),
-      "editor selection export streams 256 MiB exactly and stops "
-      "on session close");
+      verify_large_document_selection_export(
+          files.saved, files.selection_export, files.selection_cancel),
+      "selection export is exact and can be cancelled or stopped");
 
   ok &= check(write_non_ascii_oversized_line(files.unsupported_summary),
               "write a long paragraph outside the simple ASCII profile");

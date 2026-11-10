@@ -228,6 +228,8 @@ public:
                                     std::uint32_t viewport_line_count,
                                     std::uint64_t *request_id);
   bool cancel_find_next(std::uint64_t request_id);
+  /* Cancel a queued or active range stream; its completion reports progress. */
+  bool cancel_stream(std::uint64_t request_id);
   RequestStatus request_replace(std::uint64_t offset,
                                 std::uint64_t remove_bytes,
                                 std::string_view inserted,
@@ -250,7 +252,8 @@ public:
                                 bool allow_overwrite,
                                 std::uint64_t *request_id);
   /* Streams a revision-checked byte range to a duplicated seekable fd using
-   * bounded memory. The caller retains ownership of output_fd. */
+   * bounded memory. The caller retains ownership of output_fd and can cancel
+   * the request by its returned request_id. */
   RequestStatus request_stream_range(std::uint64_t offset,
                                      std::uint64_t length,
                                      std::uint64_t expected_revision,
@@ -423,6 +426,7 @@ private:
   std::uint64_t next_request_id_ = 1;
   std::size_t outstanding_requests_ = 0;
   std::uint64_t active_find_request_id_ = 0;
+  std::uint64_t active_stream_request_id_ = 0;
   std::shared_ptr<LargeDocumentStreamSink> active_stream_sink_;
   std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;

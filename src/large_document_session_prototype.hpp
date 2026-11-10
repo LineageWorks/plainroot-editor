@@ -96,6 +96,8 @@ class LargeDocumentSession final {
                        bool allow_overwrite = false);
   RequestStatus stream_document_selection(int output_fd,
                                           std::uint64_t *byte_length);
+  /* Cancel the pending selection stream without closing the document session. */
+  bool cancel_stream();
 
   const std::string &viewport_text() const { return viewport_text_; }
   const std::vector<ViewLine> &viewport_lines() const { return lines_; }

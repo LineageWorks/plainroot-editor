@@ -196,4 +196,9 @@ RequestStatus LargeDocumentSession::stream_document_selection(
   return result;
 }
 
+bool LargeDocumentSession::cancel_stream() {
+  return pending_stream_id_ != 0 &&
+         source_.cancel_stream(pending_stream_id_);
+}
+
 }  // namespace plainroot::editor::prototype
