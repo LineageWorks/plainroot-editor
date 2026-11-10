@@ -65,7 +65,10 @@ if get_option('build_large_document_prototype')
   ]
   large_document_paragraph_summary_test = executable(
     'plainroot-editor-large-document-paragraph-summary-test',
-    'tests/large_document_paragraph_summary_test.cpp',
+    [
+      'src/large_document_paragraph_summary.cpp',
+      'tests/large_document_paragraph_summary_test.cpp',
+    ],
     include_directories: include_directories('src'),
     dependencies: [large_document_icu_dep, large_document_icu_uc_dep],
     install: false,
@@ -74,6 +77,7 @@ if get_option('build_large_document_prototype')
        large_document_paragraph_summary_test)
   large_document_source_files = [
     'src/large_document_grapheme.cpp',
+    'src/large_document_paragraph_summary.cpp',
     'src/large_document_source_prototype.cpp',
     'src/large_document_source_edit.cpp',
     'src/large_document_source_memory.cpp',

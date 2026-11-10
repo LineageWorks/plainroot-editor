@@ -226,7 +226,8 @@ int main(int argc, char** argv) {
                      kDocumentBytes + 1 &&
                  edited.lines[0].paragraph_summary.kind ==
                      plainroot::editor::prototype::ParagraphSummaryKind::
-                         unknown &&
+                         simple_ltr_ascii &&
+                 edited.lines[0].paragraph_summary.contains_ascii('y') &&
                  edited.lines[0].utf8.size() > 4 &&
                  edited.lines[0].utf8[4] == 'y',
              "the 256 MiB line-window edit returns its updated bounded view"))

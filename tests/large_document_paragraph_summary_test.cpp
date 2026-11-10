@@ -1,5 +1,6 @@
 #include "large_document_paragraph_summary.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <string_view>
@@ -33,6 +34,19 @@ int main() {
   ok &= require(ascii_summary.kind ==
                     ParagraphSummaryKind::simple_ltr_ascii,
                 "printable Latin ASCII summary remains supported");
+  auto extended_ascii = ascii_summary;
+  ok &= require(extended_ascii.try_extend_with_utf8("xy!", false) &&
+                    extended_ascii.contains_ascii('x') &&
+                    extended_ascii.contains_ascii('!'),
+                "ASCII insertion extends the summary without scanning the row");
+  auto unchanged_ascii = ascii_summary;
+  ok &= require(!unchanged_ascii.try_extend_with_utf8("?", true) &&
+                    unchanged_ascii.kind == ascii_summary.kind &&
+                    !unchanged_ascii.contains_ascii('?'),
+                "unsafe line-start insertion leaves ASCII metadata unchanged");
+  ok &= require(unchanged_ascii.try_extend_with_utf8("Z", true) &&
+                    unchanged_ascii.contains_ascii('Z'),
+                "Latin letter insertion preserves the ASCII line-start rule");
 
   builder.reset();
   append(&builder, 0x0645, 2);  // meem
@@ -54,6 +68,26 @@ int main() {
                      arabic.codepoints[4] == 0x0627 &&
                      arabic.codepoints[8] == 0x0645,
                 "Unicode scalar set is exact, unique, and sorted");
+
+  auto extended_arabic = arabic;
+  constexpr std::string_view arabic_letter = "\xD9\x83";  // kaf
+  ok &= require(extended_arabic.try_extend_with_utf8(arabic_letter, false) &&
+                    extended_arabic.codepoint_count == 10 &&
+                    std::binary_search(extended_arabic.codepoints.begin(),
+                                       extended_arabic.codepoints.begin() +
+                                           extended_arabic.codepoint_count,
+                                       0x0643),
+                "same-script RTL insertion extends the bounded scalar set");
+  auto unchanged_arabic = arabic;
+  ok &= require(!unchanged_arabic.try_extend_with_utf8("A", false) &&
+                    unchanged_arabic.codepoint_count == arabic.codepoint_count,
+                "mixed-direction insertion cannot extend a Unicode summary");
+  ok &= require(!unchanged_arabic.try_extend_with_utf8("\xD7\x90", false) &&
+                    unchanged_arabic.codepoint_count == arabic.codepoint_count,
+                "mixed-script insertion cannot extend a Unicode summary");
+  ok &= require(!unchanged_arabic.try_extend_with_utf8("\xFF", false) &&
+                    unchanged_arabic.codepoint_count == arabic.codepoint_count,
+                "malformed UTF-8 cannot extend a Unicode summary");
 
   builder.reset();
   append(&builder, 0x0645, 2);

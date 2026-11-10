@@ -296,8 +296,17 @@ bool check_unicode_paragraph_summary(const std::filesystem::path& fixture) {
     return false;
   if (!check(completion.lines.size() == 1 &&
                  completion.lines[0].paragraph_summary.kind ==
-                     ParagraphSummaryKind::unknown,
-             "flat edit invalidates whole-paragraph facts instead of reusing stale metadata"))
+                     ParagraphSummaryKind::uniform_unicode &&
+                 completion.lines[0].paragraph_summary.direction == 2 &&
+                 completion.lines[0].paragraph_summary.script_tag ==
+                     0x41726162U &&
+                 std::binary_search(
+                     completion.lines[0].paragraph_summary.codepoints.begin(),
+                     completion.lines[0].paragraph_summary.codepoints.begin() +
+                         completion.lines[0]
+                             .paragraph_summary.codepoint_count,
+                     0x21),
+             "safe punctuation insertion extends the Unicode summary"))
     return false;
   source.stop();
   return true;

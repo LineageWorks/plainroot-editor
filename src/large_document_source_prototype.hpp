@@ -325,7 +325,8 @@ private:
   bool scan_chunk();
   SourceError repair_index_after_edit(const EditCompletion &change);
   SourceError repair_flat_oversized_line_edit(
-      const OversizedLine &line, const EditCompletion &change);
+      const OversizedLine &line, const EditCompletion &change,
+      std::string_view inserted = {});
   SourceError repair_split_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change,
       std::string_view inserted);

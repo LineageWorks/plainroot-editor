@@ -104,7 +104,8 @@ LargeDocumentSource::plan_oversized_line_history_edit(
 }
 
 SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
-    const OversizedLine &line, const EditCompletion &change) {
+    const OversizedLine &line, const EditCompletion &change,
+    std::string_view inserted) {
   if (editable_ == nullptr || change.removed_bytes > line.byte_length ||
       change.change_offset < line.byte_offset ||
       change.change_offset - line.byte_offset > line.byte_length ||
@@ -165,7 +166,15 @@ SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
   if (new_line_length > kMaximumLineBytes) {
     oversized_lines_[target_index].byte_length = new_line_length;
     oversized_lines_[target_index].next_byte_offset = shifted_next;
-    oversized_lines_[target_index].paragraph_summary = {};
+    ParagraphSummary summary = line.paragraph_summary;
+    const std::uint64_t insertion_offset =
+        change.change_offset - line.byte_offset;
+    if (change.removed_bytes == 0 &&
+        change.inserted_bytes == inserted.size() &&
+        summary.try_extend_with_utf8(inserted, insertion_offset == 0))
+      oversized_lines_[target_index].paragraph_summary = summary;
+    else
+      oversized_lines_[target_index].paragraph_summary = {};
   } else {
     oversized_lines_.erase(oversized_lines_.begin() + target_index);
   }

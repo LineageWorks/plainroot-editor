@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string_view>
 
 #include <unicode/uchar.h>
 #include <unicode/uscript.h>
@@ -39,6 +40,9 @@ struct ParagraphSummary final {
     return (printable_ascii_characters[bit / 64] &
             (std::uint64_t{1} << (bit % 64))) != 0;
   }
+
+  bool try_extend_with_utf8(std::string_view inserted,
+                            bool at_paragraph_start) noexcept;
 };
 
 class ParagraphSummaryBuilder final {

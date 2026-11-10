@@ -49,7 +49,8 @@ SourceError LargeDocumentSource::process_replace_request(
     const auto index_started = std::chrono::steady_clock::now();
     if (oversized_plan == OversizedEditPlan::flat_content) {
       error = repair_flat_oversized_line_edit(oversized_line,
-                                              completion->edit);
+                                              completion->edit,
+                                              request.inserted);
     } else if (oversized_plan == OversizedEditPlan::split_content) {
       error = repair_split_oversized_line_edit(
           oversized_line, completion->edit, request.inserted);
