@@ -168,6 +168,14 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         paragraph.direction = line.paragraph_summary.base_direction;
         paragraph.paragraph_byte_length = line.byte_length;
         paragraph.source_slice_byte_offset = line.window_offset;
+        if (!line.shaping_context_utf8.empty()) {
+          summary.shaping_context_utf8 =
+              line.shaping_context_utf8.data();
+          summary.shaping_context_utf8_length = static_cast<uint32_t>(
+              line.shaping_context_utf8.size());
+          summary.shaping_context_item_offset =
+              line.shaping_context_item_offset;
+        }
         summaries.push_back(summary);
       }
       line_start += line.oversized ? 3 : line.utf8.size();
