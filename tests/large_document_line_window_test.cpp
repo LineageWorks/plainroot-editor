@@ -145,18 +145,34 @@ int main(int argc, char** argv) {
   if (!check(session.line_window_active_at(stable_row_start),
              "materialized long row is recognized as a line window"))
     return 1;
-  session.set_selection({stable_row_start + first_window.size(),
-                          stable_row_start + first_window.size()});
-  if (!check(session.navigate_line_window(
-                 stable_row_start + first_window.size(), 1) ==
-                 RequestStatus::queued,
-             "advance from the first to the second long-line window"))
+  session.set_selection({stable_row_start + 32, stable_row_start + 32});
+  DocumentSelection selection_before_pointer_edge;
+  if (!check(session.document_selection(&selection_before_pointer_edge),
+             "map the pointer drag anchor before crossing a window edge"))
+    return 1;
+  const std::size_t pointer_edge_step =
+      codepoint_length(long_line, first_window.size());
+  if (!check(pointer_edge_step != 0 &&
+                 session.navigate_line_window_edge(1, true) ==
+                     RequestStatus::queued,
+             "extend a selection from inside the line to its next window"))
     return 1;
   if (!check(wait_for_update(session, [&] {
                return !session.viewport_pending() &&
                       second_line(session.viewport_text()) != first_window;
              }),
              "materialize the second long-line window"))
+    return 1;
+
+  DocumentSelection selection_after_pointer_edge;
+  if (!check(session.document_selection(&selection_after_pointer_edge) &&
+                 selection_after_pointer_edge.anchor ==
+                     selection_before_pointer_edge.anchor &&
+                 selection_after_pointer_edge.cursor ==
+                     physical_line_start + first_window.size() +
+                         pointer_edge_step &&
+                 session.selection_extends_past_viewport(),
+             "preserve the pointer anchor across a forward line-window edge"))
     return 1;
 
   const std::string second_window = second_line(session.viewport_text());
@@ -215,19 +231,22 @@ int main(int argc, char** argv) {
     return 1;
 
   const std::size_t third_window_start = forward_view_start;
-  session.set_selection({third_window_start + 10, third_window_start});
+  session.set_selection({third_window_start + 10,
+                         third_window_start + 20});
   DocumentSelection selection_before_backward;
   if (!check(session.document_selection(&selection_before_backward),
              "track a reverse selection at the window start"))
     return 1;
+  const std::uint64_t backward_boundary =
+      selection_before_backward.cursor - 20;
   const std::size_t backward_offset = static_cast<std::size_t>(
-      selection_before_backward.cursor - physical_line_start);
+      backward_boundary - physical_line_start);
   const std::size_t backward_step =
       previous_codepoint_length(long_line, backward_offset);
   if (!check(backward_step != 0 &&
-                 session.navigate_line_window(third_window_start, -1, true) ==
+                 session.navigate_line_window_edge(-1, true) ==
                      RequestStatus::queued,
-             "extend a selection across the backward window boundary"))
+             "extend a selection from inside the line to its previous window"))
     return 1;
   if (!check(wait_for_update(session, [&] {
                return !session.viewport_pending() &&
@@ -240,9 +259,9 @@ int main(int argc, char** argv) {
                  selection_after_backward.anchor ==
                      selection_before_backward.anchor &&
                  selection_after_backward.cursor ==
-                     selection_before_backward.cursor - backward_step &&
+                     backward_boundary - backward_step &&
                  session.selection_extends_past_viewport(),
-             "retain the absolute anchor after reverse window selection"))
+             "preserve the pointer anchor across a backward line-window edge"))
     return 1;
 
   const std::size_t next_row_start = session.viewport_text().find('\n') + 1;

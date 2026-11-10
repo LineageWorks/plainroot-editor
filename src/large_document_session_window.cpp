@@ -152,4 +152,31 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   return RequestStatus::queued;
 }
 
+RequestStatus LargeDocumentSession::navigate_line_window_edge(
+    int direction, bool extend_selection) {
+  if (direction != -1 && direction != 1)
+    return RequestStatus::invalid_argument;
+
+  const std::uint64_t cursor_line = line_for_view_offset(selection_.cursor);
+  std::size_t line_view_start = 0;
+  for (const ViewLine &line : lines_) {
+    const std::size_t line_view_end = line_view_start + view_line_bytes(line);
+    if (line.line_number == cursor_line &&
+        selection_.cursor >= line_view_start &&
+        selection_.cursor <= line_view_end) {
+      if (!line.windowed)
+        return RequestStatus::invalid_argument;
+      const std::size_t edge = direction > 0 ? line_view_end : line_view_start;
+      Selection next = selection_;
+      next.cursor = edge;
+      if (!extend_selection)
+        next.anchor = edge;
+      set_selection(next);
+      return navigate_line_window(edge, direction, extend_selection);
+    }
+    line_view_start = line_view_end + 1;
+  }
+  return RequestStatus::invalid_argument;
+}
+
 }  // namespace plainroot::editor::prototype

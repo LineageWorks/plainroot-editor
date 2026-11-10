@@ -21,7 +21,8 @@ void sync_selection_from_widget(prototype::LargeDocumentSession *session,
 
 bool extend_pointer_selection(plainroot_ui_widget *widget,
                               prototype::LargeDocumentSession *session,
-                              const plainroot_ui_event_v1 *event) {
+                              const plainroot_ui_event_v1 *event,
+                              bool right_to_left) {
   if (widget == nullptr || session == nullptr || event == nullptr) return false;
   plainroot_ui_rect_v1 bounds{};
   bounds.struct_size = sizeof(bounds);
@@ -33,11 +34,22 @@ bool extend_pointer_selection(plainroot_ui_widget *widget,
     line_delta = -1;
   else if (event->y > bounds.y + bounds.height)
     line_delta = 1;
-  if (line_delta == 0) return false;
+  if (line_delta != 0) {
+    if (session->viewport_pending()) return true;
+    sync_selection_from_widget(session, widget);
+    return session->extend_selection_lines(line_delta) ==
+           prototype::RequestStatus::queued;
+  }
 
+  int window_direction = 0;
+  if (event->x < bounds.x)
+    window_direction = right_to_left ? 1 : -1;
+  else if (event->x > bounds.x + bounds.width)
+    window_direction = right_to_left ? -1 : 1;
+  if (window_direction == 0) return false;
   if (session->viewport_pending()) return true;
   sync_selection_from_widget(session, widget);
-  return session->extend_selection_lines(line_delta) ==
+  return session->navigate_line_window_edge(window_direction, true) ==
          prototype::RequestStatus::queued;
 }
 
@@ -58,7 +70,10 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   }
   if (event->type == PLAINROOT_UI_EVENT_POINTER_MOVE) {
-    if (extend_pointer_selection(widget, session, event)) *handled = 1;
+    if (extend_pointer_selection(widget, session, event,
+                                  self->text_direction_ ==
+                                      PLAINROOT_UI_TEXT_RTL))
+      *handled = 1;
     return PLAINROOT_UI_RESULT_OK;
   }
   if (event->type == PLAINROOT_UI_EVENT_POINTER_UP) {
