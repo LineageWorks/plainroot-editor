@@ -491,9 +491,15 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             std::none_of(lines_.begin(), lines_.end(), [this](const ViewLine &line) {
               return line.line_number == line_window_line_ && line.windowed;
             });
+        const bool waiting_on_oversized_line =
+            !completion.index_complete && !lines_.empty() &&
+            (lines_.back().oversized || lines_.back().windowed);
+        // A read for the following row cannot finish until this long line is
+        // indexed. Leave the viewport idle so input can request its first
+        // bounded window instead of waiting behind that read.
         if (requested_window_missing ||
             (lines_.size() < kViewportLines && !completion.range_complete &&
-             !completion.index_complete))
+             !completion.index_complete && !waiting_on_oversized_line))
           (void)request_view();
       } else if (completion.error == SourceError::out_of_range &&
                  completion.index_complete &&
@@ -717,6 +723,16 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
     completion = {};
   }
   const SourceProgress current = source_.progress();
+  // Index completion wakes the session without producing a view completion.
+  // Refill a partial viewport on that wakeup once the row map is exact.
+  if (current.index_complete && !current.failed &&
+      pending_view_id_ == 0 && pending_operation_id_ == 0 &&
+      pending_save_id_ == 0 && pending_stream_id_ == 0 &&
+      pending_find_id_ == 0 && !pending_find_view_ && !lines_.empty() &&
+      lines_.size() < kViewportLines &&
+      viewport_first_line_ == desired_first_line_ &&
+      lines_.back().line_number < current.known_line_starts)
+    (void)request_view();
   if (deferred_edit_view_pending_ && update->viewport_failed) {
     deferred_edit_view_text_.clear();
     deferred_edit_view_pending_ = false;

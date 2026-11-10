@@ -12,6 +12,7 @@ PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-mea
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}"
+REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
 FIXTURE_DIR="$PROFILE_DIR/fixtures"
 FIXTURE="$FIXTURE_DIR/oversized-single-line.txt"
@@ -23,8 +24,9 @@ if [[ ! -x "$EDITOR" ]]; then
 fi
 if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
-      ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ]]; then
-  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric\n' >&2
+      ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
+      ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ]]; then
+  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; early-index requirement must be 0 or 1\n' >&2
   exit 2
 fi
 if ((PROFILE_RUNS > 100 || PROFILE_MIB > 4096)); then
@@ -93,6 +95,14 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
+    exit 1
+  fi
+  if [[ "$REQUIRE_EARLY_INDEX" == 1 ]] && ! rg -q -F \
+      'op=line-window-key-profile action=enter-request index_complete=0' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: profile process %u did not request the first window before indexing completed\n' \
+      "$run" >&2
     exit 1
   fi
   if ! python3 - "$FIXTURE" "$working_file" "$insert_at" <<'PY'
@@ -176,6 +186,14 @@ print(
     f"profile=large-line-window runs={run_count} "
     f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
     f"exact_saved_byte_checks={run_count * 2} editor_binary={sys.argv[5]}"
+)
+early_requests = sum(
+    "op=line-window-key-profile action=enter-request index_complete=0" in
+    (log_dir / f"run-{run}.log").read_text()
+    for run in range(1, run_count + 1)
+)
+print(
+    f"first_window_requests_during_indexing={early_requests}/{run_count}"
 )
 for step, durations in steps.items():
     if len(durations) != run_count:

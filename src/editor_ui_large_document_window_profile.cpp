@@ -182,17 +182,25 @@ void EditorUi::update_large_document_line_window_profile(
   const auto begin_action = [&opened, now]() {
     opened.profile_line_window_action_started_at = now;
   };
-  const auto log_step = [&opened, now](const char *step,
-                                       std::size_t text_bytes) {
+  const auto log_step = [&opened, &session, now](const char *step,
+                                                 std::size_t text_bytes) {
     if (!opened.profile_line_window_action_started_at.has_value())
       return;
     const auto elapsed = std::chrono::duration<double, std::milli>(
         now - *opened.profile_line_window_action_started_at);
+    const auto progress = session.progress();
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile step=%s success=1 "
-                 "elapsed_ms=%.3f text_bytes=%zu\n",
-                 step, elapsed.count(), text_bytes);
+                 "elapsed_ms=%.3f text_bytes=%zu "
+                 "index_complete_at_first_request=%u "
+                 "index_complete_at_completion=%u bytes_scanned=%llu\n",
+                 step, elapsed.count(), text_bytes,
+                 opened.profile_line_window_index_complete_at_first_request
+                     ? 1U
+                     : 0U,
+                 progress.index_complete ? 1U : 0U,
+                 static_cast<unsigned long long>(progress.bytes_scanned));
     opened.profile_line_window_action_started_at.reset();
   };
 
@@ -202,14 +210,16 @@ void EditorUi::update_large_document_line_window_profile(
   }
 
   switch (opened.profile_line_window_phase) {
-  case Phase::waiting_for_index: {
-    if (!session.progress().index_complete || !session.viewport_ready() ||
-        session.viewport_pending() || !session.can_accept_view_edits() ||
-        !window_bounds_ready())
+  case Phase::waiting_for_placeholder: {
+    const auto progress = session.progress();
+    if (!session.viewport_ready() || session.viewport_pending() ||
+        !session.can_accept_view_edits() || !window_bounds_ready())
       return;
     const std::string &viewport = session.viewport_text();
     std::size_t line_start = 0;
     if (!find_placeholder_line(viewport, &line_start)) {
+      if (!progress.index_complete)
+        return;
       fail("oversized_placeholder_not_found");
       return;
     }
@@ -218,6 +228,14 @@ void EditorUi::update_large_document_line_window_profile(
       fail("placeholder_selection_failed");
       return;
     }
+    opened.profile_line_window_index_complete_at_first_request =
+        progress.index_complete;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile action=enter-request "
+                 "index_complete=%u bytes_scanned=%llu\n",
+                 progress.index_complete ? 1U : 0U,
+                 static_cast<unsigned long long>(progress.bytes_scanned));
     begin_action();
     if (!send_key(PLAINROOT_UI_KEY_ENTER, 0)) {
       fail("enter_did_not_request_first_window");

@@ -35,7 +35,7 @@ namespace plainroot::editor {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
 enum class LargeHistoryProfilePhase { edit, undo, redo };
 enum class LargeLineWindowProfilePhase {
-  waiting_for_index,
+  waiting_for_placeholder,
   waiting_for_first_window,
   waiting_for_next_window,
   waiting_for_previous_window,
@@ -175,9 +175,10 @@ class EditorUi final {
     bool profile_pending_view_edit_started = false;
     bool profile_line_window_enabled = false;
     LargeLineWindowProfilePhase profile_line_window_phase =
-        LargeLineWindowProfilePhase::waiting_for_index;
+        LargeLineWindowProfilePhase::waiting_for_placeholder;
     std::size_t profile_line_window_row_start = 0;
     std::size_t profile_line_window_expected_cursor = 0;
+    bool profile_line_window_index_complete_at_first_request = false;
     std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;
