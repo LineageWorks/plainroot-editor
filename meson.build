@@ -50,6 +50,9 @@ if get_option('build_large_document_prototype')
   if not core_dep.version().version_compare('>=0.10.0')
     error('The large-document editor requires plainroot-core >= 0.10.0')
   endif
+  if not ui_dep.version().version_compare('>=0.30.0')
+    error('The large-document editor requires plainroot-ui >= 0.30.0')
+  endif
 
   prototype_threads_dep = dependency('threads')
   large_document_icu_dep = dependency('icu-i18n', version: '>= 60.0')
@@ -60,6 +63,15 @@ if get_option('build_large_document_prototype')
     large_document_icu_dep,
     large_document_icu_uc_dep,
   ]
+  large_document_paragraph_summary_test = executable(
+    'plainroot-editor-large-document-paragraph-summary-test',
+    'tests/large_document_paragraph_summary_test.cpp',
+    include_directories: include_directories('src'),
+    dependencies: [large_document_icu_dep, large_document_icu_uc_dep],
+    install: false,
+  )
+  test('large-document bounded paragraph summaries',
+       large_document_paragraph_summary_test)
   large_document_source_files = [
     'src/large_document_grapheme.cpp',
     'src/large_document_source_prototype.cpp',

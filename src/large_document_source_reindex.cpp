@@ -196,7 +196,16 @@ SourceError LargeDocumentSource::repair_index_after_edit(
         if (line_bytes == std::numeric_limits<std::uint64_t>::max())
           return fail(SourceError::io_error);
         ++line_bytes;
-        line_summary_builder.append(value);
+        if (remaining == 0) {
+          const std::uint32_t completed_codepoint =
+              value < 0x80 ? value : codepoint;
+          const std::uint8_t utf8_length =
+              completed_codepoint <= 0x7f ? 1
+              : completed_codepoint <= 0x7ff ? 2
+              : completed_codepoint <= 0xffff ? 3 : 4;
+          line_summary_builder.append_codepoint(completed_codepoint,
+                                                utf8_length);
+        }
       }
     }
   }

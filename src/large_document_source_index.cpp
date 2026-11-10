@@ -259,8 +259,14 @@ bool LargeDocumentSource::scan_chunk() {
     }
     if (scan_failed_)
       return false;
-    if (value != '\r' && value != '\n')
-      current_line_summary_builder_.append(value);
+    if (value != '\r' && value != '\n' && utf8_remaining_ == 0) {
+      const std::uint32_t codepoint =
+          value < 0x80 ? value : utf8_codepoint_;
+      const std::uint8_t utf8_length =
+          codepoint <= 0x7f ? 1 : codepoint <= 0x7ff ? 2
+                                : codepoint <= 0xffff ? 3 : 4;
+      current_line_summary_builder_.append_codepoint(codepoint, utf8_length);
+    }
   }
 
   {

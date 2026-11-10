@@ -1,22 +1,33 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+
+#include <unicode/uchar.h>
+#include <unicode/uscript.h>
 
 namespace plainroot::editor::prototype {
 
 enum class ParagraphSummaryKind : std::uint8_t {
   unknown,
   simple_ltr_ascii,
+  uniform_unicode,
   unsupported,
 };
 
-/* Compact source facts for renderer paths that can prove a bounded local
- * layout safe. This first summary deliberately recognizes only printable
- * ASCII paragraphs with an initial Latin letter. */
+inline constexpr std::size_t kParagraphSummaryCodepointLimit = 64;
+
+/* Source facts for renderer paths that can prove bounded layout safe. The
+ * fixed codepoint set keeps index memory bounded even for very large files. */
 struct ParagraphSummary final {
   ParagraphSummaryKind kind = ParagraphSummaryKind::unknown;
+  std::uint32_t direction = 0;
+  std::uint32_t script_tag = 0;
+  std::uint32_t codepoint_count = 0;
+  std::array<std::uint32_t, kParagraphSummaryCodepointLimit> codepoints{};
   std::array<std::uint64_t, 2> printable_ascii_characters{};
 
   bool contains_ascii(char value) const noexcept {
@@ -33,48 +44,133 @@ struct ParagraphSummary final {
 class ParagraphSummaryBuilder final {
  public:
   void reset() noexcept {
-    candidate_ = true;
+    ascii_candidate_ = true;
+    unicode_candidate_ = true;
     bytes_seen_ = 0;
+    direction_ = 0;
+    script_tag_ = 0;
+    codepoint_count_ = 0;
     printable_ascii_characters_.fill(0);
   }
 
-  void append(std::uint8_t value) noexcept {
-    if (bytes_seen_ == 0 && !is_latin_letter(value))
-      candidate_ = false;
-    if (value < 0x20 || value > 0x7e)
-      candidate_ = false;
-    if (candidate_) {
-      const std::size_t bit = value - 0x20;
+  void append_codepoint(std::uint32_t codepoint,
+                        std::uint8_t utf8_length) noexcept {
+    if (utf8_length == 0 ||
+        utf8_length > UINT64_MAX - bytes_seen_) {
+      ascii_candidate_ = false;
+      unicode_candidate_ = false;
+      return;
+    }
+    if (bytes_seen_ == 0 && !is_latin_letter(codepoint))
+      ascii_candidate_ = false;
+    if (codepoint < 0x20 || codepoint > 0x7e)
+      ascii_candidate_ = false;
+    if (ascii_candidate_) {
+      const std::size_t bit = codepoint - 0x20;
       printable_ascii_characters_[bit / 64] |=
           std::uint64_t{1} << (bit % 64);
     }
-    if (bytes_seen_ != UINT64_MAX)
-      ++bytes_seen_;
-    else
-      candidate_ = false;
+    bytes_seen_ += utf8_length;
+
+    if (u_hasBinaryProperty(static_cast<UChar32>(codepoint),
+                                UCHAR_BIDI_CONTROL) ||
+        codepoint < 0x20 || (codepoint >= 0x7f && codepoint <= 0x9f) ||
+        codepoint == 0x2028 || codepoint == 0x2029) {
+      unicode_candidate_ = false;
+      return;
+    }
+    const UCharDirection bidi =
+        u_charDirection(static_cast<UChar32>(codepoint));
+    std::uint32_t next_direction = 0;
+    if (bidi == U_LEFT_TO_RIGHT)
+      next_direction = 1;
+    else if (bidi == U_RIGHT_TO_LEFT || bidi == U_RIGHT_TO_LEFT_ARABIC)
+      next_direction = 2;
+    if (next_direction != 0) {
+      if (direction_ != 0 && direction_ != next_direction)
+        unicode_candidate_ = false;
+      direction_ = next_direction;
+    }
+
+    UErrorCode status = U_ZERO_ERROR;
+    const UScriptCode script =
+        uscript_getScript(static_cast<UChar32>(codepoint), &status);
+    if (U_FAILURE(status)) {
+      unicode_candidate_ = false;
+    } else if (script != USCRIPT_COMMON && script != USCRIPT_INHERITED &&
+               script != USCRIPT_UNKNOWN) {
+      const char *short_name = uscript_getShortName(script);
+      if (short_name == nullptr || std::strlen(short_name) != 4) {
+        unicode_candidate_ = false;
+      } else {
+        const std::uint32_t next_script = pack_script_tag(short_name);
+        if (script_tag_ != 0 && script_tag_ != next_script)
+          unicode_candidate_ = false;
+        script_tag_ = next_script;
+      }
+    }
+
+    const auto begin = codepoints_.begin();
+    const auto end = begin + static_cast<std::ptrdiff_t>(codepoint_count_);
+    const auto position = std::lower_bound(begin, end, codepoint);
+    if (position != end && *position == codepoint)
+      return;
+    if (codepoint_count_ == codepoints_.size()) {
+      unicode_candidate_ = false;
+      return;
+    }
+    std::move_backward(position, end, end + 1);
+    *position = codepoint;
+    ++codepoint_count_;
   }
 
   ParagraphSummary finish(std::uint64_t expected_bytes) const noexcept {
     ParagraphSummary summary;
-    if (!candidate_ || bytes_seen_ == 0 || bytes_seen_ != expected_bytes) {
+    if (bytes_seen_ == 0 || bytes_seen_ != expected_bytes) {
       summary.kind = expected_bytes == 0 ? ParagraphSummaryKind::unknown
                                          : ParagraphSummaryKind::unsupported;
       return summary;
     }
-    summary.kind = ParagraphSummaryKind::simple_ltr_ascii;
-    summary.printable_ascii_characters = printable_ascii_characters_;
+    if (ascii_candidate_) {
+      summary.kind = ParagraphSummaryKind::simple_ltr_ascii;
+      summary.printable_ascii_characters = printable_ascii_characters_;
+    } else if (unicode_candidate_ && direction_ != 0 && script_tag_ != 0 &&
+               codepoint_count_ != 0) {
+      summary.kind = ParagraphSummaryKind::uniform_unicode;
+      summary.direction = direction_;
+      summary.script_tag = script_tag_;
+      summary.codepoint_count = codepoint_count_;
+      std::copy_n(codepoints_.begin(), codepoint_count_,
+                  summary.codepoints.begin());
+    } else {
+      summary.kind = ParagraphSummaryKind::unsupported;
+    }
     return summary;
   }
 
  private:
-  static bool is_latin_letter(std::uint8_t value) noexcept {
+  static bool is_latin_letter(std::uint32_t value) noexcept {
     return (value >= 'A' && value <= 'Z') ||
            (value >= 'a' && value <= 'z');
   }
 
+  static std::uint32_t pack_script_tag(const char *short_name) noexcept {
+    std::uint32_t tag = 0;
+    for (std::size_t index = 0; index < 4; ++index) {
+      tag = (tag << 8) |
+            static_cast<unsigned char>(short_name[index]);
+    }
+    return tag;
+  }
+
+  std::array<std::uint32_t, kParagraphSummaryCodepointLimit> codepoints_{};
   std::array<std::uint64_t, 2> printable_ascii_characters_{};
   std::uint64_t bytes_seen_ = 0;
-  bool candidate_ = true;
+  std::uint32_t codepoint_count_ = 0;
+  std::uint32_t direction_ = 0;
+  std::uint32_t script_tag_ = 0;
+  bool ascii_candidate_ = true;
+  bool unicode_candidate_ = true;
 };
 
 }  // namespace plainroot::editor::prototype

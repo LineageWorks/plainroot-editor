@@ -1,0 +1,76 @@
+#include "large_document_paragraph_summary.hpp"
+
+#include <cstdint>
+#include <iostream>
+#include <string_view>
+
+using namespace plainroot::editor::prototype;
+
+namespace {
+
+bool require(bool condition, const char* message) {
+  if (condition)
+    return true;
+  std::cerr << "FAIL: " << message << '\n';
+  return false;
+}
+
+void append(ParagraphSummaryBuilder* builder, std::uint32_t codepoint,
+            std::uint8_t bytes) {
+  builder->append_codepoint(codepoint, bytes);
+}
+
+}  // namespace
+
+int main() {
+  bool ok = true;
+  ParagraphSummaryBuilder builder;
+
+  constexpr std::string_view ascii = "Plainroot editor 256 MiB";
+  for (const unsigned char byte : ascii)
+    append(&builder, byte, 1);
+  const auto ascii_summary = builder.finish(ascii.size());
+  ok &= require(ascii_summary.kind ==
+                    ParagraphSummaryKind::simple_ltr_ascii,
+                "printable Latin ASCII summary remains supported");
+
+  builder.reset();
+  append(&builder, 0x0645, 2);  // meem
+  append(&builder, 0x0631, 2);  // reh
+  append(&builder, 0x062d, 2);  // hah
+  append(&builder, 0x0628, 2);  // beh
+  append(&builder, 0x0627, 2);  // alef
+  append(&builder, 0x20, 1);
+  append(&builder, '1', 1);
+  append(&builder, '2', 1);
+  append(&builder, '3', 1);
+  const auto arabic = builder.finish(14);
+  ok &= require(arabic.kind == ParagraphSummaryKind::uniform_unicode,
+                "Arabic with European digits has a uniform summary");
+  ok &= require(arabic.direction == 2 && arabic.script_tag == 0x41726162,
+                "Arabic summary records RTL direction and Arab script");
+  ok &= require(arabic.codepoint_count == 9 &&
+                     arabic.codepoints[0] == 0x20 &&
+                     arabic.codepoints[4] == 0x0627 &&
+                     arabic.codepoints[8] == 0x0645,
+                "Unicode scalar set is exact, unique, and sorted");
+
+  builder.reset();
+  append(&builder, 0x0645, 2);
+  append(&builder, 'A', 1);
+  ok &= require(builder.finish(3).kind == ParagraphSummaryKind::unsupported,
+                "mixed strong directions fall back to ordinary shaping");
+
+  builder.reset();
+  append(&builder, 0x0645, 2);
+  append(&builder, 0x05d0, 2);
+  ok &= require(builder.finish(4).kind == ParagraphSummaryKind::unsupported,
+                "mixed scripts fall back to ordinary shaping");
+
+  builder.reset();
+  for (std::uint32_t index = 0; index < 65; ++index)
+    append(&builder, 0x0621 + index, 2);
+  ok &= require(builder.finish(130).kind == ParagraphSummaryKind::unsupported,
+                "codepoint summaries stop at their fixed memory bound");
+  return ok ? 0 : 1;
+}

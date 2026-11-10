@@ -19,6 +19,7 @@ using namespace std::chrono_literals;
 using plainroot::editor::prototype::EditResult;
 using plainroot::editor::prototype::LargeDocumentPieceTable;
 using plainroot::editor::prototype::LargeDocumentSource;
+using plainroot::editor::prototype::ParagraphSummaryKind;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
@@ -218,6 +219,74 @@ bool run_source_contract(const std::filesystem::path& fixture,
   return view_ok;
 }
 
+bool check_unicode_paragraph_summary(const std::filesystem::path& fixture) {
+  std::string document;
+  constexpr std::string_view phrase =
+      "\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 123 ";
+  for (std::size_t index = 0; index < 500; ++index)
+    document.append(phrase);
+  document.append("\nnext");
+  {
+    std::ofstream output(fixture, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(document.data(),
+                      static_cast<std::streamsize>(document.size())))
+      return check(false, "write Unicode paragraph summary fixture");
+  }
+
+  LargeDocumentSource source(fixture.string());
+  if (!check(source.start(), "start Unicode summary source") ||
+      !check(source.wait_for_index(10s) && source.progress().index_complete,
+             "index oversized Arabic paragraph"))
+    return false;
+
+  const auto request_window = [&](std::uint64_t revision,
+                                  ViewCompletion* completion) {
+    std::uint64_t request_id = 0;
+    return source.request_line_window(
+               1, 1, 1, LargeDocumentSource::kMaximumLineBytes, revision,
+               &request_id) == RequestStatus::queued &&
+           await_request(source, request_id, completion);
+  };
+  ViewCompletion completion;
+  if (!check(request_window(1, &completion),
+             "read bounded Arabic paragraph window"))
+    return false;
+  if (!check(completion.error == SourceError::none &&
+                 completion.lines.size() == 1 &&
+                 completion.lines[0].windowed &&
+                 completion.lines[0].paragraph_summary.kind ==
+                     ParagraphSummaryKind::uniform_unicode &&
+                 completion.lines[0].paragraph_summary.direction == 2 &&
+                 completion.lines[0].paragraph_summary.script_tag ==
+                     0x41726162U,
+             "index retains RTL Arabic script facts for the visible slice"))
+    return false;
+
+  std::uint64_t edit_request = 0;
+  if (!check(source.request_replace(0, 0, "!", 1, &edit_request) ==
+                 RequestStatus::queued &&
+                 await_request(source, edit_request, &completion),
+             "insert common punctuation into the Arabic paragraph"))
+    return false;
+  if (!check(completion.edit.result == EditResult::applied,
+             "Unicode paragraph edit is applied"))
+    return false;
+  if (!check(source.wait_for_index(10s) && source.progress().index_complete,
+             "Unicode paragraph reindex completes after edit"))
+    return false;
+  if (!check(request_window(2, &completion),
+             "read Unicode paragraph window after edit"))
+    return false;
+  if (!check(completion.lines.size() == 1 &&
+                 completion.lines[0].paragraph_summary.kind ==
+                     ParagraphSummaryKind::unknown,
+             "flat edit invalidates whole-paragraph facts instead of reusing stale metadata"))
+    return false;
+  source.stop();
+  return true;
+}
+
 bool check_piece_table_byte_preservation(const std::string& document,
                                          const std::string& long_line,
                                          std::uint64_t long_line_bytes) {
@@ -374,12 +443,21 @@ int main(int argc, char** argv) {
 
   const bool source_ok =
       run_source_contract(fixture, document, long_line_bytes);
+  const std::filesystem::path unicode_fixture =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-unicode-summary-fixture.txt";
+  const bool unicode_summary_ok = check_unicode_paragraph_summary(unicode_fixture);
   const bool bytes_ok =
       check_piece_table_byte_preservation(document, long_line, long_line_bytes);
   const bool large_range_ok = check_large_piece_table_range_edit();
   std::error_code error;
   std::filesystem::remove(fixture, error);
   if (error) check(false, "remove oversized-line fixture");
+  std::filesystem::remove(unicode_fixture, error);
+  if (error) check(false, "remove Unicode paragraph summary fixture");
 
-  return source_ok && bytes_ok && large_range_ok && failures == 0 ? 0 : 1;
+  return source_ok && unicode_summary_ok && bytes_ok && large_range_ok &&
+                 failures == 0
+             ? 0
+             : 1;
 }
