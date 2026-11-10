@@ -1,4 +1,5 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_source_prototype.hpp"
 
 #include <chrono>
 #include <filesystem>
@@ -14,9 +15,12 @@ using namespace std::chrono_literals;
 using plainroot::editor::prototype::CompletionKind;
 using plainroot::editor::prototype::DocumentSelection;
 using plainroot::editor::prototype::LargeDocumentSession;
+using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
 using plainroot::editor::Selection;
+using plainroot::editor::prototype::SourceError;
+using plainroot::editor::prototype::ViewCompletion;
 
 bool check(bool condition, std::string_view message) {
   if (!condition) std::cerr << "FAIL: " << message << '\n';
@@ -33,6 +37,24 @@ bool wait_for_update(LargeDocumentSession& session,
     (void)session.wait_for_update(10ms);
   }
   return predicate();
+}
+
+bool wait_for_source_request(LargeDocumentSource &source,
+                             std::uint64_t request_id, ViewCompletion *result) {
+  if (result == nullptr)
+    return false;
+  const auto deadline = std::chrono::steady_clock::now() + 15s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    (void)source.wait_for_completion(100ms);
+    ViewCompletion completion;
+    while (source.take_completion(&completion)) {
+      if (completion.request_id == request_id) {
+        *result = std::move(completion);
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 std::string second_line(std::string_view text) {
@@ -77,6 +99,66 @@ std::size_t previous_codepoint_length(std::string_view text,
 
 int main(int argc, char** argv) {
   if (argc != 2) return 2;
+  const std::filesystem::path grapheme_path =
+      std::filesystem::path(argv[1]) / "large-document-grapheme-window.txt";
+  std::string grapheme_line(LargeDocumentSource::kMaximumLineBytes - 1, 'x');
+  grapheme_line.append("e\xcc\x81");
+  while (grapheme_line.size() < 2 * LargeDocumentSource::kMaximumLineBytes - 1)
+    grapheme_line.push_back('y');
+  constexpr std::string_view zwj_cluster =
+      "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb";
+  const std::size_t zwj_cluster_offset = grapheme_line.size();
+  grapheme_line.append(zwj_cluster);
+  grapheme_line.append(8192, 'z');
+  {
+    std::ofstream output(grapheme_path, std::ios::binary | std::ios::trunc);
+    output << grapheme_line;
+    if (!output.good())
+      return 1;
+  }
+
+  LargeDocumentSource grapheme_source(grapheme_path.string());
+  if (!check(grapheme_source.start(), "start grapheme boundary source") ||
+      !check(grapheme_source.wait_for_index(15s) &&
+                 grapheme_source.progress().index_complete,
+             "index the grapheme boundary fixture"))
+    return 1;
+  const auto request_grapheme_window = [&](std::uint64_t requested_offset,
+                                           ViewCompletion *completion) {
+    std::uint64_t request_id = 0;
+    return grapheme_source.request_line_window(1, 1, 1, requested_offset, 1,
+                                               &request_id) ==
+               RequestStatus::queued &&
+           wait_for_source_request(grapheme_source, request_id, completion);
+  };
+
+  ViewCompletion accent_window;
+  if (!check(request_grapheme_window(LargeDocumentSource::kMaximumLineBytes,
+                                     &accent_window),
+             "read a window requested inside a combining grapheme"))
+    return 1;
+  if (!check(accent_window.error == SourceError::none &&
+                 accent_window.lines.size() == 1 &&
+                 accent_window.lines[0].window_offset ==
+                     LargeDocumentSource::kMaximumLineBytes - 1 &&
+                 accent_window.lines[0].utf8.starts_with("e\xcc\x81"),
+             "long-line window backs up to and retains the whole combining "
+             "grapheme"))
+    return 1;
+
+  ViewCompletion zwj_window;
+  if (!check(request_grapheme_window(zwj_cluster_offset + 1, &zwj_window),
+             "read a window requested inside an emoji ZWJ sequence"))
+    return 1;
+  if (!check(zwj_window.error == SourceError::none &&
+                 zwj_window.lines.size() == 1 &&
+                 zwj_window.lines[0].window_offset == zwj_cluster_offset &&
+                 zwj_window.lines[0].utf8.starts_with(zwj_cluster),
+             "long-line window backs up to and retains the whole emoji ZWJ "
+             "grapheme"))
+    return 1;
+  grapheme_source.stop();
+
   const std::filesystem::path path =
       std::filesystem::path(argv[1]) / "large-document-line-window.txt";
   std::string long_line = "x";

@@ -51,7 +51,16 @@ if get_option('build_large_document_prototype')
   endif
 
   prototype_threads_dep = dependency('threads')
+  large_document_icu_dep = dependency('icu-i18n', version: '>= 60.0')
+  large_document_icu_uc_dep = dependency('icu-uc', version: '>= 60.0')
+  large_document_dependencies = [
+    core_dep,
+    prototype_threads_dep,
+    large_document_icu_dep,
+    large_document_icu_uc_dep,
+  ]
   large_document_source_files = [
+    'src/large_document_grapheme.cpp',
     'src/large_document_source_prototype.cpp',
     'src/large_document_source_edit.cpp',
     'src/large_document_source_memory.cpp',
@@ -95,7 +104,8 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_input.cpp',
     'src/editor_ui_large_document.cpp',
   ]
-  editor_dependencies += [prototype_threads_dep]
+  editor_dependencies += [prototype_threads_dep, large_document_icu_dep,
+                          large_document_icu_uc_dep]
   editor_cpp_args += ['-DPLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED=1']
 endif
 
@@ -151,7 +161,7 @@ if get_option('build_large_document_prototype')
       'src/large_document_probe.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
 
@@ -161,7 +171,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_editable_source_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -177,7 +187,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_oversized_line_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -193,7 +203,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_single_line_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -209,7 +219,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_partial_index_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -225,7 +235,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_source_search_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -247,7 +257,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_replace_all_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -269,7 +279,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_session_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -289,7 +299,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_session_burst_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -312,7 +322,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_line_window_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(
@@ -328,7 +338,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_save_race_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: [core_dep, prototype_threads_dep],
+    dependencies: large_document_dependencies,
     install: false,
   )
   test(

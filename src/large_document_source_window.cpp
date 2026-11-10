@@ -1,12 +1,51 @@
-#include "large_document_source_prototype.hpp"
+#include "large_document_grapheme.hpp"
 #include "large_document_piece_table_prototype.hpp"
+#include "large_document_source_prototype.hpp"
 
 #include <algorithm>
-#include <array>
+#include <iterator>
+#include <limits>
 #include <span>
 #include <string_view>
+#include <vector>
+
+#include <unicode/utf8.h>
 
 namespace plainroot::editor::prototype {
+namespace {
+
+constexpr std::uint64_t kMaximumGraphemeContextBytes = 64 * 1024;
+constexpr std::size_t kWindowLookaheadBytes = 64 * 1024;
+
+bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
+  if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
+    return false;
+  const auto *bytes = reinterpret_cast<const std::uint8_t *>(prefix.data());
+  const auto length = static_cast<std::int32_t>(prefix.size());
+  std::int32_t cursor = 0;
+  bool previous_was_reset = false;
+  std::size_t latest = 0;
+  bool found = false;
+  while (cursor < length) {
+    const std::int32_t codepoint_start = cursor;
+    UChar32 codepoint = 0;
+    U8_NEXT(bytes, cursor, length, codepoint);
+    if (codepoint < 0)
+      return false;
+    const bool reset = detail::is_grapheme_context_reset(
+        static_cast<std::uint32_t>(codepoint));
+    if (reset && previous_was_reset) {
+      latest = static_cast<std::size_t>(codepoint_start);
+      found = true;
+    }
+    previous_was_reset = reset;
+  }
+  if (found)
+    *offset = latest;
+  return found;
+}
+
+}  // namespace
 
 SourceError LargeDocumentSource::read_line_window(
     std::uint64_t line_start, std::uint64_t line_length,
@@ -21,15 +60,21 @@ SourceError LargeDocumentSource::read_line_window(
     return SourceError::out_of_range;
   if (line_length_known && requested_offset > line_length)
     return SourceError::out_of_range;
+  if (line_length_known && requested_offset == line_length) {
+    *actual_offset = requested_offset;
+    return SourceError::none;
+  }
 
-  std::uint64_t relative_offset = requested_offset;
-  while (line_length_known && relative_offset > 0 &&
-         relative_offset < line_length) {
+  std::uint64_t context_offset =
+      requested_offset > kMaximumGraphemeContextBytes
+          ? requested_offset - kMaximumGraphemeContextBytes
+          : 0;
+  while (context_offset > 0) {
     char byte = 0;
     std::size_t bytes_read = 0;
-    const SourceError error = editable_->read(
-        line_start + relative_offset, std::span<char>(&byte, 1), &bytes_read,
-        native_error);
+    const SourceError error =
+        editable_->read(line_start + context_offset, std::span<char>(&byte, 1),
+                        &bytes_read, native_error);
     if (error != SourceError::none)
       return error;
     if (bytes_read != 1)
@@ -37,45 +82,96 @@ SourceError LargeDocumentSource::read_line_window(
     const auto value = static_cast<unsigned char>(byte);
     if ((value & 0xc0U) != 0x80U)
       break;
-    --relative_offset;
+    --context_offset;
   }
 
   constexpr std::size_t kWindowBytes = kMaximumLineBytes;
-  constexpr std::size_t kReadAhead = 4;
-  std::array<char, kWindowBytes + kReadAhead> buffer{};
-  const std::uint64_t bytes_remaining =
-      line_length_known ? line_length - relative_offset : kWindowBytes + kReadAhead;
-  const std::size_t requested_bytes = static_cast<std::size_t>(
-      std::min<std::uint64_t>(bytes_remaining, buffer.size()));
-  std::size_t bytes_read = 0;
-  const SourceError error = editable_->read(
-      line_start + relative_offset,
-      std::span<char>(buffer.data(), requested_bytes), &bytes_read,
-      native_error);
-  if (error != SourceError::none)
-    return error;
-  if (bytes_read < std::min<std::size_t>(requested_bytes, kWindowBytes) &&
-      bytes_remaining > bytes_read)
-    return SourceError::io_error;
-
-  std::size_t window_bytes = std::min(bytes_read, kWindowBytes);
-  if (window_bytes < bytes_read) {
-    while (window_bytes > 0 &&
-           (static_cast<unsigned char>(buffer[window_bytes]) & 0xc0U) ==
-               0x80U)
-      --window_bytes;
-  }
-  const std::string_view window(buffer.data(), window_bytes);
-  if (!LargeDocumentPieceTable::valid_utf8(window) ||
-      window.find_first_of("\r\n") != std::string_view::npos)
-    return SourceError::invalid_text;
-
+  const std::uint64_t prefix_bytes = requested_offset - context_offset;
+  const std::size_t capacity = static_cast<std::size_t>(prefix_bytes) +
+                               kWindowBytes + kWindowLookaheadBytes;
+  std::vector<char> buffer;
   try {
-    text->assign(window);
+    buffer.resize(capacity);
   } catch (...) {
     return SourceError::out_of_memory;
   }
-  *actual_offset = relative_offset;
+  const std::uint64_t absolute_context_offset = line_start + context_offset;
+  const std::uint64_t source_remaining =
+      editable_->size_bytes() - absolute_context_offset;
+  const std::uint64_t bytes_remaining =
+      line_length_known ? line_length - context_offset : source_remaining;
+  const std::size_t requested_bytes = static_cast<std::size_t>(
+      std::min<std::uint64_t>(bytes_remaining, buffer.size()));
+  std::size_t bytes_read = 0;
+  const SourceError error =
+      editable_->read(line_start + context_offset,
+                      std::span<char>(buffer.data(), requested_bytes),
+                      &bytes_read, native_error);
+  if (error != SourceError::none)
+    return error;
+  if (bytes_read != requested_bytes)
+    return SourceError::io_error;
+
+  std::size_t valid_bytes = bytes_read;
+  while (!LargeDocumentPieceTable::valid_utf8(
+             std::string_view(buffer.data(), valid_bytes)) &&
+         bytes_read - valid_bytes < 4)
+    --valid_bytes;
+  std::size_t content_bytes = valid_bytes;
+  if (!line_length_known) {
+    const std::string_view scanned(buffer.data(), valid_bytes);
+    const std::size_t line_end = scanned.find_first_of("\r\n");
+    if (line_end != std::string_view::npos)
+      content_bytes = line_end;
+  }
+  const std::string_view available(buffer.data(), content_bytes);
+  if (!LargeDocumentPieceTable::valid_utf8(available))
+    return SourceError::invalid_text;
+  if (available.find_first_of("\r\n") != std::string_view::npos)
+    return SourceError::invalid_text;
+
+  const auto prefix_size = static_cast<std::size_t>(prefix_bytes);
+  std::size_t segment_start_in_buffer = 0;
+  if (context_offset != 0 &&
+      !latest_reset_pair(available.substr(0, prefix_size),
+                         &segment_start_in_buffer))
+    return SourceError::result_too_large;
+  const std::string_view segment = available.substr(segment_start_in_buffer);
+  std::vector<std::size_t> boundaries;
+  if (!detail::grapheme_boundaries(segment, &boundaries))
+    return SourceError::invalid_text;
+
+  const std::uint64_t segment_offset = context_offset + segment_start_in_buffer;
+  const std::uint64_t requested_in_segment = requested_offset - segment_offset;
+  const auto after_requested = std::upper_bound(
+      boundaries.begin(), boundaries.end(), requested_in_segment);
+  if (after_requested == boundaries.begin())
+    return SourceError::io_error;
+  const std::size_t start_in_segment = *std::prev(after_requested);
+  const std::uint64_t actual_start = segment_offset + start_in_segment;
+  if (actual_start > requested_offset ||
+      actual_start > std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
+    return SourceError::io_error;
+  const std::uint64_t window_end_limit = std::min<std::uint64_t>(
+      line_length_known ? line_length
+                        : std::numeric_limits<std::uint64_t>::max(),
+      actual_start + kWindowBytes);
+  const std::uint64_t end_limit_in_segment = window_end_limit - segment_offset;
+  const auto after_limit = std::upper_bound(
+      boundaries.begin(), boundaries.end(), end_limit_in_segment);
+  if (after_limit == boundaries.begin())
+    return SourceError::result_too_large;
+  const std::size_t end_in_segment = *std::prev(after_limit);
+  if (end_in_segment <= start_in_segment)
+    return SourceError::result_too_large;
+
+  try {
+    text->assign(
+        segment.substr(start_in_segment, end_in_segment - start_in_segment));
+  } catch (...) {
+    return SourceError::out_of_memory;
+  }
+  *actual_offset = actual_start;
   return SourceError::none;
 }
 
