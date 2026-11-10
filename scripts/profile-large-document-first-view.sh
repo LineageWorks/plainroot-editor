@@ -9,7 +9,8 @@ if [[ "$EDITOR" != /* ]]; then
 fi
 RUNS="${2:-30}"
 CACHE_MODE="${PLAINROOT_FIRST_VIEW_CACHE_MODE:-warm}"
-PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE}"
+OPEN_MODE="${PLAINROOT_FIRST_VIEW_OPEN_MODE:-deferred}"
+PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE-$OPEN_MODE}"
 
 if (($# < 1 || $# > 3)); then
   printf 'Usage: %s FILE [RUNS [OUTPUT_DIR]]\n' "${0##*/}" >&2
@@ -41,6 +42,10 @@ if [[ "$CACHE_MODE" == "alternating" ]] && ((RUNS % 2 != 0)); then
   printf 'error: alternating cache mode requires an even RUNS count\n' >&2
   exit 2
 fi
+if [[ "$OPEN_MODE" != "immediate" && "$OPEN_MODE" != "deferred" ]]; then
+  printf 'error: PLAINROOT_FIRST_VIEW_OPEN_MODE must be immediate or deferred\n' >&2
+  exit 2
+fi
 if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
   exit 2
@@ -55,12 +60,13 @@ fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
 SAMPLES="$PROFILE_DIR/samples.tsv"
-printf 'run\tcache_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
+printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
   > "$SAMPLES"
 FILE_BYTES="$(stat -c '%s' -- "$FIXTURE")"
 PAGE_SIZE="$(getconf PAGESIZE)"
 EXPECTED_RESIDENT_BYTES=$(( (FILE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE ))
 printf 'Editor binary: %s\n' "$EDITOR"
+printf 'Open mode: %s\n' "$OPEN_MODE"
 
 resident_bytes() {
   fincore --bytes --noheadings --output RES -- "$FIXTURE" |
@@ -129,18 +135,22 @@ for ((run = 1; run <= RUNS; ++run)); do
       exit 1
     fi
   fi
-  if ! env \
-      PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
-      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
-      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1 \
-      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EXIT_AFTER_FIRST_VIEW=1 \
-      PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1 \
-      "$EDITOR" "$FIXTURE" >"$log_file" 2>&1; then
+  editor_env=(
+    PLAINROOT_EDITOR_LARGE_DOCUMENTS=1
+    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1
+    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1
+    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EXIT_AFTER_FIRST_VIEW=1
+  )
+  if [[ "$OPEN_MODE" == "deferred" ]]; then
+    editor_env+=(PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1)
+  fi
+  if ! env "${editor_env[@]}" "$EDITOR" "$FIXTURE" >"$log_file" 2>&1; then
     cat -- "$log_file" >&2
     printf 'error: editor failed during first-view sample %s\n' "$run" >&2
     exit 1
   fi
-  if ! python3 - "$log_file" "$run" "$sample_mode" "$resident_before_open" "$EDITOR" >> "$SAMPLES" <<'PY'
+  if ! python3 - "$log_file" "$run" "$sample_mode" \
+      "$resident_before_open" "$EDITOR" "$OPEN_MODE" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -155,8 +165,8 @@ if not match:
     print("error: log has no first presented viewport sample", file=sys.stderr)
     raise SystemExit(1)
 open_ms, sync_ms, first_line, file_bytes = match.groups()
-print("\t".join((sys.argv[2], sys.argv[3], sys.argv[4], open_ms,
-                  sync_ms, file_bytes, first_line, sys.argv[5])))
+print("\t".join((sys.argv[2], sys.argv[3], sys.argv[6], sys.argv[4],
+                  open_ms, sync_ms, file_bytes, first_line, sys.argv[5])))
 PY
   then
     cat -- "$log_file" >&2
@@ -189,17 +199,19 @@ def report(name: str) -> None:
 if not rows:
     raise SystemExit("error: no first-view samples collected")
 all_rows = rows
-for mode in ("warm", "cold"):
-    mode_rows = [row for row in all_rows if row["cache_mode"] == mode]
-    if not mode_rows:
-        continue
-    rows = mode_rows
-    print(f"cache_mode={mode} samples={len(rows)} "
-          f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
-          f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
-          f"editor_binary={rows[0]['editor_binary']}")
-    report("open_to_presented_ms")
-    report("sync_to_presented_ms")
+for open_mode in ("immediate", "deferred"):
+    for mode in ("warm", "cold"):
+        mode_rows = [row for row in all_rows
+                     if row["open_mode"] == open_mode and row["cache_mode"] == mode]
+        if not mode_rows:
+            continue
+        rows = mode_rows
+        print(f"open_mode={open_mode} cache_mode={mode} samples={len(rows)} "
+              f"resident_bytes_before_open={rows[0]['resident_bytes_before_open']} "
+              f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
+              f"editor_binary={rows[0]['editor_binary']}")
+        report("open_to_presented_ms")
+        report("sync_to_presented_ms")
 PY
 
 printf 'Raw samples: %s\n' "$SAMPLES"

@@ -131,14 +131,22 @@ Set `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EXIT_AFTER_FIRST_VIEW=1` to close
 the editor after that first presented viewport, which is useful for repeated
 open measurements. Set `PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1` when
 profiling a command-line file so the window's first frame is presented before
-the open timer starts. `just measure-large-document-first-view FILE [RUNS]`
-collects repeated-open samples in an isolated nested Hyprland session and
-writes raw logs and percentiles under `build/large-document-measurements/`.
+the open timer starts. Run
+`just measure-large-document-first-view FILE runs=4 open_mode=immediate` and
+`just measure-large-document-first-view FILE runs=4 open_mode=deferred` to
+collect repeated-open samples in isolated nested Hyprland sessions. Immediate
+mode starts opening the file before the first frame; deferred mode waits for
+the window-ready callback and a 500 ms settling interval before starting the
+open timer. Both modes report the same open-to-presented and viewport-sync
+measurements, with the mode recorded in `samples.tsv`. The default is deferred.
+Raw logs and percentiles are written under `build/large-document-measurements/`.
 It requires `fincore` and a writable fixture so page-cache residency can be
 verified; warm-cache runs must be fully resident before each open. Set
 `PLAINROOT_FIRST_VIEW_CACHE_MODE=cold` to evict the fixture with
 `POSIX_FADV_DONTNEED` and require zero resident bytes before each open. Separate
-output directories are used for warm and cold profiles.
+output directories are used for each cache and open-mode profile. Set
+`PLAINROOT_FIRST_VIEW_CACHE_MODE=alternating` with an even sample count to
+interleave warm and cold runs in balanced order.
 To profile the staged install instead of the workspace build, set
 `PLAINROOT_EDITOR_BINARY=.stage/usr/bin/plainroot-editor` and put
 `$PWD/.stage/usr/lib` first in `LD_LIBRARY_PATH`. The selected binary path is
