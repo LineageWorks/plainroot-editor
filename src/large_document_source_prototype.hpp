@@ -68,6 +68,7 @@ enum class RequestStatus {
   io_error,
   stopped,
   source_failed,
+  index_pending,
 };
 
 enum class CompletionKind {

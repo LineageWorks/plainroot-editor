@@ -85,6 +85,7 @@ int main(int argc, char** argv) {
     if (index % 256 == 0)
       long_line.push_back(static_cast<char>('a' + (index / 256) % 26));
   }
+  long_line.append("ab");
   {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     output << "prefix\n" << long_line << "\nfollowing row";
@@ -145,6 +146,87 @@ int main(int argc, char** argv) {
   if (!check(session.line_window_active_at(stable_row_start),
              "materialized long row is recognized as a line window"))
     return 1;
+
+  session.set_selection({stable_row_start + 10, stable_row_start + 10});
+  if (!check(session.navigate_line_window_boundary(
+                 stable_row_start + 10, true) == RequestStatus::queued,
+             "End requests the last bounded window of an oversized line"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) != first_window;
+             }),
+             "load the final window for long-line End"))
+    return 1;
+  const std::size_t final_row_start = session.viewport_text().find('\n') + 1;
+  const std::string final_window = second_line(session.viewport_text());
+  DocumentSelection end_selection;
+  if (!check(session.document_selection(&end_selection) &&
+                 end_selection.anchor == physical_line_start + long_line.size() &&
+                 end_selection.cursor == physical_line_start + long_line.size() &&
+                 final_window.ends_with("ab") &&
+                 session.selection().cursor == final_row_start + final_window.size(),
+             "End places the caret at the logical line end"))
+    return 1;
+
+  session.set_selection({final_row_start + final_window.size(),
+                         final_row_start + final_window.size()});
+  if (!check(session.navigate_line_window_boundary(
+                 final_row_start + final_window.size(), false) ==
+                 RequestStatus::queued,
+             "Home requests the first bounded window of an oversized line"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) == first_window;
+             }),
+             "load the first window for long-line Home"))
+    return 1;
+  DocumentSelection home_selection;
+  if (!check(session.document_selection(&home_selection) &&
+                 home_selection.anchor == physical_line_start &&
+                 home_selection.cursor == physical_line_start,
+             "Home places the caret at the logical line start"))
+    return 1;
+
+  session.set_selection({stable_row_start + 32, stable_row_start + 32});
+  DocumentSelection shift_anchor;
+  if (!check(session.document_selection(&shift_anchor) &&
+                 session.navigate_line_window_boundary(
+                     stable_row_start + 32, true, true) ==
+                     RequestStatus::queued,
+             "Shift+End extends the selection to the logical line end"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) != first_window;
+             }),
+             "load the final window for Shift+End"))
+    return 1;
+  DocumentSelection shift_end_selection;
+  if (!check(session.document_selection(&shift_end_selection) &&
+                 shift_end_selection.anchor == shift_anchor.anchor &&
+                 shift_end_selection.cursor ==
+                     physical_line_start + long_line.size(),
+             "Shift+End preserves the original absolute selection anchor"))
+    return 1;
+
+  const std::size_t shift_end_row_start =
+      session.viewport_text().find('\n') + 1;
+  const std::size_t shift_end_row_end =
+      shift_end_row_start + second_line(session.viewport_text()).size();
+  session.set_selection({shift_end_row_end, shift_end_row_end});
+  if (!check(session.navigate_line_window_boundary(shift_end_row_end, false) ==
+                 RequestStatus::queued,
+             "Home returns to the first window after Shift+End"))
+    return 1;
+  if (!check(wait_for_update(session, [&] {
+               return !session.viewport_pending() &&
+                      second_line(session.viewport_text()) == first_window;
+             }),
+             "reload the first window after Shift+End"))
+    return 1;
+
   session.set_selection({stable_row_start + 32, stable_row_start + 32});
   DocumentSelection selection_before_pointer_edge;
   if (!check(session.document_selection(&selection_before_pointer_edge),

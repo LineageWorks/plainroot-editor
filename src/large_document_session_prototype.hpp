@@ -82,6 +82,9 @@ class LargeDocumentSession final {
                                      bool extend_selection = false);
   RequestStatus navigate_line_window_edge(int direction,
                                           bool extend_selection = false);
+  RequestStatus navigate_line_window_boundary(std::size_t view_offset,
+                                              bool to_end,
+                                              bool extend_selection = false);
   bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);

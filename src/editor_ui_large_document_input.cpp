@@ -92,6 +92,25 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   const bool selection_is_offscreen =
       session->selection_extends_past_viewport() ||
       session->document_selection_is_all();
+  if ((event->key == PLAINROOT_UI_KEY_HOME ||
+       event->key == PLAINROOT_UI_KEY_END) &&
+      session->line_window_active_at(cursor)) {
+    const auto result = session->navigate_line_window_boundary(
+        cursor, event->key == PLAINROOT_UI_KEY_END,
+        (event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0);
+    if (result == prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+    if (event->key == PLAINROOT_UI_KEY_END &&
+        result == prototype::RequestStatus::index_pending) {
+      *handled = 1;
+      self->set_status(_("Wait for indexing to finish before moving to the end "
+                         "of this long line."));
+      return PLAINROOT_UI_RESULT_OK;
+    }
+  }
   if (event->key == PLAINROOT_UI_KEY_SELECT_ALL) {
     *handled = 1;
     if (session->select_all()) {
