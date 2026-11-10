@@ -220,6 +220,86 @@ int main(int argc, char** argv) {
              "cross-window selection advances over the whole combining grapheme"))
     return 1;
 
+  const std::filesystem::path backward_navigation_path =
+      std::filesystem::path(argv[1]) /
+      "large-document-grapheme-backward-navigation.txt";
+  std::string backward_navigation_line(
+      LargeDocumentSource::kMaximumLineBytes - 3, 'x');
+  backward_navigation_line.append("e\xcc\x81");
+  backward_navigation_line.append(8192, 'y');
+  {
+    std::ofstream output(backward_navigation_path,
+                         std::ios::binary | std::ios::trunc);
+    output << backward_navigation_line;
+    if (!output.good())
+      return 1;
+  }
+  LargeDocumentSession backward_navigation_session(
+      backward_navigation_path.string(), nullptr, nullptr);
+  if (!check(backward_navigation_session.start(),
+             "start backward grapheme navigation session") ||
+      !check(wait_for_update(backward_navigation_session, [&] {
+               return backward_navigation_session.viewport_ready() &&
+                      !backward_navigation_session.viewport_pending();
+             }),
+             "load the backward grapheme navigation viewport"))
+    return 1;
+  backward_navigation_session.set_selection({0, 0});
+  if (!check(backward_navigation_session.navigate_line_window(0, 0) ==
+                 RequestStatus::queued,
+             "materialize the first backward grapheme window") ||
+      !check(wait_for_update(backward_navigation_session, [&] {
+               return !backward_navigation_session.viewport_pending() &&
+                      backward_navigation_session.viewport_text() !=
+                          "\xe2\x80\xa6";
+             }),
+             "load the first backward grapheme window"))
+    return 1;
+  const std::string backward_first_window =
+      backward_navigation_session.viewport_text();
+  const std::size_t backward_first_end = backward_first_window.size();
+  backward_navigation_session.set_selection(
+      {backward_first_end, backward_first_end});
+  if (!check(backward_first_end == LargeDocumentSource::kMaximumLineBytes,
+             "keep the complete combining grapheme in the first window") ||
+      !check(backward_navigation_session.navigate_line_window(
+                 backward_first_end, 1) == RequestStatus::queued,
+             "open the next window before backward selection"))
+    return 1;
+  if (!check(wait_for_update(backward_navigation_session, [&] {
+               return !backward_navigation_session.viewport_pending() &&
+                      backward_navigation_session.viewport_text() !=
+                          backward_first_window;
+             }),
+             "load the next backward grapheme window"))
+    return 1;
+  const std::string backward_second_window =
+      backward_navigation_session.viewport_text();
+  backward_navigation_session.set_selection({0, 0});
+  DocumentSelection backward_anchor;
+  if (!check(backward_navigation_session.document_selection(&backward_anchor) &&
+                 backward_anchor.cursor == backward_first_end,
+             "map the backward grapheme anchor") ||
+      !check(backward_navigation_session.navigate_line_window(0, -1, true) ==
+                 RequestStatus::queued,
+             "extend selection over a grapheme at the previous window edge"))
+    return 1;
+  if (!check(wait_for_update(backward_navigation_session, [&] {
+               return !backward_navigation_session.viewport_pending() &&
+                      backward_navigation_session.viewport_text() !=
+                          backward_second_window;
+             }),
+             "load the previous grapheme navigation window"))
+    return 1;
+  DocumentSelection backward_result;
+  if (!check(backward_navigation_session.document_selection(&backward_result) &&
+                 backward_result.anchor == backward_anchor.cursor &&
+                 backward_result.cursor == backward_first_end - 3 &&
+                 backward_navigation_session.selection().cursor ==
+                     backward_first_end - 3 - 4,
+             "cross-window selection moves over the whole combining grapheme"))
+    return 1;
+
   const std::filesystem::path path =
       std::filesystem::path(argv[1]) / "large-document-line-window.txt";
   std::string long_line = "x";
