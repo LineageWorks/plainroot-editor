@@ -114,6 +114,7 @@ struct ViewCompletion final {
   std::uint64_t first_line = 0;
   std::chrono::steady_clock::time_point profile_queued_at{};
   std::chrono::steady_clock::time_point profile_worker_started_at{};
+  std::chrono::steady_clock::time_point profile_document_lock_acquired_at{};
   std::chrono::steady_clock::time_point profile_worker_completed_at{};
   EditCompletion edit;
   std::uint64_t known_line_starts = 1;

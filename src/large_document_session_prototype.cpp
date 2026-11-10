@@ -394,11 +394,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
   bool received = false;
   while (source_.take_completion(&completion)) {
     received = true;
-    const bool profile_pipeline_request =
-        completion.kind == CompletionKind::edit ||
-        completion.kind == CompletionKind::save_as;
-    if (profile_pipeline_request &&
-        large_document_profile_enabled() &&
+    if (large_document_profile_enabled() &&
         completion.profile_queued_at.time_since_epoch().count() != 0 &&
         completion.profile_worker_started_at.time_since_epoch().count() != 0 &&
         completion.profile_worker_completed_at.time_since_epoch().count() != 0) {
@@ -407,20 +403,64 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         return std::chrono::duration<double, std::milli>(later - earlier)
             .count();
       };
-      const char *operation = completion.kind == CompletionKind::save_as
-                                  ? "save-pipeline"
-                                  : "edit-pipeline";
+      const char *operation = "view-pipeline";
+      switch (completion.kind) {
+      case CompletionKind::view:
+        operation = "view-pipeline";
+        break;
+      case CompletionKind::find_next:
+        operation = "find-pipeline";
+        break;
+      case CompletionKind::edit:
+        operation = "edit-pipeline";
+        break;
+      case CompletionKind::undo:
+        operation = "undo-pipeline";
+        break;
+      case CompletionKind::redo:
+        operation = "redo-pipeline";
+        break;
+      case CompletionKind::revert:
+        operation = "revert-pipeline";
+        break;
+      case CompletionKind::save_as:
+        operation = "save-pipeline";
+        break;
+      case CompletionKind::stream_range:
+        operation = "stream-pipeline";
+        break;
+      }
+      const auto lock_acquired =
+          completion.profile_document_lock_acquired_at;
+      const bool has_lock_timing =
+          lock_acquired.time_since_epoch().count() != 0;
+      const double lock_wait_ms =
+          has_lock_timing
+              ? milliseconds(lock_acquired,
+                             completion.profile_worker_started_at)
+              : 0.0;
+      const double work_ms =
+          has_lock_timing
+              ? milliseconds(completion.profile_worker_completed_at,
+                             lock_acquired)
+              : milliseconds(completion.profile_worker_completed_at,
+                             completion.profile_worker_started_at);
       std::fprintf(stderr,
                    "plainroot-editor-large-profile op=%s request=%llu "
-                   "queue_ms=%.3f worker_ms=%.3f completion_dispatch_ms=%.3f\n",
+                   "queue_ms=%.3f document_lock_wait_ms=%.3f "
+                   "work_ms=%.3f worker_ms=%.3f "
+                   "completion_dispatch_ms=%.3f total_ms=%.3f\n",
                    operation,
                    static_cast<unsigned long long>(completion.request_id),
                    milliseconds(completion.profile_worker_started_at,
                                 completion.profile_queued_at),
+                   lock_wait_ms, work_ms,
                    milliseconds(completion.profile_worker_completed_at,
                                 completion.profile_worker_started_at),
                    milliseconds(session_received_at,
-                                completion.profile_worker_completed_at));
+                                completion.profile_worker_completed_at),
+                   milliseconds(session_received_at,
+                                completion.profile_queued_at));
     }
     update->source_error = completion.error;
     if (completion.kind == CompletionKind::view &&

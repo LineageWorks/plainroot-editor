@@ -298,6 +298,15 @@ void LargeDocumentSource::worker_main() {
   if (!open_source())
     return;
 
+  constexpr std::uint64_t kScanProfileReportBytes =
+      16ULL * 1024ULL * 1024ULL;
+  const bool profile_scan = large_document_profile_enabled();
+  std::uint64_t scan_profile_lock_wait_ns = 0;
+  std::uint64_t scan_profile_wall_ns = 0;
+  std::uint64_t scan_profile_cpu_ns = 0;
+  std::uint64_t scan_profile_chunks = 0;
+  std::uint64_t scan_profile_reported_bytes = 0;
+
   while (true) {
     Request request;
     bool have_request = false;
@@ -391,6 +400,9 @@ void LargeDocumentSource::worker_main() {
     if (have_request) {
       std::lock_guard state_lock(document_state_mutex_);
       ViewCompletion completion;
+      if (large_document_profile_enabled())
+        completion.profile_document_lock_acquired_at =
+            std::chrono::steady_clock::now();
       switch (request.kind) {
       case Request::Kind::view:
         completion.kind = CompletionKind::view;
@@ -561,10 +573,71 @@ void LargeDocumentSource::worker_main() {
         publish_failure(SourceError::source_changed, completion.native_error);
       complete_request(std::move(completion));
     } else if (should_scan) {
-      {
-        std::lock_guard state_lock(document_state_mutex_);
-        if (!scan_chunk()) return;
+      const auto lock_wait_started = profile_scan
+                                         ? std::chrono::steady_clock::now()
+                                         : std::chrono::steady_clock::time_point{};
+      std::unique_lock state_lock(document_state_mutex_);
+      const auto scan_started = profile_scan
+                                    ? std::chrono::steady_clock::now()
+                                    : std::chrono::steady_clock::time_point{};
+      const std::uint64_t scan_cpu_started =
+          profile_scan ? large_document_profile_thread_cpu_ns() : 0;
+      const bool scan_succeeded = scan_chunk();
+      const std::uint64_t scan_cpu_finished =
+          profile_scan ? large_document_profile_thread_cpu_ns() : 0;
+      const auto scan_finished = profile_scan
+                                     ? std::chrono::steady_clock::now()
+                                     : std::chrono::steady_clock::time_point{};
+      state_lock.unlock();
+
+      if (profile_scan) {
+        scan_profile_lock_wait_ns +=
+            static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    scan_started - lock_wait_started)
+                    .count());
+        scan_profile_wall_ns +=
+            static_cast<std::uint64_t>(
+                std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    scan_finished - scan_started)
+                    .count());
+        if (scan_cpu_started != 0 && scan_cpu_finished >= scan_cpu_started)
+          scan_profile_cpu_ns += scan_cpu_finished - scan_cpu_started;
+        ++scan_profile_chunks;
+
+        const SourceProgress current = progress();
+        const bool report_scan =
+            current.index_complete || current.failed ||
+            (current.bytes_scanned >= scan_profile_reported_bytes &&
+             current.bytes_scanned - scan_profile_reported_bytes >=
+                 kScanProfileReportBytes);
+        if (report_scan) {
+          const auto milliseconds = [](std::uint64_t nanoseconds) {
+            return static_cast<double>(nanoseconds) / 1'000'000.0;
+          };
+          std::fprintf(stderr,
+                       "plainroot-editor-large-profile op=index-scan-batch "
+                       "bytes=%llu chunks=%llu wall_ms=%.3f cpu_ms=%.3f "
+                       "document_lock_wait_ms=%.3f complete=%u failed=%u\n",
+                       static_cast<unsigned long long>(
+                           current.bytes_scanned >= scan_profile_reported_bytes
+                               ? current.bytes_scanned -
+                                     scan_profile_reported_bytes
+                               : current.bytes_scanned),
+                       static_cast<unsigned long long>(scan_profile_chunks),
+                       milliseconds(scan_profile_wall_ns),
+                       milliseconds(scan_profile_cpu_ns),
+                       milliseconds(scan_profile_lock_wait_ns),
+                       current.index_complete ? 1U : 0U,
+                       current.failed ? 1U : 0U);
+          scan_profile_reported_bytes = current.bytes_scanned;
+          scan_profile_lock_wait_ns = 0;
+          scan_profile_wall_ns = 0;
+          scan_profile_cpu_ns = 0;
+          scan_profile_chunks = 0;
+        }
       }
+      if (!scan_succeeded) return;
       std::this_thread::yield();
     }
   }

@@ -5,6 +5,7 @@
 #include <plainroot/ui/widgets.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <utility>
 #include <vector>
@@ -92,10 +93,23 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
 void EditorUi::sync_large_document_text_area(bool sync_text) {
   auto *session = active_large_document();
   if (session == nullptr || text_area_ == nullptr) return;
+  const bool profile_sync =
+      sync_text && prototype::large_document_profile_enabled();
+  const auto profile_started = profile_sync
+                                   ? prototype::LargeDocumentProfileClock::now()
+                                   : prototype::LargeDocumentProfileClock::time_point{};
+  std::size_t profile_text_bytes = 0;
+  std::size_t profile_summary_count = 0;
+  double profile_prepare_ms = 0.0;
+  double profile_set_text_ms = 0.0;
   const bool previous_syncing_text = syncing_text_;
   if (sync_text) syncing_text_ = true;
   if (sync_text) {
     const auto &text = session->viewport_text();
+    profile_text_bytes = text.size();
+    const auto prepare_started = profile_sync
+                                     ? prototype::LargeDocumentProfileClock::now()
+                                     : prototype::LargeDocumentProfileClock::time_point{};
     std::vector<plainroot_ui_text_area_paragraph_summary_v2> summaries;
     std::uint64_t line_start = 0;
     const auto &lines = session->viewport_lines();
@@ -199,12 +213,26 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       if (index + 1 < lines.size())
         ++line_start;
     }
+    profile_summary_count = summaries.size();
+    const auto set_text_started = profile_sync
+                                      ? prototype::LargeDocumentProfileClock::now()
+                                      : prototype::LargeDocumentProfileClock::time_point{};
+    if (profile_sync)
+      profile_prepare_ms =
+          std::chrono::duration<double, std::milli>(set_text_started -
+                                                     prepare_started)
+              .count();
     const auto text_result = summaries.empty()
         ? plainroot_ui_widget_set_text_v1(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
         : plainroot_ui_text_area_set_text_with_paragraph_summaries_v2(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()),
               summaries.data(), summaries.size());
+    if (profile_sync)
+      profile_set_text_ms =
+          std::chrono::duration<double, std::milli>(
+              prototype::LargeDocumentProfileClock::now() - set_text_started)
+              .count();
     if (text_result != PLAINROOT_UI_RESULT_OK) {
       (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
@@ -229,6 +257,18 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     (void)plainroot_ui_widget_accessibility_perform_action_v1(
         text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
     active_open_document_->large_document_restore_focus_after_edit = false;
+  }
+  if (profile_sync) {
+    const double total_ms =
+        std::chrono::duration<double, std::milli>(
+            prototype::LargeDocumentProfileClock::now() - profile_started)
+            .count();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=viewport-text-sync "
+                 "text_bytes=%zu summaries=%zu prepare_ms=%.3f "
+                 "widget_set_text_ms=%.3f total_ms=%.3f\n",
+                 profile_text_bytes, profile_summary_count, profile_prepare_ms,
+                 profile_set_text_ms, total_ms);
   }
 }
 

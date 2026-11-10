@@ -120,6 +120,7 @@ void EditorUi::update_large_document_line_window_profile(
     plainroot_toolkit_application_quit(application_);
   };
   const auto send_key = [this](std::uint32_t key, std::uint32_t modifiers) {
+    const auto dispatch_started = ProfileClock::now();
     if (text_area_ == nullptr || context_ == nullptr || window_ == nullptr) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
@@ -140,8 +141,10 @@ void EditorUi::update_large_document_line_window_profile(
                    bounds.height);
       return false;
     }
+    const auto layout_started = ProfileClock::now();
     const auto layout_result =
         plainroot_ui_context_layout_v1(context_, &bounds);
+    const auto layout_finished = ProfileClock::now();
     if (layout_result != PLAINROOT_UI_RESULT_OK) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
@@ -151,8 +154,10 @@ void EditorUi::update_large_document_line_window_profile(
                    bounds.height);
       return false;
     }
+    const auto focus_started = ProfileClock::now();
     const auto focus_result = plainroot_ui_widget_accessibility_perform_action_v1(
         text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+    const auto focus_finished = ProfileClock::now();
     if (focus_result != PLAINROOT_UI_RESULT_OK) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
@@ -167,14 +172,25 @@ void EditorUi::update_large_document_line_window_profile(
     event.key = key;
     event.modifiers = modifiers;
     std::uint8_t handled = 0;
+    const auto event_started = ProfileClock::now();
     const auto event_result =
         plainroot_ui_context_handle_event_v2(context_, &event, &handled);
+    const auto event_finished = ProfileClock::now();
+    const auto milliseconds = [](auto later, auto earlier) {
+      return std::chrono::duration<double, std::milli>(later - earlier)
+          .count();
+    };
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile input=dispatch key=%u "
-                 "modifiers=%u result=%u handled=%u\n",
+                 "modifiers=%u result=%u handled=%u layout_ms=%.3f "
+                 "focus_ms=%.3f event_ms=%.3f dispatch_ms=%.3f\n",
                  key, modifiers, static_cast<unsigned>(event_result),
-                 static_cast<unsigned>(handled));
+                 static_cast<unsigned>(handled),
+                 milliseconds(layout_finished, layout_started),
+                 milliseconds(focus_finished, focus_started),
+                 milliseconds(event_finished, event_started),
+                 milliseconds(event_finished, dispatch_started));
     return event_result == PLAINROOT_UI_RESULT_OK && handled != 0;
   };
   const auto window_bounds_ready = [this]() {

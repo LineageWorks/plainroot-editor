@@ -22,6 +22,13 @@ inline std::uint64_t large_document_profile_monotonic_ns() {
          static_cast<std::uint64_t>(timestamp.tv_nsec);
 }
 
+inline std::uint64_t large_document_profile_thread_cpu_ns() {
+  timespec timestamp{};
+  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &timestamp) != 0) return 0;
+  return static_cast<std::uint64_t>(timestamp.tv_sec) * 1'000'000'000ULL +
+         static_cast<std::uint64_t>(timestamp.tv_nsec);
+}
+
 inline bool large_document_preview_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
   if (value == nullptr) return false;
