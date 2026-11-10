@@ -98,6 +98,7 @@ class LargeDocumentSession final {
                                           std::uint64_t *byte_length);
 
   const std::string &viewport_text() const { return viewport_text_; }
+  const std::vector<ViewLine> &viewport_lines() const { return lines_; }
   bool viewport_ready() const { return !lines_.empty(); }
   bool viewport_pending() const { return pending_view_id_ != 0; }
   bool viewport_editable() const {

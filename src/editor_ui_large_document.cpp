@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <utility>
+#include <vector>
 
 namespace plainroot::editor {
 namespace {
@@ -95,8 +96,38 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
   if (sync_text) syncing_text_ = true;
   if (sync_text) {
     const auto &text = session->viewport_text();
-    const auto text_result = plainroot_ui_widget_set_text_v1(
-        text_area_, text.data(), static_cast<std::uint32_t>(text.size()));
+    std::vector<plainroot_ui_text_area_ascii_summary_v1> summaries;
+    std::uint64_t line_start = 0;
+    const auto &lines = session->viewport_lines();
+    for (std::size_t index = 0; index < lines.size(); ++index) {
+      const auto &line = lines[index];
+      if (line.windowed &&
+          line.paragraph_summary.kind ==
+              prototype::ParagraphSummaryKind::simple_ltr_ascii) {
+        plainroot_ui_text_area_ascii_summary_v1 summary{};
+        summary.struct_size = sizeof(summary);
+        summary.line_start_utf8_byte = line_start;
+        summary.paragraph.struct_size = sizeof(summary.paragraph);
+        summary.paragraph.kind =
+            PLAINROOT_RENDER_TEXT_ASCII_SUMMARY_SIMPLE_LTR_V1;
+        summary.paragraph.paragraph_byte_length = line.byte_length;
+        summary.paragraph.source_slice_byte_offset = line.window_offset;
+        summary.paragraph.printable_ascii_characters[0] =
+            line.paragraph_summary.printable_ascii_characters[0];
+        summary.paragraph.printable_ascii_characters[1] =
+            line.paragraph_summary.printable_ascii_characters[1];
+        summaries.push_back(summary);
+      }
+      line_start += line.oversized ? 3 : line.utf8.size();
+      if (index + 1 < lines.size())
+        ++line_start;
+    }
+    const auto text_result = summaries.empty()
+        ? plainroot_ui_widget_set_text_v1(
+              text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
+        : plainroot_ui_text_area_set_text_with_ascii_summaries_v1(
+              text_area_, text.data(), static_cast<std::uint32_t>(text.size()),
+              summaries.data(), summaries.size());
     if (text_result != PLAINROOT_UI_RESULT_OK) {
       (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
