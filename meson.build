@@ -230,6 +230,22 @@ if get_option('build_large_document_prototype')
     timeout: 180,
   )
 
+  large_document_many_lines_test = executable(
+    'plainroot-editor-large-document-many-lines-test',
+    large_document_source_files + [
+      'tests/large_document_many_lines_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document 16 MiB with 400,000 short lines',
+    large_document_many_lines_test,
+    args: [meson.current_build_dir()],
+    timeout: 90,
+  )
+
   large_document_partial_index_test = executable(
     'plainroot-editor-large-document-partial-index-test',
     large_document_source_files + [
