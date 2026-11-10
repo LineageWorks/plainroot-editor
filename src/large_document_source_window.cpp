@@ -147,7 +147,10 @@ SourceError LargeDocumentSource::read_line_window(
   if (available.find_first_of("\r\n") != std::string_view::npos)
     return SourceError::invalid_text;
 
-  const auto prefix_size = static_cast<std::size_t>(prefix_bytes);
+  std::size_t prefix_size = static_cast<std::size_t>(prefix_bytes);
+  while (prefix_size > 0 && prefix_size < content_bytes &&
+         (static_cast<unsigned char>(buffer[prefix_size]) & 0xc0U) == 0x80U)
+    --prefix_size;
   std::size_t segment_start_in_buffer = 0;
   if (context_offset != 0 && !complete_paragraph_context &&
       !latest_reset_pair(available.substr(0, prefix_size),
@@ -179,31 +182,19 @@ SourceError LargeDocumentSource::read_line_window(
       return SourceError::io_error;
     end_in_segment = static_cast<std::size_t>(end_limit_in_segment);
   } else {
-    std::vector<std::size_t> boundaries;
-    if (!detail::grapheme_boundaries(segment, &boundaries))
+    std::size_t window_start = 0;
+    std::size_t window_end = 0;
+    if (!detail::grapheme_window_boundaries(
+            segment, static_cast<std::size_t>(requested_in_segment),
+            kWindowBytes, &window_start, &window_end))
       return SourceError::invalid_text;
-
-    const auto after_requested = std::upper_bound(
-        boundaries.begin(), boundaries.end(), requested_in_segment);
-    if (after_requested == boundaries.begin())
-      return SourceError::io_error;
-    start_in_segment = *std::prev(after_requested);
+    start_in_segment = window_start;
     actual_start = segment_offset + start_in_segment;
     if (actual_start > requested_offset ||
         actual_start >
             std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
       return SourceError::io_error;
-    const std::uint64_t window_end_limit = std::min<std::uint64_t>(
-        line_length_known ? line_length
-                          : std::numeric_limits<std::uint64_t>::max(),
-        actual_start + kWindowBytes);
-    const std::uint64_t end_limit_in_segment =
-        window_end_limit - segment_offset;
-    const auto after_limit = std::upper_bound(
-        boundaries.begin(), boundaries.end(), end_limit_in_segment);
-    if (after_limit == boundaries.begin())
-      return SourceError::result_too_large;
-    end_in_segment = *std::prev(after_limit);
+    end_in_segment = window_end;
   }
   if (end_in_segment <= start_in_segment)
     return SourceError::result_too_large;

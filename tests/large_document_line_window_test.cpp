@@ -219,6 +219,64 @@ int main(int argc, char** argv) {
     return 1;
   ascii_source.stop();
 
+  const std::filesystem::path unicode_path =
+      std::filesystem::path(argv[1]) / "large-document-deep-unicode-line.txt";
+  constexpr std::string_view arabic_alef = "\xd8\xa7";
+  std::string unicode_line;
+  unicode_line.reserve(300'000);
+  for (std::size_t index = 0; index < 150'000; ++index)
+    unicode_line.append(arabic_alef);
+  {
+    std::ofstream output(unicode_path, std::ios::binary | std::ios::trunc);
+    output << unicode_line;
+    if (!output.good()) return 1;
+  }
+
+  LargeDocumentSource unicode_source(unicode_path.string());
+  if (!check(unicode_source.start(), "start deep Unicode source") ||
+      !check(unicode_source.wait_for_index(15s) &&
+                 unicode_source.progress().index_complete,
+             "index the deep Unicode paragraph"))
+    return 1;
+  std::uint64_t unicode_request_id = 0;
+  constexpr std::uint64_t unicode_requested_offset = 200'001;
+  if (!check(unicode_source.request_line_window(
+                 1, 1, 1, unicode_requested_offset, 1,
+                 &unicode_request_id) == RequestStatus::queued,
+             "queue a window deep inside an oversized Unicode paragraph"))
+    return 1;
+  ViewCompletion unicode_window;
+  if (!check(wait_for_source_request(unicode_source, unicode_request_id,
+                                    &unicode_window),
+             "read the deep Unicode window"))
+    return 1;
+  if (!check(unicode_window.error == SourceError::none &&
+                 unicode_window.lines.size() == 1 &&
+                 unicode_window.lines[0].windowed &&
+                 unicode_window.lines[0].window_offset == 200'000 &&
+                 unicode_window.lines[0].utf8.starts_with(arabic_alef) &&
+                 unicode_window.lines[0].utf8.size() <=
+                     LargeDocumentSource::kMaximumLineBytes &&
+                 unicode_window.lines[0].paragraph_summary.kind ==
+                     plainroot::editor::prototype::ParagraphSummaryKind::
+                         uniform_unicode &&
+                 unicode_window.lines[0].shaping_context_utf8.size() <=
+                     160 * 1024 &&
+                 unicode_window.lines[0].shaping_context_item_offset <=
+                     unicode_window.lines[0].shaping_context_utf8.size() &&
+                 std::string_view(
+                     unicode_window.lines[0].shaping_context_utf8)
+                         .substr(unicode_window.lines[0]
+                                     .shaping_context_item_offset,
+                                 unicode_window.lines[0].utf8.size()) ==
+                     unicode_window.lines[0].utf8 &&
+                 !unicode_window.lines[0]
+                      .shaping_context_is_complete_paragraph,
+             "deep Unicode windows retain grapheme boundaries and bounded "
+             "context"))
+    return 1;
+  unicode_source.stop();
+
   const std::filesystem::path navigation_path =
       std::filesystem::path(argv[1]) / "large-document-grapheme-navigation.txt";
   std::string navigation_line(LargeDocumentSource::kMaximumLineBytes - 1, 'x');
