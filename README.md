@@ -113,6 +113,11 @@ document path. With the prototype enabled, opening a regular file first checks
 its size asynchronously. Files at least 8 MiB are routed to the file-backed
 preview before the whole-document reader runs; smaller files continue through
 the normal path. The threshold is provisional, and the preview remains opt-in.
+The source workload suite covers 16 MiB with 400,000 short rows and 256 MiB
+with 4,194,304 ordinary rows, including sparse-index accounting,
+head/middle/tail reads, a middle-row edit, and an exact streamed save. These
+tests do not change the production 64 MiB limit or establish interactive UI,
+bidi, or full-process memory acceptance.
 Enable the development sources at build time, then set the runtime flag when
 launching the editor. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1` to emit open, navigation, edit, and

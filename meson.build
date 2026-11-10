@@ -253,6 +253,22 @@ if get_option('build_large_document_prototype')
     timeout: 90,
   )
 
+  large_document_many_lines_256m_test = executable(
+    'plainroot-editor-large-document-many-lines-256m-test',
+    large_document_source_files + [
+      'tests/large_document_many_lines_256m_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document 256 MiB with 4,194,304 ordinary lines and exact save',
+    large_document_many_lines_256m_test,
+    args: [meson.current_build_dir()],
+    timeout: 300,
+  )
+
   large_document_partial_index_test = executable(
     'plainroot-editor-large-document-partial-index-test',
     large_document_source_files + [
