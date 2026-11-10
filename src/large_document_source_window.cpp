@@ -16,6 +16,7 @@ namespace {
 
 constexpr std::uint64_t kMaximumGraphemeContextBytes = 64 * 1024;
 constexpr std::size_t kWindowLookaheadBytes = 64 * 1024;
+constexpr std::size_t kMaximumShapingContextBytes = 160 * 1024;
 
 bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
   if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
@@ -50,11 +51,17 @@ bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
 SourceError LargeDocumentSource::read_line_window(
     std::uint64_t line_start, std::uint64_t line_length,
     bool line_length_known, std::uint64_t requested_offset,
-    std::string *text, std::uint64_t *actual_offset,
+    std::string *text, std::string *shaping_context,
+    std::uint32_t *shaping_context_item_offset,
+    std::uint64_t *actual_offset,
     std::int32_t *native_error) {
-  if (text == nullptr || actual_offset == nullptr || editable_ == nullptr)
+  if (text == nullptr || shaping_context == nullptr ||
+      shaping_context_item_offset == nullptr || actual_offset == nullptr ||
+      editable_ == nullptr)
     return SourceError::io_error;
   text->clear();
+  shaping_context->clear();
+  *shaping_context_item_offset = 0;
   *actual_offset = 0;
   if (!line_length_known && requested_offset != 0)
     return SourceError::out_of_range;
@@ -137,6 +144,8 @@ SourceError LargeDocumentSource::read_line_window(
                          &segment_start_in_buffer))
     return SourceError::result_too_large;
   const std::string_view segment = available.substr(segment_start_in_buffer);
+  if (segment.size() > kMaximumShapingContextBytes)
+    return SourceError::result_too_large;
   std::vector<std::size_t> boundaries;
   if (!detail::grapheme_boundaries(segment, &boundaries))
     return SourceError::invalid_text;
@@ -168,9 +177,18 @@ SourceError LargeDocumentSource::read_line_window(
   try {
     text->assign(
         segment.substr(start_in_segment, end_in_segment - start_in_segment));
+    shaping_context->assign(segment);
   } catch (...) {
+    text->clear();
+    shaping_context->clear();
     return SourceError::out_of_memory;
   }
+  if (start_in_segment > std::numeric_limits<std::uint32_t>::max()) {
+    text->clear();
+    shaping_context->clear();
+    return SourceError::result_too_large;
+  }
+  *shaping_context_item_offset = static_cast<std::uint32_t>(start_in_segment);
   *actual_offset = actual_start;
   return SourceError::none;
 }

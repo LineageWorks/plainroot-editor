@@ -77,15 +77,26 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         const OversizedLine indexed = *oversized_after;
         if (request.window_line == line_number) {
           std::string text;
+          std::string shaping_context;
+          std::uint32_t shaping_context_item_offset = 0;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
               indexed.byte_offset, indexed.byte_length, true,
-              request.window_offset, &text, &actual_offset, &native_error);
+              request.window_offset, &text, &shaping_context,
+              &shaping_context_item_offset, &actual_offset, &native_error);
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
             return window_error;
           }
+          const std::size_t result_remaining =
+              kMaximumResultBytes - current_bytes;
+          if (text.size() > result_remaining ||
+              shaping_context.size() > result_remaining - text.size()) {
+            completion->lines.clear();
+            return SourceError::result_too_large;
+          }
+          current_bytes += text.size() + shaping_context.size();
           ViewLine view_line;
           view_line.line_number = indexed.line_number;
           view_line.document_byte_offset = indexed.byte_offset;
@@ -94,6 +105,9 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.windowed = true;
           view_line.window_offset = actual_offset;
           view_line.paragraph_summary = indexed.paragraph_summary;
+          view_line.shaping_context_utf8 = std::move(shaping_context);
+          view_line.shaping_context_item_offset =
+              shaping_context_item_offset;
           completion->lines.push_back(std::move(view_line));
           window_found = true;
         } else {
@@ -118,10 +132,12 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         if (request.window_line == line_number &&
             request.window_offset == 0) {
           std::string text;
+          std::string shaping_context;
+          std::uint32_t shaping_context_item_offset = 0;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
-              current_line_start_, 0, false, 0, &text, &actual_offset,
-              &native_error);
+              current_line_start_, 0, false, 0, &text, &shaping_context,
+              &shaping_context_item_offset, &actual_offset, &native_error);
           if (window_error != SourceError::none) {
             completion->native_error = native_error;
             completion->lines.clear();
@@ -136,7 +152,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           window_found = true;
         } else {
           completion->lines.push_back(
-              {line_number, current_line_start_, 0, true, {}, false, 0, {}});
+              {line_number, current_line_start_, 0, true, {}, false, 0, {},
+               {}, 0});
         }
       }
       break;
@@ -167,7 +184,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         return SourceError::out_of_range;
       }
       completion->lines.push_back(
-          {line_number, byte_offset, 0, true, {}, false, 0, {}});
+          {line_number, byte_offset, 0, true, {}, false, 0, {}, {}, 0});
       break;
     }
 
@@ -179,7 +196,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       current_bytes += text.size();
       completion->lines.push_back(
           {line_number, byte_offset, line_byte_length, oversized,
-           std::move(text), false, 0, {}});
+           std::move(text), false, 0, {}, {}, 0});
       if (request.window_line == line_number && !oversized)
         window_found = true;
     }

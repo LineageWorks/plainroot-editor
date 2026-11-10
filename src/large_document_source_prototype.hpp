@@ -102,6 +102,8 @@ struct ViewLine final {
   bool windowed = false;
   std::uint64_t window_offset = 0;
   ParagraphSummary paragraph_summary;
+  std::string shaping_context_utf8;
+  std::uint32_t shaping_context_item_offset = 0;
 };
 
 struct ViewCompletion final {
@@ -164,6 +166,7 @@ struct LargeDocumentMemoryProfile final {
   std::size_t history_capacity_bytes = 0;
   std::size_t viewport_line_storage_capacity_bytes = 0;
   std::size_t viewport_line_text_capacity_bytes = 0;
+  std::size_t viewport_shaping_context_capacity_bytes = 0;
   std::size_t viewport_text_capacity_bytes = 0;
   std::size_t pending_edit_text_capacity_bytes = 0;
 
@@ -171,7 +174,9 @@ struct LargeDocumentMemoryProfile final {
     return path_string_capacity_bytes + sparse_index_capacity_bytes +
            inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
            history_capacity_bytes + viewport_line_storage_capacity_bytes +
-           viewport_line_text_capacity_bytes + viewport_text_capacity_bytes +
+           viewport_line_text_capacity_bytes +
+           viewport_shaping_context_capacity_bytes +
+           viewport_text_capacity_bytes +
            pending_edit_text_capacity_bytes;
   }
 };
@@ -364,6 +369,8 @@ private:
                                bool line_length_known,
                                std::uint64_t requested_offset,
                                std::string *text,
+                               std::string *shaping_context,
+                               std::uint32_t *shaping_context_item_offset,
                                std::uint64_t *actual_offset,
                                std::int32_t *native_error);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);

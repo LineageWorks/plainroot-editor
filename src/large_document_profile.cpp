@@ -16,6 +16,7 @@ void log_large_document_memory_profile(
       "piece_descriptor_capacity_bytes=%zu history_capacity_bytes=%zu "
       "viewport_line_storage_capacity_bytes=%zu "
       "viewport_line_text_capacity_bytes=%zu "
+      "viewport_shaping_context_capacity_bytes=%zu "
       "viewport_text_capacity_bytes=%zu "
       "pending_edit_text_capacity_bytes=%zu\n",
       static_cast<int>(stage.size()), stage.data(),
@@ -25,6 +26,7 @@ void log_large_document_memory_profile(
       profile.piece_descriptor_capacity_bytes, profile.history_capacity_bytes,
       profile.viewport_line_storage_capacity_bytes,
       profile.viewport_line_text_capacity_bytes,
+      profile.viewport_shaping_context_capacity_bytes,
       profile.viewport_text_capacity_bytes,
       profile.pending_edit_text_capacity_bytes);
 }

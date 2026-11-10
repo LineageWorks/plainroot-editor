@@ -96,7 +96,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
   if (sync_text) syncing_text_ = true;
   if (sync_text) {
     const auto &text = session->viewport_text();
-    std::vector<plainroot_ui_text_area_paragraph_summary_v1> summaries;
+    std::vector<plainroot_ui_text_area_paragraph_summary_v2> summaries;
     std::uint64_t line_start = 0;
     const auto &lines = session->viewport_lines();
     for (std::size_t index = 0; index < lines.size(); ++index) {
@@ -104,29 +104,35 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       if (line.windowed &&
           line.paragraph_summary.kind ==
               prototype::ParagraphSummaryKind::simple_ltr_ascii) {
-        plainroot_ui_text_area_paragraph_summary_v1 summary{};
+        plainroot_ui_text_area_paragraph_summary_v2 summary{};
         summary.struct_size = sizeof(summary);
-        summary.kind = PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_ASCII_V1;
-        summary.line_start_utf8_byte = line_start;
-        summary.paragraph.ascii.struct_size =
-            sizeof(summary.paragraph.ascii);
-        summary.paragraph.ascii.kind =
+        summary.summary.struct_size = sizeof(summary.summary);
+        summary.summary.kind =
+            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_ASCII_V1;
+        summary.summary.line_start_utf8_byte = line_start;
+        summary.summary.paragraph.ascii.struct_size =
+            sizeof(summary.summary.paragraph.ascii);
+        summary.summary.paragraph.ascii.kind =
             PLAINROOT_RENDER_TEXT_ASCII_SUMMARY_SIMPLE_LTR_V1;
-        summary.paragraph.ascii.paragraph_byte_length = line.byte_length;
-        summary.paragraph.ascii.source_slice_byte_offset = line.window_offset;
-        summary.paragraph.ascii.printable_ascii_characters[0] =
+        summary.summary.paragraph.ascii.paragraph_byte_length =
+            line.byte_length;
+        summary.summary.paragraph.ascii.source_slice_byte_offset =
+            line.window_offset;
+        summary.summary.paragraph.ascii.printable_ascii_characters[0] =
             line.paragraph_summary.printable_ascii_characters[0];
-        summary.paragraph.ascii.printable_ascii_characters[1] =
+        summary.summary.paragraph.ascii.printable_ascii_characters[1] =
             line.paragraph_summary.printable_ascii_characters[1];
         summaries.push_back(summary);
       } else if (line.windowed &&
                  line.paragraph_summary.kind ==
                      prototype::ParagraphSummaryKind::uniform_unicode) {
-        plainroot_ui_text_area_paragraph_summary_v1 summary{};
+        plainroot_ui_text_area_paragraph_summary_v2 summary{};
         summary.struct_size = sizeof(summary);
-        summary.kind = PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_UNIFORM_V1;
-        summary.line_start_utf8_byte = line_start;
-        auto& paragraph = summary.paragraph.uniform;
+        summary.summary.struct_size = sizeof(summary.summary);
+        summary.summary.kind =
+            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_UNIFORM_V1;
+        summary.summary.line_start_utf8_byte = line_start;
+        auto& paragraph = summary.summary.paragraph.uniform;
         paragraph.struct_size = sizeof(paragraph);
         paragraph.kind =
             PLAINROOT_RENDER_TEXT_UNIFORM_PARAGRAPH_SUMMARY_V1;
@@ -137,6 +143,14 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         paragraph.codepoint_count = line.paragraph_summary.codepoint_count;
         std::copy_n(line.paragraph_summary.codepoints.begin(),
                     paragraph.codepoint_count, paragraph.codepoints);
+        if (!line.shaping_context_utf8.empty()) {
+          summary.shaping_context_utf8 =
+              line.shaping_context_utf8.data();
+          summary.shaping_context_utf8_length = static_cast<uint32_t>(
+              line.shaping_context_utf8.size());
+          summary.shaping_context_item_offset =
+              line.shaping_context_item_offset;
+        }
         summaries.push_back(summary);
       }
       line_start += line.oversized ? 3 : line.utf8.size();
@@ -146,7 +160,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     const auto text_result = summaries.empty()
         ? plainroot_ui_widget_set_text_v1(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
-        : plainroot_ui_text_area_set_text_with_paragraph_summaries_v1(
+        : plainroot_ui_text_area_set_text_with_paragraph_summaries_v2(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()),
               summaries.data(), summaries.size());
     if (text_result != PLAINROOT_UI_RESULT_OK) {

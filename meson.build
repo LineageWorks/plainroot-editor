@@ -50,8 +50,8 @@ if get_option('build_large_document_prototype')
   if not core_dep.version().version_compare('>=0.10.0')
     error('The large-document editor requires plainroot-core >= 0.10.0')
   endif
-  if not ui_dep.version().version_compare('>=0.30.0')
-    error('The large-document editor requires plainroot-ui >= 0.30.0')
+  if not ui_dep.version().version_compare('>=0.31.0')
+    error('The large-document editor requires plainroot-ui >= 0.31.0')
   endif
 
   prototype_threads_dep = dependency('threads')
