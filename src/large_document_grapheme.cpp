@@ -78,6 +78,29 @@ bool adjacent_grapheme_boundary(std::string_view utf8, std::size_t offset,
   return true;
 }
 
+bool nearest_grapheme_boundary(std::string_view utf8, std::size_t offset,
+                               std::size_t *boundary) {
+  if (boundary == nullptr || offset > utf8.size())
+    return false;
+  std::vector<std::size_t> boundaries;
+  if (!grapheme_boundaries(utf8, &boundaries))
+    return false;
+
+  const auto after =
+      std::lower_bound(boundaries.begin(), boundaries.end(), offset);
+  if (after == boundaries.end()) {
+    *boundary = boundaries.back();
+    return true;
+  }
+  if (*after == offset || after == boundaries.begin()) {
+    *boundary = *after;
+    return true;
+  }
+  const std::size_t before = *std::prev(after);
+  *boundary = offset - before <= *after - offset ? before : *after;
+  return true;
+}
+
 bool is_grapheme_context_reset(std::uint32_t codepoint) {
   return u_getIntPropertyValue(static_cast<UChar32>(codepoint),
                                UCHAR_GRAPHEME_CLUSTER_BREAK) == U_GCB_OTHER &&

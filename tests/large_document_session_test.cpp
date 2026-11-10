@@ -297,6 +297,8 @@ int main(int argc, char **argv) {
   const auto normal_path = build_dir / "large-document-session.txt";
   const auto short_document_path =
       build_dir / "large-document-session-short.txt";
+  const auto grapheme_vertical_path =
+      build_dir / "large-document-session-grapheme-vertical.txt";
   const auto search_path = build_dir / "large-document-session-search.txt";
   const auto oversized_path =
       build_dir / "large-document-session-oversized.txt";
@@ -332,6 +334,7 @@ int main(int argc, char **argv) {
   std::uint64_t early_oversized_bytes = 0;
   if (!write_normal_fixture(normal_path) ||
       !write_text(short_document_path, "before\nmiddle\nafter\nlast") ||
+      !write_text(grapheme_vertical_path, "A\ne\xcc\x81" "b") ||
       !write_normal_fixture(search_path) ||
       !write_oversized_fixture(oversized_path) ||
       !write_normal_fixture(source_change_path) ||
@@ -359,6 +362,33 @@ int main(int argc, char **argv) {
         session.first_line() != 1 ||
         session.viewport_text() != "before\nmiddle\nafter\nlast") {
       std::cerr << "short document did not settle after exact line indexing\n";
+      return 1;
+    }
+  }
+
+  {
+    LargeDocumentSession session(grapheme_vertical_path.string(), nullptr,
+                                 nullptr);
+    if (!session.start() ||
+        !wait_until(session, [&session] {
+          return session.progress().index_complete &&
+                 session.viewport_ready() && !session.viewport_pending();
+        })) {
+      std::cerr << "grapheme vertical-navigation fixture did not open\n";
+      return 1;
+    }
+    session.set_selection({1, 1});
+    SessionUpdate moved;
+    if (session.extend_selection_lines(1) !=
+            plainroot::editor::prototype::RequestStatus::queued ||
+        !wait_for_viewport(session, &moved) || session.first_line() != 1) {
+      std::cerr << "vertical selection did not settle on the grapheme row\n";
+      return 1;
+    }
+    plainroot::editor::prototype::DocumentSelection selection;
+    if (!session.document_selection(&selection) || selection.anchor != 1 ||
+        selection.cursor != 2 || session.selection().cursor != 2) {
+      std::cerr << "vertical selection landed inside a combining grapheme\n";
       return 1;
     }
   }

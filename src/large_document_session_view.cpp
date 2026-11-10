@@ -317,10 +317,12 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
           std::size_t column = static_cast<std::size_t>(
               std::min<std::uint64_t>(pending_selection_target_column_,
                                       target->utf8.size()));
-          while (column > 0 && column < target->utf8.size() &&
-                 (static_cast<unsigned char>(target->utf8[column]) & 0xc0U) ==
-                     0x80U)
-            --column;
+          if (!detail::nearest_grapheme_boundary(target->utf8, column,
+                                                 &column)) {
+            pending_selection_target_valid_ = false;
+            pending_document_selection_valid_ = false;
+            return false;
+          }
           if (target->windowed &&
               !add_document_offset_u64(target_offset, target->window_offset,
                                        &target_offset)) {
