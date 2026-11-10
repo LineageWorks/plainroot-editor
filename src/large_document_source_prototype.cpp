@@ -4,6 +4,7 @@
 #include "large_document_piece_table_prototype.hpp"
 
 #include <limits>
+#include <thread>
 #include <utility>
 
 namespace plainroot::editor::prototype {
@@ -545,8 +546,11 @@ void LargeDocumentSource::worker_main() {
         publish_failure(SourceError::source_changed, completion.native_error);
       complete_request(std::move(completion));
     } else if (should_scan) {
-      std::lock_guard state_lock(document_state_mutex_);
-      if (!scan_chunk()) return;
+      {
+        std::lock_guard state_lock(document_state_mutex_);
+        if (!scan_chunk()) return;
+      }
+      std::this_thread::yield();
     }
   }
 
