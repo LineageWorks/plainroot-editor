@@ -10,6 +10,7 @@ fi
 RUNS="${2:-30}"
 CACHE_MODE="${PLAINROOT_FIRST_VIEW_CACHE_MODE:-warm}"
 OPEN_MODE="${PLAINROOT_FIRST_VIEW_OPEN_MODE:-deferred}"
+DEFER_INITIAL_OPEN_MS="${PLAINROOT_FIRST_VIEW_DEFER_INITIAL_OPEN_MS:-500}"
 PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE-$OPEN_MODE}"
 
 if (($# < 1 || $# > 3)); then
@@ -46,6 +47,12 @@ if [[ "$OPEN_MODE" != "immediate" && "$OPEN_MODE" != "deferred" ]]; then
   printf 'error: PLAINROOT_FIRST_VIEW_OPEN_MODE must be immediate or deferred\n' >&2
   exit 2
 fi
+if [[ "$OPEN_MODE" == "deferred" ]] && \
+    { [[ ! "$DEFER_INITIAL_OPEN_MS" =~ ^[0-9]{1,4}$ ]] || \
+      ((10#$DEFER_INITIAL_OPEN_MS > 5000)); }; then
+  printf 'error: PLAINROOT_FIRST_VIEW_DEFER_INITIAL_OPEN_MS must be from 0 to 5000\n' >&2
+  exit 2
+fi
 if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
   exit 2
@@ -60,13 +67,16 @@ fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
 SAMPLES="$PROFILE_DIR/samples.tsv"
-printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
+printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tlaunch_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
   > "$SAMPLES"
 FILE_BYTES="$(stat -c '%s' -- "$FIXTURE")"
 PAGE_SIZE="$(getconf PAGESIZE)"
 EXPECTED_RESIDENT_BYTES=$(( (FILE_BYTES + PAGE_SIZE - 1) / PAGE_SIZE * PAGE_SIZE ))
 printf 'Editor binary: %s\n' "$EDITOR"
 printf 'Open mode: %s\n' "$OPEN_MODE"
+if [[ "$OPEN_MODE" == "deferred" ]]; then
+  printf 'Deferred-open delay: %s ms\n' "$DEFER_INITIAL_OPEN_MS"
+fi
 
 resident_bytes() {
   fincore --bytes --noheadings --output RES -- "$FIXTURE" |
@@ -142,15 +152,66 @@ for ((run = 1; run <= RUNS; ++run)); do
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EXIT_AFTER_FIRST_VIEW=1
   )
   if [[ "$OPEN_MODE" == "deferred" ]]; then
-    editor_env+=(PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1)
+    editor_env+=(PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1
+      "PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=$DEFER_INITIAL_OPEN_MS")
   fi
-  if ! env "${editor_env[@]}" "$EDITOR" "$FIXTURE" >"$log_file" 2>&1; then
+  if ! launch_to_presented_ms="$(python3 - "$EDITOR" "$FIXTURE" \
+      "$log_file" "${editor_env[@]}" <<'PY'
+import os
+import selectors
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+editor, fixture, log_path, *settings = sys.argv[1:]
+environment = os.environ.copy()
+for setting in settings:
+    name, value = setting.split("=", 1)
+    environment[name] = value
+
+started = time.perf_counter_ns()
+with Path(log_path).open("wb") as log:
+    process = subprocess.Popen(
+        [editor, fixture], env=environment, stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT, bufsize=0,
+    )
+    assert process.stdout is not None
+    selector = selectors.DefaultSelector()
+    selector.register(process.stdout, selectors.EVENT_READ)
+    pending = bytearray()
+    presented_ns = None
+    marker = b"op=first-view-presented "
+    while selector.get_map():
+        for key, _ in selector.select(timeout=0.5):
+            chunk = os.read(key.fd, 8192)
+            if not chunk:
+                selector.unregister(key.fileobj)
+                continue
+            log.write(chunk)
+            if presented_ns is None:
+                pending.extend(chunk)
+                if marker in pending:
+                    presented_ns = time.perf_counter_ns()
+                elif len(pending) > len(marker):
+                    del pending[:-len(marker)]
+    result = process.wait()
+
+if result != 0:
+    raise SystemExit(result)
+if presented_ns is None:
+    print("error: editor exited without a first-presented event", file=sys.stderr)
+    raise SystemExit(1)
+print(f"{(presented_ns - started) / 1_000_000:.3f}")
+PY
+  )"; then
     cat -- "$log_file" >&2
     printf 'error: editor failed during first-view sample %s\n' "$run" >&2
     exit 1
   fi
   if ! python3 - "$log_file" "$run" "$sample_mode" \
-      "$resident_before_open" "$EDITOR" "$OPEN_MODE" >> "$SAMPLES" <<'PY'
+      "$resident_before_open" "$EDITOR" "$OPEN_MODE" \
+      "$launch_to_presented_ms" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -166,7 +227,8 @@ if not match:
     raise SystemExit(1)
 open_ms, sync_ms, first_line, file_bytes = match.groups()
 print("\t".join((sys.argv[2], sys.argv[3], sys.argv[6], sys.argv[4],
-                  open_ms, sync_ms, file_bytes, first_line, sys.argv[5])))
+                  open_ms, sys.argv[7], sync_ms, file_bytes, first_line,
+                  sys.argv[5])))
 PY
   then
     cat -- "$log_file" >&2
@@ -211,6 +273,7 @@ for open_mode in ("immediate", "deferred"):
               f"file_bytes={rows[0]['file_bytes']} first_line={rows[0]['first_line']} "
               f"editor_binary={rows[0]['editor_binary']}")
         report("open_to_presented_ms")
+        report("launch_to_presented_ms")
         report("sync_to_presented_ms")
 PY
 

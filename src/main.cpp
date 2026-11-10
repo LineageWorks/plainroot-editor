@@ -6,6 +6,7 @@
 #include <plainroot/ui/theme.h>
 
 #include <array>
+#include <cerrno>
 #include <chrono>
 #include <cstdlib>
 #include <cstdio>
@@ -48,10 +49,25 @@ void open_initial_path_after_renderer_ready(
     return;
   try {
     deferred->worker = std::thread([deferred] {
-      // Let the first frame and any initial compositor size adjustment finish
-      // before measuring document-open work. This is enabled only by the
-      // explicit development profiling switch.
-      std::this_thread::sleep_for(std::chrono::milliseconds(500));
+      // Profiling can vary the settling delay to isolate window startup from
+      // document-open work. Normal editor startup never uses this callback.
+      const char *value =
+          std::getenv("PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS");
+      long delay_ms = 500;
+      if (value != nullptr && value[0] != '\0') {
+        char *end = nullptr;
+        errno = 0;
+        const long parsed = std::strtol(value, &end, 10);
+        if (errno == 0 && end != value && *end == '\0' && parsed >= 0 &&
+            parsed <= 5000) {
+          delay_ms = parsed;
+        } else {
+          std::fprintf(stderr,
+                       "plainroot-editor-profile: invalid deferred-open "
+                       "delay; using 500 ms\n");
+        }
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
       const auto result = plainroot_toolkit_application_post_v1(
           deferred->application, open_initial_path_on_application_thread,
           deferred, nullptr);
