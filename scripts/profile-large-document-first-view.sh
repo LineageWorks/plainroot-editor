@@ -67,7 +67,7 @@ fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
 SAMPLES="$PROFILE_DIR/samples.tsv"
-printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tlaunch_to_presented_ms\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
+printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tlaunch_to_presented_ms\tprocess_to_window_ready_ms\tprocess_to_open_request_ms\tready_to_open_request_ms\tprocess_to_first_window_frame_ms\tprocess_to_first_content_ms\topen_request_precedes_first_frame_submission\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
   > "$SAMPLES"
 FILE_BYTES="$(stat -c '%s' -- "$FIXTURE")"
 PAGE_SIZE="$(getconf PAGESIZE)"
@@ -155,10 +155,9 @@ for ((run = 1; run <= RUNS; ++run)); do
     editor_env+=(PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1
       "PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=$DEFER_INITIAL_OPEN_MS")
   fi
-  if ! launch_to_presented_ms="$(python3 - "$EDITOR" "$FIXTURE" \
+  if ! startup_metrics="$(python3 - "$EDITOR" "$FIXTURE" \
       "$log_file" "${editor_env[@]}" <<'PY'
 import os
-import selectors
 import subprocess
 import sys
 import time
@@ -170,39 +169,60 @@ for setting in settings:
     name, value = setting.split("=", 1)
     environment[name] = value
 
-started = time.perf_counter_ns()
-with Path(log_path).open("wb") as log:
-    process = subprocess.Popen(
-        [editor, fixture], env=environment, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, bufsize=0,
-    )
-    assert process.stdout is not None
-    selector = selectors.DefaultSelector()
-    selector.register(process.stdout, selectors.EVENT_READ)
-    pending = bytearray()
-    presented_ns = None
-    marker = b"op=first-view-presented "
-    while selector.get_map():
-        for key, _ in selector.select(timeout=0.5):
-            chunk = os.read(key.fd, 8192)
-            if not chunk:
-                selector.unregister(key.fileobj)
-                continue
-            log.write(chunk)
-            if presented_ns is None:
-                pending.extend(chunk)
-                if marker in pending:
-                    presented_ns = time.perf_counter_ns()
-                elif len(pending) > len(marker):
-                    del pending[:-len(marker)]
-    result = process.wait()
+started_ns = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
+process = subprocess.run(
+    [editor, fixture], env=environment, stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT, check=False,
+)
+Path(log_path).write_bytes(process.stdout)
+if process.returncode != 0:
+    raise SystemExit(process.returncode)
 
-if result != 0:
-    raise SystemExit(result)
-if presented_ns is None:
-    print("error: editor exited without a first-presented event", file=sys.stderr)
+text = process.stdout.decode(errors="replace")
+events = {}
+for line in text.splitlines():
+    if "plainroot-editor-large-profile" not in line:
+        continue
+    if "op=process-start " in line:
+        events["process_start"] = int(line.split("monotonic_ns=", 1)[1].split()[0])
+    elif "op=window-ready " in line:
+        events["window_ready"] = int(line.split("monotonic_ns=", 1)[1].split()[0])
+    elif "op=initial-open-request " in line:
+        events["open_request"] = int(line.split("monotonic_ns=", 1)[1].split()[0])
+    elif "op=first-window-frame-presented " in line:
+        events["first_window_frame"] = int(
+            line.split("presented_monotonic_ns=", 1)[1].split()[0])
+    elif "op=first-view-presented " in line:
+        events["first_content"] = int(
+            line.split("presented_monotonic_ns=", 1)[1].split()[0])
+
+required = ("process_start", "window_ready", "open_request",
+            "first_window_frame", "first_content")
+missing = [event for event in required if event not in events]
+if missing:
+    print("error: missing timestamped startup events: " + ", ".join(missing),
+          file=sys.stderr)
     raise SystemExit(1)
-print(f"{(presented_ns - started) / 1_000_000:.3f}")
+if any(events[event] == 0 for event in required):
+    raise SystemExit("error: startup event has an invalid monotonic timestamp")
+
+process_start = events["process_start"]
+frame_match = next(
+    (line for line in text.splitlines()
+     if "op=first-window-frame-presented " in line), None)
+if frame_match is None:
+    raise SystemExit("error: first window frame event is missing")
+precedes = frame_match.split("open_request_precedes_frame_submission=", 1)[1].split()[0]
+metrics_ns = (
+    events["first_content"] - started_ns,
+    events["window_ready"] - process_start,
+    events["open_request"] - process_start,
+    events["open_request"] - events["window_ready"],
+    events["first_window_frame"] - process_start,
+    events["first_content"] - process_start,
+)
+metrics_ms = [value / 1_000_000 for value in metrics_ns]
+print("\t".join([*(f"{metric:.3f}" for metric in metrics_ms), precedes]))
 PY
   )"; then
     cat -- "$log_file" >&2
@@ -211,7 +231,7 @@ PY
   fi
   if ! python3 - "$log_file" "$run" "$sample_mode" \
       "$resident_before_open" "$EDITOR" "$OPEN_MODE" \
-      "$launch_to_presented_ms" >> "$SAMPLES" <<'PY'
+      "$startup_metrics" >> "$SAMPLES" <<'PY'
 import re
 import sys
 from pathlib import Path
@@ -219,16 +239,27 @@ from pathlib import Path
 text = Path(sys.argv[1]).read_text(errors="replace")
 match = re.search(
     r"op=first-view-presented open_to_presented_ms=([0-9.]+) "
-    r"sync_to_presented_ms=([0-9.]+) line=(\d+) source_bytes=(\d+)",
+    r"sync_to_presented_ms=([0-9.]+) presented_monotonic_ns=\d+ "
+    r"line=(\d+) source_bytes=(\d+)",
     text,
 )
 if not match:
     print("error: log has no first presented viewport sample", file=sys.stderr)
     raise SystemExit(1)
 open_ms, sync_ms, first_line, file_bytes = match.groups()
+startup_metrics = sys.argv[7].split("\t")
+frame = re.search(
+    r"op=first-window-frame-presented frame_sequence=\d+ "
+    r"open_request_precedes_frame_submission=(\d+)", text,
+)
+if len(startup_metrics) != 7 or not frame:
+    print("error: incomplete startup presentation profile", file=sys.stderr)
+    raise SystemExit(1)
 print("\t".join((sys.argv[2], sys.argv[3], sys.argv[6], sys.argv[4],
-                  open_ms, sys.argv[7], sync_ms, file_bytes, first_line,
-                  sys.argv[5])))
+                  open_ms, startup_metrics[0], startup_metrics[1],
+                  startup_metrics[2], startup_metrics[3], startup_metrics[4],
+                  startup_metrics[5], startup_metrics[6], sync_ms, file_bytes,
+                  first_line, sys.argv[5])))
 PY
   then
     cat -- "$log_file" >&2
@@ -274,6 +305,11 @@ for open_mode in ("immediate", "deferred"):
               f"editor_binary={rows[0]['editor_binary']}")
         report("open_to_presented_ms")
         report("launch_to_presented_ms")
+        report("process_to_window_ready_ms")
+        report("process_to_open_request_ms")
+        report("ready_to_open_request_ms")
+        report("process_to_first_window_frame_ms")
+        report("process_to_first_content_ms")
         report("sync_to_presented_ms")
 PY
 

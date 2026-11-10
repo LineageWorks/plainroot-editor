@@ -21,6 +21,7 @@ subdir('po')
 
 editor_sources = [
   'src/main.cpp',
+  'src/editor_initial_open.cpp',
   'src/document.cpp',
   'src/document_io.cpp',
   'src/draft_store.cpp',

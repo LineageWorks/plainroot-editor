@@ -71,9 +71,11 @@ void EditorUi::handle_large_document_presentation_feedback(
               stderr,
               "plainroot-editor-large-profile op=first-view-presented "
               "open_to_presented_ms=%.3f sync_to_presented_ms=%.3f "
+              "presented_monotonic_ns=%llu "
               "line=%llu source_bytes=%llu frame_sequence=%llu "
               "baseline_frame_sequence=%llu clock_id=%u refresh_ns=%u\n",
               open_to_presented_ms, sync_to_presented_ms,
+              static_cast<unsigned long long>(presented_ns),
               static_cast<unsigned long long>(opened.profile_first_view_line),
               static_cast<unsigned long long>(
                   opened.profile_first_view_source_size_bytes),

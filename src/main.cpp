@@ -1,4 +1,6 @@
 #include "editor_ui.hpp"
+#include "editor_initial_open.hpp"
+#include "large_document_profile.hpp"
 
 #include <plainroot/core/log.hpp>
 #include <plainroot/i18n/i18n.h>
@@ -6,13 +8,9 @@
 #include <plainroot/ui/theme.h>
 
 #include <array>
-#include <cerrno>
-#include <chrono>
-#include <cstdlib>
 #include <cstdio>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 namespace {
@@ -26,65 +24,6 @@ class LoggingLifetime final {
 
 void usage() {
   std::puts(_("Usage: plainroot-editor [--font FONT_PATH] [FILE]"));
-}
-
-struct DeferredInitialOpen {
-  plainroot::editor::EditorUi *ui = nullptr;
-  plainroot_toolkit_application *application = nullptr;
-  std::string path;
-  std::thread worker;
-};
-
-void open_initial_path_on_application_thread(void *user_data) {
-  auto *deferred = static_cast<DeferredInitialOpen *>(user_data);
-  if (deferred != nullptr && deferred->ui != nullptr)
-    deferred->ui->open_initial_path(deferred->path);
-}
-
-void open_initial_path_after_renderer_ready(
-    void *user_data, plainroot_toolkit_window *) {
-  auto *deferred = static_cast<DeferredInitialOpen *>(user_data);
-  if (deferred == nullptr || deferred->ui == nullptr ||
-      deferred->application == nullptr)
-    return;
-  try {
-    deferred->worker = std::thread([deferred] {
-      // Profiling can vary the settling delay to isolate window startup from
-      // document-open work. Normal editor startup never uses this callback.
-      const char *value =
-          std::getenv("PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS");
-      long delay_ms = 500;
-      if (value != nullptr && value[0] != '\0') {
-        char *end = nullptr;
-        errno = 0;
-        const long parsed = std::strtol(value, &end, 10);
-        if (errno == 0 && end != value && *end == '\0' && parsed >= 0 &&
-            parsed <= 5000) {
-          delay_ms = parsed;
-        } else {
-          std::fprintf(stderr,
-                       "plainroot-editor-profile: invalid deferred-open "
-                       "delay; using 500 ms\n");
-        }
-      }
-      std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
-      const auto result = plainroot_toolkit_application_post_v1(
-          deferred->application, open_initial_path_on_application_thread,
-          deferred, nullptr);
-      if (result != PLAINROOT_TOOLKIT_RESULT_OK)
-        std::fprintf(stderr,
-                     "plainroot-editor-profile: unable to post deferred open\n");
-    });
-  } catch (...) {
-    std::fprintf(stderr,
-                 "plainroot-editor-profile: unable to schedule deferred open\n");
-  }
-}
-
-bool profile_deferred_open_enabled() {
-  const char *value =
-      std::getenv("PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN");
-  return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
 
 bool register_shortcuts(plainroot_toolkit_window* window,
@@ -131,6 +70,15 @@ bool register_shortcuts(plainroot_toolkit_window* window,
 }  // namespace
 
 int main(int argc, char** argv) {
+  const std::uint64_t process_start_ns =
+      plainroot::editor::prototype::large_document_profile_monotonic_ns();
+  if (plainroot::editor::prototype::large_document_profile_enabled()) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=process-start "
+                 "monotonic_ns=%llu\n",
+                 static_cast<unsigned long long>(process_start_ns));
+  }
+
   std::string logging_error;
   if (plainroot::core::logging::configure(
           {"plainroot-editor", PLAINROOT_LOG_LEVEL_INFO},
@@ -227,16 +175,14 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
-#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (plainroot_toolkit_window_set_presentation_callback_v1(
-          window, plainroot::editor::EditorUi::presentation_feedback_received,
-          &ui) != PLAINROOT_TOOLKIT_RESULT_OK) {
+  plainroot::editor::EditorInitialOpen initial_open(ui, application,
+                                                     initial_path);
+  if (initial_open.configure(window) != PLAINROOT_TOOLKIT_RESULT_OK) {
     std::fprintf(stderr, "%s\n", _("Unable to initialize the editor window."));
     (void)plainroot_toolkit_window_destroy(window);
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
-#endif
   if (!register_shortcuts(window, &ui)) {
     std::fprintf(stderr, "%s\n", _("Unable to register editor shortcuts."));
     (void)plainroot_toolkit_window_destroy(window);
@@ -249,24 +195,11 @@ int main(int argc, char** argv) {
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
-  DeferredInitialOpen deferred_open{&ui, application, initial_path, {}};
-  if (!initial_path.empty() && profile_deferred_open_enabled()) {
-    if (plainroot_toolkit_window_set_ready_callback_v1(
-            window, open_initial_path_after_renderer_ready,
-            &deferred_open) != PLAINROOT_TOOLKIT_RESULT_OK) {
-      std::fprintf(stderr, "%s\n", _("Unable to initialize the editor window."));
-      ui.shutdown_file_operations();
-      (void)plainroot_toolkit_window_destroy(window);
-      plainroot_toolkit_application_destroy(application);
-      return 1;
-    }
-  } else {
-    ui.open_initial_path(initial_path);
-  }
+  initial_open.open_before_run();
 
   const auto result = plainroot_toolkit_application_run_v1(
       application, error_buffer.data(), error_buffer.size());
-  if (deferred_open.worker.joinable()) deferred_open.worker.join();
+  initial_open.join();
   if (result != PLAINROOT_TOOLKIT_RESULT_OK) {
     (void)plainroot::core::logging::write(
         PLAINROOT_LOG_LEVEL_ERROR, "application", error_buffer.data());
