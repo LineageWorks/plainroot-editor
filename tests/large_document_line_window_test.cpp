@@ -171,6 +171,54 @@ int main(int argc, char** argv) {
     return 1;
   grapheme_source.stop();
 
+  const std::filesystem::path ascii_path =
+      std::filesystem::path(argv[1]) / "large-document-unbroken-ascii.txt";
+  const std::string ascii_line(512 * 1024, 'a');
+  {
+    std::ofstream output(ascii_path, std::ios::binary | std::ios::trunc);
+    output << ascii_line;
+    if (!output.good()) return 1;
+  }
+
+  LargeDocumentSource ascii_source(ascii_path.string());
+  if (!check(ascii_source.start(), "start unbroken ASCII source") ||
+      !check(ascii_source.wait_for_index(15s) &&
+                 ascii_source.progress().index_complete,
+             "index the unbroken ASCII paragraph"))
+    return 1;
+  constexpr std::uint64_t ascii_window_offset = 256 * 1024;
+  std::uint64_t ascii_request_id = 0;
+  if (!check(ascii_source.request_line_window(
+                 1, 1, 1, ascii_window_offset, 1, &ascii_request_id) ==
+                 RequestStatus::queued,
+             "queue a window deep inside unbroken ASCII text"))
+    return 1;
+  ViewCompletion ascii_window;
+  if (!check(wait_for_source_request(ascii_source, ascii_request_id,
+                                    &ascii_window),
+             "read the unbroken ASCII window"))
+    return 1;
+  if (!check(ascii_window.error == SourceError::none &&
+                 ascii_window.lines.size() == 1 &&
+                 ascii_window.lines[0].windowed &&
+                 ascii_window.lines[0].window_offset == ascii_window_offset &&
+                 ascii_window.lines[0].utf8 ==
+                     ascii_line.substr(ascii_window_offset,
+                                       ascii_window.lines[0].utf8.size()) &&
+                 ascii_window.lines[0].paragraph_summary.kind ==
+                     plainroot::editor::prototype::ParagraphSummaryKind::
+                         simple_ltr_ascii,
+             "deep windows in an unbroken ASCII paragraph preserve content"))
+    return 1;
+  if (!check(ascii_window.lines[0].shaping_context_utf8.size() <=
+                     160 * 1024 &&
+                 ascii_window.lines[0].shaping_context_item_offset ==
+                     1 &&
+                 !ascii_window.lines[0].shaping_context_is_complete_paragraph,
+             "unbroken ASCII windows keep bounded shaping context"))
+    return 1;
+  ascii_source.stop();
+
   const std::filesystem::path navigation_path =
       std::filesystem::path(argv[1]) / "large-document-grapheme-navigation.txt";
   std::string navigation_line(LargeDocumentSource::kMaximumLineBytes - 1, 'x');

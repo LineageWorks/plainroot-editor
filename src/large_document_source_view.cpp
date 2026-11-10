@@ -85,7 +85,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
               indexed.byte_offset, indexed.byte_length, true,
-              request.window_offset, &text, &shaping_context,
+              request.window_offset, &indexed.paragraph_summary, &text,
+              &shaping_context,
               &shaping_context_item_offset,
               &shaping_context_is_complete_paragraph, &actual_offset,
               &native_error);
@@ -159,8 +160,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           bool shaping_context_is_complete_paragraph = false;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
-              current_line_start_, 0, false, request.window_offset, &text,
-              &shaping_context,
+              current_line_start_, 0, false, request.window_offset, nullptr,
+              &text, &shaping_context,
               &shaping_context_item_offset,
               &shaping_context_is_complete_paragraph, &actual_offset,
               &native_error);

@@ -51,6 +51,7 @@ bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
 SourceError LargeDocumentSource::read_line_window(
     std::uint64_t line_start, std::uint64_t line_length,
     bool line_length_known, std::uint64_t requested_offset,
+    const ParagraphSummary *paragraph_summary,
     std::string *text, std::string *shaping_context,
     std::uint32_t *shaping_context_item_offset,
     bool *shaping_context_is_complete_paragraph,
@@ -75,6 +76,9 @@ SourceError LargeDocumentSource::read_line_window(
 
   const bool complete_paragraph_context =
       line_length_known && line_length <= kMaximumShapingContextBytes;
+  const bool simple_ltr_ascii_paragraph =
+      line_length_known && paragraph_summary != nullptr &&
+      paragraph_summary->kind == ParagraphSummaryKind::simple_ltr_ascii;
 
   std::uint64_t context_offset = 0;
   if (!complete_paragraph_context &&
@@ -152,31 +156,55 @@ SourceError LargeDocumentSource::read_line_window(
   const std::string_view segment = available.substr(segment_start_in_buffer);
   if (segment.size() > kMaximumShapingContextBytes)
     return SourceError::result_too_large;
-  std::vector<std::size_t> boundaries;
-  if (!detail::grapheme_boundaries(segment, &boundaries))
-    return SourceError::invalid_text;
-
   const std::uint64_t segment_offset = context_offset + segment_start_in_buffer;
   const std::uint64_t requested_in_segment = requested_offset - segment_offset;
-  const auto after_requested = std::upper_bound(
-      boundaries.begin(), boundaries.end(), requested_in_segment);
-  if (after_requested == boundaries.begin())
-    return SourceError::io_error;
-  const std::size_t start_in_segment = *std::prev(after_requested);
-  const std::uint64_t actual_start = segment_offset + start_in_segment;
-  if (actual_start > requested_offset ||
-      actual_start > std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
-    return SourceError::io_error;
-  const std::uint64_t window_end_limit = std::min<std::uint64_t>(
-      line_length_known ? line_length
-                        : std::numeric_limits<std::uint64_t>::max(),
-      actual_start + kWindowBytes);
-  const std::uint64_t end_limit_in_segment = window_end_limit - segment_offset;
-  const auto after_limit = std::upper_bound(
-      boundaries.begin(), boundaries.end(), end_limit_in_segment);
-  if (after_limit == boundaries.begin())
-    return SourceError::result_too_large;
-  const std::size_t end_in_segment = *std::prev(after_limit);
+  std::size_t start_in_segment = 0;
+  std::size_t end_in_segment = 0;
+  std::uint64_t actual_start = 0;
+  if (simple_ltr_ascii_paragraph) {
+    // The indexed summary proves ASCII bytes are already grapheme boundaries.
+    if (requested_in_segment > segment.size() ||
+        requested_offset >
+            std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
+      return SourceError::io_error;
+    start_in_segment = static_cast<std::size_t>(requested_in_segment);
+    actual_start = requested_offset;
+    const std::uint64_t window_end_limit = std::min<std::uint64_t>(
+        line_length_known ? line_length
+                          : std::numeric_limits<std::uint64_t>::max(),
+        actual_start + kWindowBytes);
+    const std::uint64_t end_limit_in_segment =
+        window_end_limit - segment_offset;
+    if (end_limit_in_segment > segment.size())
+      return SourceError::io_error;
+    end_in_segment = static_cast<std::size_t>(end_limit_in_segment);
+  } else {
+    std::vector<std::size_t> boundaries;
+    if (!detail::grapheme_boundaries(segment, &boundaries))
+      return SourceError::invalid_text;
+
+    const auto after_requested = std::upper_bound(
+        boundaries.begin(), boundaries.end(), requested_in_segment);
+    if (after_requested == boundaries.begin())
+      return SourceError::io_error;
+    start_in_segment = *std::prev(after_requested);
+    actual_start = segment_offset + start_in_segment;
+    if (actual_start > requested_offset ||
+        actual_start >
+            std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
+      return SourceError::io_error;
+    const std::uint64_t window_end_limit = std::min<std::uint64_t>(
+        line_length_known ? line_length
+                          : std::numeric_limits<std::uint64_t>::max(),
+        actual_start + kWindowBytes);
+    const std::uint64_t end_limit_in_segment =
+        window_end_limit - segment_offset;
+    const auto after_limit = std::upper_bound(
+        boundaries.begin(), boundaries.end(), end_limit_in_segment);
+    if (after_limit == boundaries.begin())
+      return SourceError::result_too_large;
+    end_in_segment = *std::prev(after_limit);
+  }
   if (end_in_segment <= start_in_segment)
     return SourceError::result_too_large;
 

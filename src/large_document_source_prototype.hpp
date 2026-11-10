@@ -378,6 +378,7 @@ private:
                                std::uint64_t line_length,
                                bool line_length_known,
                                std::uint64_t requested_offset,
+                               const ParagraphSummary *paragraph_summary,
                                std::string *text,
                                std::string *shaping_context,
                                std::uint32_t *shaping_context_item_offset,
