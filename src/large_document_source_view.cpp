@@ -9,6 +9,19 @@
 #include <span>
 
 namespace plainroot::editor::prototype {
+namespace {
+
+constexpr std::uint64_t kMaximumBidiParagraphBytes = 256ULL * 1024 * 1024;
+
+bool needs_source_bidi_refinement(const ViewLine &line) {
+  return line.windowed && !line.shaping_context_is_complete_paragraph &&
+         line.byte_length != 0 &&
+         line.byte_length <= kMaximumBidiParagraphBytes &&
+         line.paragraph_summary.kind == ParagraphSummaryKind::unsupported;
+}
+
+}  // namespace
+
 using detail::accept_utf8_byte;
 using detail::kScanChunkBytes;
 using detail::kSparseLineStride;
@@ -126,10 +139,14 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.shaping_context_item_offset = shaping_context_item_offset;
           view_line.shaping_context_is_complete_paragraph =
               shaping_context_is_complete_paragraph;
-          bool bidi_cancelled = false;
-          (void)resolve_source_bidi_window(&view_line, request.request_id,
-                                           &bidi_cancelled);
-          view_line.source_bidi_analysis_cancelled = bidi_cancelled;
+          if (request.kind == Request::Kind::source_bidi_refinement) {
+            bool bidi_cancelled = false;
+            (void)resolve_source_bidi_window(&view_line, request.request_id,
+                                             &bidi_cancelled);
+            view_line.source_bidi_analysis_cancelled = bidi_cancelled;
+          } else if (needs_source_bidi_refinement(view_line)) {
+            completion->source_bidi_refinement_pending = true;
+          }
           completion->lines.push_back(std::move(view_line));
           window_found = true;
         } else {

@@ -326,8 +326,74 @@ void EditorUi::update_large_document_line_window_profile(
           break;
         line_start = newline + 1;
       }
-      if (view_line == nullptr || !view_line->source_bidi_window_resolved ||
-          view_line->source_bidi_visual_runs.empty() ||
+      if (view_line == nullptr) {
+        fail("source_bidi_window_missing_from_viewport");
+        return;
+      }
+      if (!view_line->source_bidi_window_resolved) {
+        if (!opened.profile_line_window_visible_reported &&
+            opened.profile_line_window_action_started_at.has_value()) {
+          const auto elapsed = std::chrono::duration<double, std::milli>(
+              now - *opened.profile_line_window_action_started_at);
+          std::fprintf(stderr,
+                       "plainroot-editor-large-profile "
+                       "op=line-window-key-profile step=window-visible "
+                       "success=1 elapsed_ms=%.3f text_bytes=%zu\n",
+                       elapsed.count(), line.size());
+          opened.profile_line_window_visible_reported = true;
+        }
+        if (!opened.profile_line_window_bidi_input_checked) {
+          if (!session.source_bidi_refinement_pending()) {
+            fail("source_bidi_refinement_not_pending_for_input_profile");
+            return;
+          }
+          const std::size_t input_cursor =
+              opened.profile_line_window_row_start + line.size() / 2;
+          if (!set_selection(input_cursor)) {
+            fail("bidi_input_selection_failed");
+            return;
+          }
+          const auto input_started = ProfileClock::now();
+          const bool input_handled = send_key(PLAINROOT_UI_KEY_RIGHT, 0);
+          const double input_elapsed_ms =
+              std::chrono::duration<double, std::milli>(
+                  ProfileClock::now() - input_started)
+                  .count();
+          std::size_t input_anchor_after = 0;
+          std::size_t input_cursor_after = 0;
+          std::uint32_t input_anchor_affinity_after = 0;
+          std::uint32_t input_cursor_affinity_after = 0;
+          const bool selection_read =
+              plainroot_ui_text_area_get_selection_v2(
+                  text_area_, &input_anchor_after, &input_cursor_after,
+                  &input_anchor_affinity_after,
+                  &input_cursor_affinity_after) == PLAINROOT_UI_RESULT_OK;
+          if (!input_handled ||
+              !selection_read || input_cursor_after == input_cursor ||
+              session.viewport_pending() || session.operation_pending() ||
+              !session.source_bidi_refinement_pending() ||
+              input_elapsed_ms > 100.0) {
+            std::fprintf(stderr,
+                         "plainroot-editor-large-profile "
+                         "op=line-window-key-profile "
+                         "step=input-during-bidi success=0 "
+                         "elapsed_ms=%.3f handled=%u pending=%u\n",
+                         input_elapsed_ms, input_handled ? 1U : 0U,
+                         session.source_bidi_refinement_pending() ? 1U : 0U);
+            fail("input_blocked_during_source_bidi_refinement");
+            return;
+          }
+          std::fprintf(stderr,
+                       "plainroot-editor-large-profile "
+                       "op=line-window-key-profile "
+                       "step=input-during-bidi success=1 "
+                       "elapsed_ms=%.3f text_bytes=%zu\n",
+                       input_elapsed_ms, line.size());
+          opened.profile_line_window_bidi_input_checked = true;
+        }
+        return;
+      }
+      if (view_line->source_bidi_visual_runs.empty() ||
           !opened.profile_line_window_source_bidi_summary_installed) {
         const std::size_t run_count =
             view_line == nullptr ? 0

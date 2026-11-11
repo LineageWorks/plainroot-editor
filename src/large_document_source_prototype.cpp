@@ -328,7 +328,12 @@ void LargeDocumentSource::worker_main() {
         break;
 
       const auto request_ready = [this](const Request &candidate) {
-        if (candidate.kind == Request::Kind::view) {
+        if (candidate.kind == Request::Kind::source_bidi_refinement &&
+            latest_request_id_.load(std::memory_order_acquire) !=
+                candidate.request_id)
+          return true;
+        if (candidate.kind == Request::Kind::view ||
+            candidate.kind == Request::Kind::source_bidi_refinement) {
           const bool current_row_is_placeholder =
               scan_offset_ >= current_line_start_ &&
               scan_offset_ - current_line_start_ > kMaximumLineBytes &&
@@ -382,7 +387,8 @@ void LargeDocumentSource::worker_main() {
 
       auto selected = requests_.begin();
       while (selected != requests_.end() && !request_ready(*selected) &&
-             selected->kind == Request::Kind::view)
+             (selected->kind == Request::Kind::view ||
+              selected->kind == Request::Kind::source_bidi_refinement))
         ++selected;
       if (selected != requests_.end() && request_ready(*selected)) {
         request = std::move(*selected);
@@ -409,7 +415,7 @@ void LargeDocumentSource::worker_main() {
     }
 
     if (have_request) {
-      std::lock_guard state_lock(document_state_mutex_);
+      std::unique_lock state_lock(document_state_mutex_);
       ViewCompletion completion;
       if (large_document_profile_enabled())
         completion.profile_document_lock_acquired_at =
@@ -417,6 +423,9 @@ void LargeDocumentSource::worker_main() {
       switch (request.kind) {
       case Request::Kind::view:
         completion.kind = CompletionKind::view;
+        break;
+      case Request::Kind::source_bidi_refinement:
+        completion.kind = CompletionKind::source_bidi_refinement;
         break;
       case Request::Kind::find_next:
         completion.kind = CompletionKind::find_next;
@@ -464,8 +473,15 @@ void LargeDocumentSource::worker_main() {
           completion.edit.result = EditResult::io_error;
           completion.edit.document_revision = document_revision_;
           completion.error = SourceError::source_changed;
-        } else if (request.kind == Request::Kind::view) {
-          completion.error = read_view(request, &completion);
+        } else if (request.kind == Request::Kind::view ||
+                   request.kind == Request::Kind::source_bidi_refinement) {
+          if (request.kind == Request::Kind::source_bidi_refinement &&
+              latest_request_id_.load(std::memory_order_acquire) !=
+                  request.request_id) {
+            completion.error = SourceError::cancelled;
+          } else {
+            completion.error = read_view(request, &completion);
+          }
         } else if (request.kind == Request::Kind::find_next) {
           if (request.document_revision != document_revision_) {
             completion.document_revision = document_revision_;
@@ -590,6 +606,37 @@ void LargeDocumentSource::worker_main() {
       }
       if (completion.error == SourceError::source_changed)
         publish_failure(SourceError::source_changed, completion.native_error);
+
+      if (completion.kind == CompletionKind::view &&
+          completion.error == SourceError::none &&
+          completion.source_bidi_refinement_pending) {
+        Request refinement;
+        refinement.kind = Request::Kind::source_bidi_refinement;
+        refinement.request_id = request.request_id;
+        refinement.document_revision = request.document_revision;
+        refinement.first_line = request.first_line;
+        refinement.line_count = request.line_count;
+        refinement.window_line = request.window_line;
+        refinement.window_offset = request.window_offset;
+        if (large_document_profile_enabled())
+          refinement.profile_queued_at = std::chrono::steady_clock::now();
+        try {
+          std::lock_guard lock(mutex_);
+          if (!stop_requested_ && !worker_done_ &&
+              outstanding_requests_ < kMaximumOutstandingRequests &&
+              latest_request_id_.load(std::memory_order_acquire) ==
+                  request.request_id) {
+            requests_.push_back(std::move(refinement));
+            ++outstanding_requests_;
+            condition_.notify_all();
+          } else {
+            completion.source_bidi_refinement_pending = false;
+          }
+        } catch (...) {
+          completion.source_bidi_refinement_pending = false;
+        }
+      }
+      state_lock.unlock();
       complete_request(std::move(completion));
     } else if (should_scan) {
       const auto lock_wait_started = profile_scan

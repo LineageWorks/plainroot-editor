@@ -119,6 +119,9 @@ class LargeDocumentSession final {
   const std::vector<ViewLine> &viewport_lines() const { return lines_; }
   bool viewport_ready() const { return !lines_.empty(); }
   bool viewport_pending() const { return pending_view_id_ != 0; }
+  bool source_bidi_refinement_pending() const {
+    return source_bidi_refinement_request_id_ != 0;
+  }
   bool viewport_editable() const {
     return pending_view_id_ == 0 ||
            (line_window_line_ == 0 && pending_view_append_ &&
@@ -179,6 +182,10 @@ class LargeDocumentSession final {
   std::uint64_t viewport_first_line_ = 0;
   std::uint64_t pending_view_id_ = 0;
   std::uint64_t pending_view_anchor_line_ = 0;
+  std::uint64_t source_bidi_refinement_request_id_ = 0;
+  std::uint64_t source_bidi_refinement_line_ = 0;
+  std::uint64_t source_bidi_refinement_window_offset_ = 0;
+  std::uint64_t source_bidi_refinement_first_line_ = 0;
   std::uint64_t pending_operation_id_ = 0;
   std::uint64_t pending_save_id_ = 0;
   std::uint64_t pending_stream_id_ = 0;

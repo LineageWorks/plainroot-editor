@@ -178,6 +178,7 @@ RequestStatus LargeDocumentSession::request_view() {
                                                   revision_, &request_id);
   if (result == RequestStatus::queued) {
     pending_view_id_ = request_id;
+    source_bidi_refinement_request_id_ = 0;
     pending_view_anchor_line_ = desired_first_line_;
     pending_view_append_ = append;
   }
@@ -445,6 +446,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       case CompletionKind::view:
         operation = "view-pipeline";
         break;
+      case CompletionKind::source_bidi_refinement:
+        operation = "source-bidi-refinement";
+        break;
       case CompletionKind::find_next:
         operation = "find-pipeline";
         break;
@@ -499,7 +503,21 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                    milliseconds(session_received_at,
                                 completion.profile_queued_at));
     }
-    update->source_error = completion.error;
+    std::uint64_t refinement_line = 0;
+    std::uint64_t refinement_window_offset = 0;
+    if (completion.kind == CompletionKind::view &&
+        completion.source_bidi_refinement_pending) {
+      for (const ViewLine &line : completion.lines) {
+        if (line.windowed && line.byte_length != 0 &&
+            !line.source_bidi_window_resolved) {
+          refinement_line = line.line_number;
+          refinement_window_offset = line.window_offset;
+          break;
+        }
+      }
+    }
+    if (completion.kind != CompletionKind::source_bidi_refinement)
+      update->source_error = completion.error;
     if (completion.kind == CompletionKind::view &&
         completion.request_id == pending_view_id_) {
       const bool append = pending_view_append_;
@@ -508,6 +526,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           pending_operation_id_ != 0 && pending_edit_view_match_;
       pending_view_id_ = 0;
       if (superseded_by_edit) {
+        source_bidi_refinement_request_id_ = 0;
         // The user edited the displayed viewport while this append read was
         // waiting for the index. Its result predates that edit; keep the
         // optimistic text until the edit completion supplies a fresh view.
@@ -521,6 +540,15 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else if (update_viewport(completion, append)) {
         viewport_first_line_ = requested_anchor;
         update->viewport_changed = true;
+        source_bidi_refinement_request_id_ =
+            completion.source_bidi_refinement_pending &&
+                    refinement_line != 0
+                ? completion.request_id
+                : 0;
+        source_bidi_refinement_line_ = refinement_line;
+        source_bidi_refinement_window_offset_ =
+            refinement_window_offset;
+        source_bidi_refinement_first_line_ = requested_anchor;
         if (deferred_edit_view_pending_ &&
             requested_anchor == deferred_edit_first_line_ &&
             completion.document_revision == revision_)
@@ -626,6 +654,47 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       if (desired_first_line_ != requested_anchor &&
           pending_view_id_ == 0 && pending_operation_id_ == 0)
         (void)request_view();
+    } else if (completion.kind == CompletionKind::source_bidi_refinement &&
+               completion.request_id ==
+                   source_bidi_refinement_request_id_) {
+      source_bidi_refinement_request_id_ = 0;
+      if (completion.error == SourceError::none &&
+          completion.document_revision == revision_ &&
+          completion.first_line == source_bidi_refinement_first_line_ &&
+          completion.first_line == desired_first_line_ &&
+          completion.first_line == viewport_first_line_ &&
+          pending_view_id_ == 0 && pending_operation_id_ == 0) {
+        const auto refined = std::find_if(
+            completion.lines.begin(), completion.lines.end(),
+            [this](const ViewLine &line) {
+              return line.line_number == source_bidi_refinement_line_ &&
+                     line.windowed &&
+                     line.window_offset ==
+                         source_bidi_refinement_window_offset_ &&
+                     line.source_bidi_window_resolved &&
+                     !line.source_bidi_visual_runs.empty();
+            });
+        if (refined != completion.lines.end()) {
+          const auto visible = std::find_if(
+              lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+                return line.line_number == source_bidi_refinement_line_ &&
+                       line.windowed &&
+                       line.window_offset ==
+                           source_bidi_refinement_window_offset_;
+              });
+          if (visible != lines_.end() &&
+              visible->document_byte_offset == refined->document_byte_offset &&
+              visible->byte_length == refined->byte_length) {
+            visible->source_bidi_window_resolved = true;
+            visible->source_bidi_analysis_cancelled = false;
+            visible->source_bidi_paragraph_level =
+                refined->source_bidi_paragraph_level;
+            visible->source_bidi_visual_runs =
+                std::move(refined->source_bidi_visual_runs);
+            update->viewport_changed = true;
+          }
+        }
+      }
     } else if (completion.kind == CompletionKind::find_next &&
                completion.request_id == pending_find_id_) {
       pending_find_id_ = 0;

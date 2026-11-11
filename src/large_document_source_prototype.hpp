@@ -77,6 +77,7 @@ enum class RequestStatus {
 
 enum class CompletionKind {
   view,
+  source_bidi_refinement,
   find_next,
   edit,
   undo,
@@ -134,6 +135,7 @@ struct ViewCompletion final {
   bool save_conflict = false;
   bool source_changed = false;
   bool viewport_included = false;
+  bool source_bidi_refinement_pending = false;
   bool match_found = false;
   std::uint64_t match_start = 0;
   std::uint64_t match_end = 0;
@@ -303,6 +305,7 @@ private:
   struct Request final {
     enum class Kind {
       view,
+      source_bidi_refinement,
       find_next,
       replace_all,
       replace,

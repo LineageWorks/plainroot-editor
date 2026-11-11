@@ -183,6 +183,8 @@ class EditorUi final {
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
     bool profile_line_window_source_bidi_summary_installed = false;
+    bool profile_line_window_visible_reported = false;
+    bool profile_line_window_bidi_input_checked = false;
     std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;

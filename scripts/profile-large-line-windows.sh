@@ -154,6 +154,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
+  if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
+      'step=input-during-bidi success=1' "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not process input during source-bidi refinement\n' \
+      "$run" >&2
+    exit 1
+  fi
   if ! python3 - "$FIXTURE" "$working_file" "$insert_at" <<'PY'
 import sys
 from pathlib import Path
@@ -198,7 +205,8 @@ PY
 done
 
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
-    "$EDITOR" "$process_memory_samples" "$process_memory_summary" <<'PY'
+    "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
+    "$REQUIRE_SOURCE_BIDI" <<'PY'
 import csv
 import re
 import sys
@@ -210,22 +218,26 @@ run_count = int(sys.argv[3])
 memory_path = Path(sys.argv[4])
 process_memory_path = Path(sys.argv[6])
 process_memory_summary_path = Path(sys.argv[7])
+require_source_bidi = sys.argv[8] == "1"
+step_names = [
+    "enter",
+    "right",
+    "left",
+    "edit",
+    "undo",
+    "redo",
+    "save",
+    "save-conflict",
+    "save-overwrite",
+]
+if require_source_bidi:
+    step_names.append("window-visible")
+    step_names.append("input-during-bidi")
 steps = {
-    name: []
-    for name in (
-        "enter",
-        "right",
-        "left",
-        "edit",
-        "undo",
-        "redo",
-        "save",
-        "save-conflict",
-        "save-overwrite",
-    )
+    name: [] for name in step_names
 }
 pattern = re.compile(
-    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save) "
+    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
