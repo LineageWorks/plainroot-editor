@@ -57,6 +57,10 @@ if get_option('build_large_document_prototype')
   prototype_threads_dep = dependency('threads')
   large_document_icu_dep = dependency('icu-i18n', version: '>= 60.0')
   large_document_icu_uc_dep = dependency('icu-uc', version: '>= 60.0')
+  large_document_render_dep = dependency(
+    'plainroot-render',
+    version: '>= 0.12.0',
+  )
   large_document_dependencies = [
     core_dep,
     prototype_threads_dep,
@@ -394,7 +398,7 @@ if get_option('build_large_document_prototype')
       'tests/large_document_bidi_context_test.cpp',
     ],
     include_directories: include_directories('src'),
-    dependencies: large_document_dependencies,
+    dependencies: large_document_dependencies + [large_document_render_dep],
     install: false,
   )
   test(

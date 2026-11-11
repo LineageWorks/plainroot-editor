@@ -1,11 +1,18 @@
 #include "large_document_source_prototype.hpp"
 
+#include <plainroot/render/text.h>
+
 #include <chrono>
+#include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -15,6 +22,126 @@ using plainroot::editor::prototype::ParagraphSummaryKind;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
+using plainroot::editor::prototype::ViewLine;
+
+struct RenderContextDeleter final {
+  void operator()(plainroot_render_text_context *context) const {
+    plainroot_render_text_context_destroy(context);
+  }
+};
+
+struct RenderLayoutDeleter final {
+  void operator()(plainroot_render_text_layout *layout) const {
+    plainroot_render_text_layout_destroy(layout);
+  }
+};
+
+using RenderContext =
+    std::unique_ptr<plainroot_render_text_context, RenderContextDeleter>;
+using RenderLayout =
+    std::unique_ptr<plainroot_render_text_layout, RenderLayoutDeleter>;
+
+std::vector<char> load_font() {
+  std::vector<std::string> paths;
+  if (const char *configured = std::getenv("PLAINROOT_RENDER_TEST_FONT"))
+    paths.emplace_back(configured);
+  paths.emplace_back("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
+  paths.emplace_back("/usr/share/fonts/TTF/DejaVuSans.ttf");
+  for (const auto &path : paths) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input)
+      continue;
+    std::vector<char> bytes{std::istreambuf_iterator<char>(input),
+                            std::istreambuf_iterator<char>()};
+    if (!bytes.empty())
+      return bytes;
+  }
+  return {};
+}
+
+RenderContext create_render_context(const std::vector<char> &font_bytes) {
+  plainroot_render_text_context_options_v1 options{};
+  options.struct_size = sizeof(options);
+  options.font_data = font_bytes.data();
+  options.font_data_size = font_bytes.size();
+  return RenderContext(plainroot_render_text_context_create_v1(&options));
+}
+
+bool matches_full_paragraph_layout(const std::string &document,
+                                   const ViewLine &line,
+                                   const plainroot_render_text_context *context) {
+  if (document.size() > UINT32_MAX || line.utf8.size() > UINT32_MAX ||
+      line.shaping_context_utf8.size() > UINT32_MAX)
+    return false;
+
+  plainroot_render_text_layout_options_v2 full_options{};
+  full_options.struct_size = sizeof(full_options);
+  full_options.base.struct_size = sizeof(full_options.base);
+  full_options.base.utf8 = document.data();
+  full_options.base.utf8_length = static_cast<std::uint32_t>(document.size());
+  full_options.base.font_size = 18.0F;
+  full_options.base.direction = PLAINROOT_RENDER_TEXT_RTL;
+  full_options.base.script_tag = PLAINROOT_RENDER_TEXT_TAG('A', 'r', 'a', 'b');
+  full_options.base.language = "ar";
+  full_options.font_weight = 400.0F;
+  RenderLayout full(
+      plainroot_render_text_layout_create_v2(context, &full_options));
+  if (!full)
+    return false;
+
+  plainroot_render_text_layout_options_v5 window_options{};
+  window_options.struct_size = sizeof(window_options);
+  window_options.base.struct_size = sizeof(window_options.base);
+  window_options.base.base = full_options;
+  window_options.base.base.base.utf8 = line.utf8.data();
+  window_options.base.base.base.utf8_length =
+      static_cast<std::uint32_t>(line.utf8.size());
+  auto &summary = window_options.base.paragraph_summary;
+  summary.struct_size = sizeof(summary);
+  summary.kind = PLAINROOT_RENDER_TEXT_UNIFORM_PARAGRAPH_SUMMARY_V1;
+  summary.direction = line.paragraph_summary.direction;
+  summary.script_tag = line.paragraph_summary.script_tag;
+  summary.paragraph_byte_length = line.byte_length;
+  summary.source_slice_byte_offset = line.window_offset;
+  summary.codepoints = line.paragraph_summary.codepoints.data();
+  summary.codepoint_count = line.paragraph_summary.codepoint_count;
+  window_options.shaping_context_utf8 = line.shaping_context_utf8.data();
+  window_options.shaping_context_utf8_length =
+      static_cast<std::uint32_t>(line.shaping_context_utf8.size());
+  window_options.shaping_context_item_offset =
+      line.shaping_context_item_offset;
+  RenderLayout window(
+      plainroot_render_text_layout_create_v5(context, &window_options));
+  if (!window)
+    return false;
+
+  std::vector<plainroot_render_text_glyph_v1> expected;
+  const std::uint64_t window_end = line.window_offset + line.utf8.size();
+  for (std::size_t index = 0;
+       index < plainroot_render_text_layout_glyph_count(full.get()); ++index) {
+    plainroot_render_text_glyph_v1 glyph{};
+    glyph.struct_size = sizeof(glyph);
+    if (!plainroot_render_text_layout_glyph_v1(full.get(), index, &glyph))
+      return false;
+    if (glyph.cluster >= line.window_offset && glyph.cluster < window_end)
+      expected.push_back(glyph);
+  }
+
+  const std::size_t actual_count =
+      plainroot_render_text_layout_glyph_count(window.get());
+  if (expected.size() != actual_count)
+    return false;
+  for (std::size_t index = 0; index < actual_count; ++index) {
+    plainroot_render_text_glyph_v1 actual{};
+    actual.struct_size = sizeof(actual);
+    if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &actual) ||
+        actual.glyph_id != expected[index].glyph_id ||
+        actual.cluster != expected[index].cluster - line.window_offset ||
+        std::abs(actual.advance_x - expected[index].advance_x) >= 0.1F)
+      return false;
+  }
+  return true;
+}
 
 bool wait_for_request(LargeDocumentSource &source, std::uint64_t request_id,
                       ViewCompletion *result) {
@@ -112,8 +239,17 @@ int main(int argc, char **argv) {
               .substr(line.shaping_context_item_offset, line.utf8.size()) ==
           line.utf8 &&
       carries_following_digit;
+  const auto font = load_font();
+  const auto render_context =
+      font.empty() ? RenderContext{} : create_render_context(font);
+  const bool rendered_like_full_paragraph =
+      ok && render_context &&
+      matches_full_paragraph_layout(document, line, render_context.get());
   if (!ok)
     std::cerr << "bounded editor context did not retain the full decimal "
                  "separator sequence across the viewport boundary\n";
-  return ok ? 0 : 1;
+  if (!rendered_like_full_paragraph)
+    std::cerr << "editor viewport rendering differs from full-paragraph "
+                 "glyph order, clusters, or advances\n";
+  return ok && rendered_like_full_paragraph ? 0 : 1;
 }
