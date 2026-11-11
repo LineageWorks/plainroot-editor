@@ -168,12 +168,12 @@ bool nearest_grapheme_boundary(std::string_view utf8, std::size_t offset,
 }
 
 bool is_grapheme_context_reset(std::uint32_t codepoint) {
+  // latest_reset_pair() uses two adjacent candidates to establish a stable
+  // boundary. Adjacent pictographs are safe too; GB11 needs an intervening ZWJ.
   return u_getIntPropertyValue(static_cast<UChar32>(codepoint),
                                UCHAR_GRAPHEME_CLUSTER_BREAK) == U_GCB_OTHER &&
          u_getIntPropertyValue(static_cast<UChar32>(codepoint),
-                               UCHAR_INDIC_CONJUNCT_BREAK) == U_INCB_NONE &&
-         !u_hasBinaryProperty(static_cast<UChar32>(codepoint),
-                              UCHAR_EXTENDED_PICTOGRAPHIC);
+                               UCHAR_INDIC_CONJUNCT_BREAK) == U_INCB_NONE;
 }
 
 }  // namespace plainroot::editor::prototype::detail

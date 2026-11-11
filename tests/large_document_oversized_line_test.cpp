@@ -312,6 +312,66 @@ bool check_unicode_paragraph_summary(const std::filesystem::path& fixture) {
   return true;
 }
 
+bool check_dense_emoji_window(const std::filesystem::path& fixture) {
+  constexpr std::string_view emoji = "\xf0\x9f\x8c\x8d";
+  constexpr std::size_t kEmojiCount = 100'000;
+  std::string line;
+  line.reserve(emoji.size() * kEmojiCount);
+  for (std::size_t index = 0; index < kEmojiCount; ++index)
+    line.append(emoji);
+
+  {
+    std::ofstream output(fixture, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(line.data(), static_cast<std::streamsize>(line.size())))
+      return check(false, "write the dense emoji line fixture");
+  }
+
+  LargeDocumentSource source(fixture.string());
+  if (!check(source.start(), "start the dense emoji source") ||
+      !check(source.wait_for_index(10s) && source.progress().index_complete,
+             "index the dense emoji line"))
+    return false;
+
+  constexpr std::uint64_t kRequestedOffset = 180'000;
+  std::uint64_t request_id = 0;
+  ViewCompletion completion;
+  if (!check(source.request_line_window(1, 1, 1, kRequestedOffset, 1,
+                                       &request_id) == RequestStatus::queued &&
+                 await_request(source, request_id, &completion),
+             "request a window in the middle of the dense emoji line"))
+    return false;
+
+  if (!check(completion.error == SourceError::none &&
+                 completion.lines.size() == 1 &&
+                 completion.lines[0].windowed &&
+                 !completion.lines[0].shaping_context_is_complete_paragraph,
+             "dense emoji line returns a bounded partial window"))
+    return false;
+
+  const auto& window = completion.lines[0];
+  const std::string_view context(window.shaping_context_utf8);
+  const bool item_matches_context =
+      window.shaping_context_item_offset <= context.size() &&
+      window.utf8.size() <= context.size() - window.shaping_context_item_offset &&
+      context.substr(window.shaping_context_item_offset, window.utf8.size()) ==
+          window.utf8;
+  const bool exact_source_range =
+      window.window_offset <= line.size() &&
+      window.utf8.size() <= line.size() - window.window_offset &&
+      window.utf8 == line.substr(window.window_offset, window.utf8.size());
+  const bool bounded_and_aligned =
+      window.window_offset <= kRequestedOffset &&
+      kRequestedOffset - window.window_offset < window.utf8.size() &&
+      window.window_offset % emoji.size() == 0 &&
+      window.utf8.size() <= LargeDocumentSource::kMaximumLineBytes &&
+      context.size() <= 160 * 1024;
+  source.stop();
+  return check(item_matches_context && exact_source_range && bounded_and_aligned,
+               "dense emoji window stays bounded, source-mapped, and on "
+               "grapheme boundaries");
+}
+
 bool check_piece_table_byte_preservation(const std::string& document,
                                          const std::string& long_line,
                                          std::uint64_t long_line_bytes) {
@@ -472,6 +532,10 @@ int main(int argc, char** argv) {
       std::filesystem::path(argv[1]) /
       "plainroot-editor-large-document-unicode-summary-fixture.txt";
   const bool unicode_summary_ok = check_unicode_paragraph_summary(unicode_fixture);
+  const std::filesystem::path emoji_fixture =
+      std::filesystem::path(argv[1]) /
+      "plainroot-editor-large-document-dense-emoji-fixture.txt";
+  const bool emoji_window_ok = check_dense_emoji_window(emoji_fixture);
   const bool bytes_ok =
       check_piece_table_byte_preservation(document, long_line, long_line_bytes);
   const bool large_range_ok = check_large_piece_table_range_edit();
@@ -480,8 +544,11 @@ int main(int argc, char** argv) {
   if (error) check(false, "remove oversized-line fixture");
   std::filesystem::remove(unicode_fixture, error);
   if (error) check(false, "remove Unicode paragraph summary fixture");
+  std::filesystem::remove(emoji_fixture, error);
+  if (error) check(false, "remove dense emoji fixture");
 
-  return source_ok && unicode_summary_ok && bytes_ok && large_range_ok &&
+  return source_ok && unicode_summary_ok && emoji_window_ok && bytes_ok &&
+                 large_range_ok &&
                  failures == 0
              ? 0
              : 1;
