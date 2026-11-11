@@ -87,6 +87,9 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_row_start = 0;
   destination->profile_line_window_expected_cursor = 0;
   destination->profile_line_window_index_complete_at_first_request = false;
+  destination->profile_line_window_require_source_bidi =
+      prototype::large_document_profile_line_windows_require_source_bidi();
+  destination->profile_line_window_source_bidi_summary_installed = false;
   destination->profile_line_window_original_view.clear();
   destination->profile_line_window_expected_view.clear();
   destination->profile_line_window_save_as_path.clear();

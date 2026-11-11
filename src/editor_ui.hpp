@@ -181,6 +181,8 @@ class EditorUi final {
     std::size_t profile_line_window_row_start = 0;
     std::size_t profile_line_window_expected_cursor = 0;
     bool profile_line_window_index_complete_at_first_request = false;
+    bool profile_line_window_require_source_bidi = false;
+    bool profile_line_window_source_bidi_summary_installed = false;
     std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;

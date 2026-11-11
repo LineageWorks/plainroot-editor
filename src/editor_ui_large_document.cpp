@@ -274,6 +274,8 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     identified_summaries.reserve(summaries.size());
     source_bidi_summaries.reserve(summaries.size());
     bool has_source_bidi_summaries = false;
+    bool profile_source_bidi_summary_included = false;
+    auto *profile_document = active_open_document_;
     for (std::size_t index = 0; index < summaries.size(); ++index) {
       plainroot_ui_text_area_paragraph_summary_v3 identified{};
       identified.struct_size = sizeof(identified);
@@ -295,6 +297,12 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
             line->source_bidi_visual_runs.size();
         source_bidi.output_budget_bytes = 8 * 1024 * 1024;
         has_source_bidi_summaries = true;
+        if (profile_document != nullptr &&
+            profile_document->profile_line_window_enabled &&
+            profile_document->profile_line_window_require_source_bidi &&
+            summaries[index].summary.line_start_utf8_byte ==
+                profile_document->profile_line_window_row_start)
+          profile_source_bidi_summary_included = true;
       }
       source_bidi_summaries.push_back(source_bidi);
     }
@@ -332,6 +340,9 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       set_status(_("Unable to display the document."));
       return;
     }
+    if (profile_source_bidi_summary_included && profile_document != nullptr)
+      profile_document->profile_line_window_source_bidi_summary_installed =
+          true;
   }
   const Selection selection = session->selection();
   (void)plainroot_ui_text_area_set_selection_v2(

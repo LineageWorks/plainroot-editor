@@ -12,6 +12,7 @@ PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-mea
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
+REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
@@ -27,8 +28,13 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
-      ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ]]; then
-  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; early-index and mixed-script flags must be 0 or 1\n' >&2
+      ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
+      ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ]]; then
+  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
+  printf 'error: source-bidi validation requires a mixed-script fixture\n' >&2
   exit 2
 fi
 if ! awk -v interval="$SAMPLE_INTERVAL_MS" \
@@ -94,6 +100,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
       "$EDITOR" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
@@ -136,6 +143,14 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: profile process %u did not request the first window before indexing completed\n' \
+      "$run" >&2
+    exit 1
+  fi
+  if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
+      'op=line-window-source-bidi success=1 index_complete=1' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: profile process %u did not install source-resolved bidi runs in the editor UI\n' \
       "$run" >&2
     exit 1
   fi

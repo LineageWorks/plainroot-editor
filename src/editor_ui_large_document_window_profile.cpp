@@ -82,7 +82,9 @@ void EditorUi::update_large_document_line_window_profile(
   const auto now = ProfileClock::now();
   if (opened.profile_line_window_started_at.has_value() &&
       now - *opened.profile_line_window_started_at >
-          std::chrono::seconds(120)) {
+          (opened.profile_line_window_require_source_bidi
+               ? std::chrono::seconds(300)
+               : std::chrono::seconds(120))) {
     const Phase phase = opened.profile_line_window_phase;
     const auto progress = session.progress();
     opened.profile_line_window_phase = Phase::failed;
@@ -100,7 +102,9 @@ void EditorUi::update_large_document_line_window_profile(
   }
   if (opened.profile_line_window_action_started_at.has_value() &&
       now - *opened.profile_line_window_action_started_at >
-          std::chrono::seconds(30)) {
+          (opened.profile_line_window_require_source_bidi
+               ? std::chrono::seconds(240)
+               : std::chrono::seconds(30))) {
     opened.profile_line_window_phase = Phase::failed;
     std::fprintf(
         stderr, "plainroot-editor-large-profile "
@@ -257,6 +261,9 @@ void EditorUi::update_large_document_line_window_profile(
   switch (opened.profile_line_window_phase) {
   case Phase::waiting_for_placeholder: {
     const auto progress = session.progress();
+    if (opened.profile_line_window_require_source_bidi &&
+        !progress.index_complete)
+      return;
     if (!session.viewport_ready() || session.viewport_pending() ||
         !session.can_accept_view_edits() || !window_bounds_ready())
       return;
@@ -304,6 +311,46 @@ void EditorUi::update_large_document_line_window_profile(
             prototype::LargeDocumentSession::kMaximumEditableLineBytes) {
       fail("first_window_invalid");
       return;
+    }
+    if (opened.profile_line_window_require_source_bidi) {
+      std::size_t line_start = 0;
+      const prototype::ViewLine *view_line = nullptr;
+      for (const auto &candidate : session.viewport_lines()) {
+        if (line_start == opened.profile_line_window_row_start) {
+          view_line = &candidate;
+          break;
+        }
+        const std::size_t newline =
+            session.viewport_text().find('\n', line_start);
+        if (newline == std::string::npos)
+          break;
+        line_start = newline + 1;
+      }
+      if (view_line == nullptr || !view_line->source_bidi_window_resolved ||
+          view_line->source_bidi_visual_runs.empty() ||
+          !opened.profile_line_window_source_bidi_summary_installed) {
+        const std::size_t run_count =
+            view_line == nullptr ? 0
+                                 : view_line->source_bidi_visual_runs.size();
+        std::fprintf(
+            stderr,
+            "plainroot-editor-large-profile "
+            "op=line-window-source-bidi success=0 "
+            "line_found=%u resolved=%u visual_runs=%zu "
+            "summary_installed=%u\n",
+            view_line != nullptr ? 1U : 0U,
+            view_line != nullptr && view_line->source_bidi_window_resolved ? 1U
+                                                                           : 0U,
+            run_count,
+            opened.profile_line_window_source_bidi_summary_installed ? 1U : 0U);
+        fail("source_bidi_window_not_installed_in_ui");
+        return;
+      }
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-source-bidi success=1 "
+                   "index_complete=1 visual_runs=%zu summary_installed=1\n",
+                   view_line->source_bidi_visual_runs.size());
     }
     log_step("enter", line.size());
     if (!set_selection(opened.profile_line_window_row_start + line.size())) {
