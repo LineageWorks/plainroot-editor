@@ -125,19 +125,20 @@ int main(int argc, char** argv) {
     initial_path.assign(argument);
   }
 
-  plainroot::editor::EditorUi ui;
-  std::string error;
-  if (!ui.initialize(font_path, plainroot_i18n_language_tag_v1(), &error)) {
-    std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());
-    return 1;
-  }
-
   plainroot_toolkit_application_options_v1 application_options{};
   application_options.struct_size = sizeof(application_options);
   auto* application = plainroot_toolkit_application_create_v1(
       &application_options, error_buffer.data(), error_buffer.size());
   if (application == nullptr) {
     std::fprintf(stderr, "plainroot-editor: %s\n", error_buffer.data());
+    return 1;
+  }
+
+  plainroot::editor::EditorUi ui;
+  std::string error;
+  if (!ui.initialize(font_path, plainroot_i18n_language_tag_v1(), &error)) {
+    std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());
+    plainroot_toolkit_application_destroy(application);
     return 1;
   }
 
