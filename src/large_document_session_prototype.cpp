@@ -2,11 +2,20 @@
 #include "large_document_profile.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <limits>
 
 namespace plainroot::editor::prototype {
 namespace {
+
+std::uint64_t next_document_identity() {
+  static std::atomic<std::uint64_t> next{1};
+  auto identity = next.fetch_add(1, std::memory_order_relaxed);
+  while (identity == 0)
+    identity = next.fetch_add(1, std::memory_order_relaxed);
+  return identity;
+}
 
 bool remap_offset_after_edit(std::uint64_t offset,
                              const EditCompletion &edit,
@@ -33,7 +42,8 @@ bool remap_offset_after_edit(std::uint64_t offset,
 
 LargeDocumentSession::LargeDocumentSession(std::string path, Wakeup wakeup,
                                            void *wakeup_data)
-    : source_path_(path), source_(std::move(path), wakeup, wakeup_data) {}
+    : document_id_(next_document_identity()), source_path_(path),
+      source_(std::move(path), wakeup, wakeup_data) {}
 
 bool LargeDocumentSession::start() {
   if (!source_.start()) return false;

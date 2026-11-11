@@ -111,6 +111,7 @@ class LargeDocumentSession final {
   }
   Selection selection() const { return selection_; }
   std::uint64_t first_line() const { return desired_first_line_; }
+  std::uint64_t document_id() const { return document_id_; }
   std::uint64_t revision() const { return revision_; }
   const std::string &source_path() const { return source_path_; }
   bool dirty() const { return dirty_; }
@@ -148,6 +149,7 @@ class LargeDocumentSession final {
                            std::size_t *removed_end,
                            std::size_t *inserted_end);
 
+  const std::uint64_t document_id_;
   std::string source_path_;
   LargeDocumentSource source_;
   std::vector<ViewLine> lines_;

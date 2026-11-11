@@ -116,6 +116,13 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
                                      ? prototype::LargeDocumentProfileClock::now()
                                      : prototype::LargeDocumentProfileClock::time_point{};
     std::vector<plainroot_ui_text_area_paragraph_summary_v2> summaries;
+    std::vector<std::uint64_t> paragraph_document_bases;
+    const auto append_summary = [&](
+        plainroot_ui_text_area_paragraph_summary_v2 summary,
+        std::uint64_t paragraph_document_base = 0) {
+      summaries.push_back(summary);
+      paragraph_document_bases.push_back(paragraph_document_base);
+    };
     std::uint64_t line_start = 0;
     const auto &lines = session->viewport_lines();
     for (std::size_t index = 0; index < lines.size(); ++index) {
@@ -136,7 +143,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         summary.shaping_context_utf8_length =
             static_cast<uint32_t>(line.shaping_context_utf8.size());
         summary.shaping_context_item_offset = line.shaping_context_item_offset;
-        summaries.push_back(summary);
+        append_summary(summary, line.document_byte_offset);
       } else if (line.windowed &&
           line.paragraph_summary.kind ==
               prototype::ParagraphSummaryKind::simple_ltr_ascii) {
@@ -158,7 +165,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
             line.paragraph_summary.printable_ascii_characters[0];
         summary.summary.paragraph.ascii.printable_ascii_characters[1] =
             line.paragraph_summary.printable_ascii_characters[1];
-        summaries.push_back(summary);
+        append_summary(summary);
       } else if (line.windowed &&
                  line.paragraph_summary.kind ==
                      prototype::ParagraphSummaryKind::uniform_unicode) {
@@ -187,7 +194,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
           summary.shaping_context_item_offset =
               line.shaping_context_item_offset;
         }
-        summaries.push_back(summary);
+        append_summary(summary);
       } else if (line.windowed &&
                  (line.paragraph_summary.base_direction ==
                       PLAINROOT_UI_TEXT_LTR ||
@@ -212,7 +219,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
           summary.shaping_context_item_offset =
               line.shaping_context_item_offset;
         }
-        summaries.push_back(summary);
+        append_summary(summary);
       }
       line_start += line.oversized ? 3 : line.utf8.size();
       if (index + 1 < lines.size())
@@ -227,12 +234,25 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
           std::chrono::duration<double, std::milli>(set_text_started -
                                                      prepare_started)
               .count();
+    std::vector<plainroot_ui_text_area_paragraph_summary_v3>
+        identified_summaries;
+    identified_summaries.reserve(summaries.size());
+    for (std::size_t index = 0; index < summaries.size(); ++index) {
+      plainroot_ui_text_area_paragraph_summary_v3 identified{};
+      identified.struct_size = sizeof(identified);
+      identified.base = summaries[index];
+      identified.document_id = session->document_id();
+      identified.document_revision = session->revision();
+      identified.paragraph_document_byte_base =
+          paragraph_document_bases[index];
+      identified_summaries.push_back(identified);
+    }
     const auto text_result = summaries.empty()
         ? plainroot_ui_widget_set_text_v1(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
-        : plainroot_ui_text_area_set_text_with_paragraph_summaries_v2(
+        : plainroot_ui_text_area_set_text_with_paragraph_summaries_v3(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()),
-              summaries.data(), summaries.size());
+              identified_summaries.data(), identified_summaries.size());
     if (profile_sync)
       profile_set_text_ms =
           std::chrono::duration<double, std::milli>(
