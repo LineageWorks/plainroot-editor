@@ -202,6 +202,7 @@ if get_option('build_large_document_prototype')
     'large-document editable source contract',
     large_document_editable_source_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -218,6 +219,7 @@ if get_option('build_large_document_prototype')
     'large-document source-resolved mixed-script windows',
     large_document_source_bidi_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -234,6 +236,7 @@ if get_option('build_large_document_prototype')
     'large-document oversized-line metadata and byte preservation',
     large_document_oversized_line_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 60,
   )
 
@@ -256,6 +259,7 @@ if get_option('build_large_document_prototype')
     'large-document 256 MiB single-line edit, save, selection export, and cancellation',
     large_document_single_line_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 300,
   )
 
@@ -272,6 +276,7 @@ if get_option('build_large_document_prototype')
     'large-document 16 MiB with 400,000 short lines',
     large_document_many_lines_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 90,
   )
 
@@ -288,6 +293,7 @@ if get_option('build_large_document_prototype')
     'large-document 256 MiB with 4,194,304 ordinary lines and exact save',
     large_document_many_lines_256m_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 300,
   )
 
@@ -304,6 +310,7 @@ if get_option('build_large_document_prototype')
     'large-document editing during background indexing',
     large_document_partial_index_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 90,
   )
 
@@ -320,6 +327,7 @@ if get_option('build_large_document_prototype')
     'large-document bounded asynchronous search',
     large_document_search_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -342,6 +350,7 @@ if get_option('build_large_document_prototype')
     'large-document bounded atomic Replace All with undo and redo',
     large_document_replace_all_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 60,
   )
 
@@ -364,6 +373,7 @@ if get_option('build_large_document_prototype')
     'large-document bounded editor viewport and source mapping',
     large_document_session_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -384,6 +394,7 @@ if get_option('build_large_document_prototype')
     'large-document coalesced burst editing',
     large_document_burst_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -407,6 +418,7 @@ if get_option('build_large_document_prototype')
     'large-document editable bounded long-line windows',
     large_document_line_window_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 45,
   )
 
@@ -423,6 +435,7 @@ if get_option('build_large_document_prototype')
     'large-document weak-bidi context around viewport boundary',
     large_document_bidi_context_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 30,
   )
 
@@ -445,6 +458,7 @@ if get_option('build_large_document_prototype')
     'large-document early editable window during line indexing',
     large_document_early_line_window_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 180,
   )
 
@@ -461,6 +475,7 @@ if get_option('build_large_document_prototype')
     'large-document save detects target replacement during streaming',
     large_document_save_race_test,
     args: [meson.current_build_dir()],
+    is_parallel: false,
     timeout: 60,
   )
 endif
