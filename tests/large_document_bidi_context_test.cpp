@@ -89,29 +89,47 @@ bool matches_full_paragraph_layout(const std::string &document,
   if (!full)
     return false;
 
-  plainroot_render_text_layout_options_v5 window_options{};
-  window_options.struct_size = sizeof(window_options);
-  window_options.base.struct_size = sizeof(window_options.base);
-  window_options.base.base = full_options;
-  window_options.base.base.base.utf8 = line.utf8.data();
-  window_options.base.base.base.utf8_length =
-      static_cast<std::uint32_t>(line.utf8.size());
-  auto &summary = window_options.base.paragraph_summary;
-  summary.struct_size = sizeof(summary);
-  summary.kind = PLAINROOT_RENDER_TEXT_UNIFORM_PARAGRAPH_SUMMARY_V1;
-  summary.direction = line.paragraph_summary.direction;
-  summary.script_tag = line.paragraph_summary.script_tag;
-  summary.paragraph_byte_length = line.byte_length;
-  summary.source_slice_byte_offset = line.window_offset;
-  summary.codepoints = line.paragraph_summary.codepoints.data();
-  summary.codepoint_count = line.paragraph_summary.codepoint_count;
-  window_options.shaping_context_utf8 = line.shaping_context_utf8.data();
-  window_options.shaping_context_utf8_length =
-      static_cast<std::uint32_t>(line.shaping_context_utf8.size());
-  window_options.shaping_context_item_offset =
-      line.shaping_context_item_offset;
-  RenderLayout window(
-      plainroot_render_text_layout_create_v5(context, &window_options));
+  RenderLayout window;
+  if (line.shaping_context_is_complete_paragraph) {
+    plainroot_render_text_layout_options_v7 window_options{};
+    window_options.struct_size = sizeof(window_options);
+    window_options.base = full_options;
+    window_options.base.base.utf8 = line.utf8.data();
+    window_options.base.base.utf8_length =
+        static_cast<std::uint32_t>(line.utf8.size());
+    window_options.paragraph_utf8 = line.shaping_context_utf8.data();
+    window_options.paragraph_utf8_length =
+        static_cast<std::uint32_t>(line.shaping_context_utf8.size());
+    window_options.item_offset = line.shaping_context_item_offset;
+    window_options.paragraph_direction =
+        PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_AUTO;
+    window.reset(
+        plainroot_render_text_layout_create_v7(context, &window_options));
+  } else {
+    plainroot_render_text_layout_options_v5 window_options{};
+    window_options.struct_size = sizeof(window_options);
+    window_options.base.struct_size = sizeof(window_options.base);
+    window_options.base.base = full_options;
+    window_options.base.base.base.utf8 = line.utf8.data();
+    window_options.base.base.base.utf8_length =
+        static_cast<std::uint32_t>(line.utf8.size());
+    auto &summary = window_options.base.paragraph_summary;
+    summary.struct_size = sizeof(summary);
+    summary.kind = PLAINROOT_RENDER_TEXT_UNIFORM_PARAGRAPH_SUMMARY_V1;
+    summary.direction = line.paragraph_summary.direction;
+    summary.script_tag = line.paragraph_summary.script_tag;
+    summary.paragraph_byte_length = line.byte_length;
+    summary.source_slice_byte_offset = line.window_offset;
+    summary.codepoints = line.paragraph_summary.codepoints.data();
+    summary.codepoint_count = line.paragraph_summary.codepoint_count;
+    window_options.shaping_context_utf8 = line.shaping_context_utf8.data();
+    window_options.shaping_context_utf8_length =
+        static_cast<std::uint32_t>(line.shaping_context_utf8.size());
+    window_options.shaping_context_item_offset =
+        line.shaping_context_item_offset;
+    window.reset(
+        plainroot_render_text_layout_create_v5(context, &window_options));
+  }
   if (!window)
     return false;
 
@@ -232,8 +250,9 @@ int main(int argc, char **argv) {
       line.utf8.size() == LargeDocumentSource::kMaximumLineBytes &&
       line.utf8.ends_with('.') &&
       line.paragraph_summary.kind == ParagraphSummaryKind::uniform_unicode &&
-      !line.shaping_context_is_complete_paragraph &&
-      line.shaping_context_utf8.size() <= 160 * 1024 &&
+      line.shaping_context_is_complete_paragraph &&
+      line.shaping_context_utf8 == document &&
+      line.shaping_context_item_offset == 0 &&
       item_end <= line.shaping_context_utf8.size() &&
       std::string_view(line.shaping_context_utf8)
               .substr(line.shaping_context_item_offset, line.utf8.size()) ==

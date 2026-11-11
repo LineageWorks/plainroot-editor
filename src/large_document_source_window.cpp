@@ -17,6 +17,7 @@ namespace {
 constexpr std::uint64_t kMaximumGraphemeContextBytes = 64 * 1024;
 constexpr std::size_t kWindowLookaheadBytes = 64 * 1024;
 constexpr std::size_t kMaximumShapingContextBytes = 160 * 1024;
+constexpr std::size_t kMaximumCompleteParagraphBytes = 256 * 1024;
 
 bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
   if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
@@ -75,7 +76,7 @@ SourceError LargeDocumentSource::read_line_window(
   }
 
   const bool complete_paragraph_context =
-      line_length_known && line_length <= kMaximumShapingContextBytes;
+      line_length_known && line_length <= kMaximumCompleteParagraphBytes;
   const bool simple_ltr_ascii_paragraph =
       line_length_known && paragraph_summary != nullptr &&
       paragraph_summary->kind == ParagraphSummaryKind::simple_ltr_ascii;
@@ -157,7 +158,10 @@ SourceError LargeDocumentSource::read_line_window(
                          &segment_start_in_buffer))
     return SourceError::result_too_large;
   const std::string_view segment = available.substr(segment_start_in_buffer);
-  if (segment.size() > kMaximumShapingContextBytes)
+  const std::size_t maximum_context_bytes =
+      complete_paragraph_context ? kMaximumCompleteParagraphBytes
+                                 : kMaximumShapingContextBytes;
+  if (segment.size() > maximum_context_bytes)
     return SourceError::result_too_large;
   const std::uint64_t segment_offset = context_offset + segment_start_in_buffer;
   const std::uint64_t requested_in_segment = requested_offset - segment_offset;
