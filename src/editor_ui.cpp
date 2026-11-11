@@ -34,6 +34,19 @@ EditorUi::~EditorUi() {
   if (context_ != nullptr) plainroot_ui_context_destroy(context_);
 }
 
+void EditorUi::shutdown_ui_context() {
+  if (app_bar_ != nullptr) {
+    plainroot_toolkit_app_bar_destroy(app_bar_);
+    app_bar_ = nullptr;
+  }
+  if (context_ != nullptr) {
+    plainroot_ui_context_destroy(context_);
+    context_ = nullptr;
+    text_area_ = nullptr;
+  }
+  text_analysis_application_ = nullptr;
+}
+
 bool EditorUi::initialize(const std::string& font_path,
                           const char* language_tag, std::string* error) {
   plainroot_ui_theme_v5 theme{};
@@ -299,6 +312,8 @@ bool EditorUi::build(std::string* error) {
       0, static_cast<std::uint32_t>(Document::kMaximumFileBytes), 32, 1.0F,
       text_changed, this);
   if (text_area_ == nullptr ||
+      plainroot_ui_text_area_set_async_paragraph_analysis_v1(text_area_, 1) !=
+          PLAINROOT_UI_RESULT_OK ||
       !append(editor_area_, text_area_, error) ||
       plainroot_ui_widget_set_accessible_name_v1(
           text_area_, _("Document text"), length(_("Document text"))) !=

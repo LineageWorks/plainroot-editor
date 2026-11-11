@@ -63,6 +63,7 @@ class EditorUi final {
   bool initialize_file_operations(
       plainroot_toolkit_application* application, std::string* error);
   void shutdown_file_operations();
+  void shutdown_ui_context();
   plainroot_ui_context* context() const { return context_; }
   bool attach_window(plainroot_toolkit_window* window);
   void open_initial_path(const std::string& path);
@@ -391,6 +392,8 @@ class EditorUi final {
   void post_filesystem_dispatch();
   static void filesystem_wakeup(void* user_data);
   static void dispatch_filesystem_completions(void* user_data);
+  static void text_analysis_wakeup(void* user_data);
+  static void dispatch_text_analysis(void* user_data);
   void start_file_watch(const std::string& path);
   void stop_file_watch();
   void post_file_watch_event(std::uint32_t events);
@@ -412,6 +415,8 @@ class EditorUi final {
   OpenDocument* active_open_document_ = nullptr;
   std::uint64_t next_open_document_id_ = 1;
   plainroot_toolkit_application* application_ = nullptr;
+  plainroot_toolkit_application* text_analysis_application_ = nullptr;
+  std::atomic_bool text_analysis_dispatch_posted_ = false;
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   DraftStore draft_store_;
   SessionStore session_store_;

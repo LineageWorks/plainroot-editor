@@ -44,6 +44,17 @@ bool EditorUi::initialize_file_operations(
     set_error(error, _("Unable to initialize file loading."));
     return false;
   }
+  text_analysis_application_ = application;
+  if (context_ == nullptr ||
+      plainroot_ui_context_set_text_analysis_wakeup_v1(
+          context_, text_analysis_wakeup, this) !=
+          PLAINROOT_UI_RESULT_OK) {
+    (void)filesystem_executor_.close();
+    application_ = nullptr;
+    text_analysis_application_ = nullptr;
+    set_error(error, _("Unable to initialize text layout analysis."));
+    return false;
+  }
 
   std::string cache_error;
   const bool draft_store_ready = draft_store_.initialize(
@@ -72,6 +83,27 @@ bool EditorUi::initialize_file_operations(
   }
   has_restored_session_ = session_found;
   return true;
+}
+
+void EditorUi::text_analysis_wakeup(void* user_data) {
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self == nullptr || self->text_analysis_application_ == nullptr) return;
+  bool expected = false;
+  if (!self->text_analysis_dispatch_posted_.compare_exchange_strong(expected,
+                                                                     true))
+    return;
+  if (plainroot_toolkit_application_post_v1(
+          self->text_analysis_application_, dispatch_text_analysis, self,
+          nullptr) != PLAINROOT_TOOLKIT_RESULT_OK)
+    self->text_analysis_dispatch_posted_.store(false);
+}
+
+void EditorUi::dispatch_text_analysis(void* user_data) {
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self == nullptr) return;
+  self->text_analysis_dispatch_posted_.store(false);
+  if (self->context_ != nullptr)
+    (void)plainroot_ui_context_dispatch_text_analysis_v1(self->context_);
 }
 
 void EditorUi::shutdown_file_operations() {

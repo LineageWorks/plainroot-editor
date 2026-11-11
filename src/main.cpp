@@ -208,6 +208,7 @@ int main(int argc, char** argv) {
   }
   ui.shutdown_file_operations();
   (void)plainroot_toolkit_window_destroy(window);
+  ui.shutdown_ui_context();
   plainroot_toolkit_application_destroy(application);
   return result == PLAINROOT_TOOLKIT_RESULT_OK ? 0 : 1;
 }
