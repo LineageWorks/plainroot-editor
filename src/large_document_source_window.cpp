@@ -9,6 +9,7 @@
 #include <string_view>
 #include <vector>
 
+#include <unicode/uchar.h>
 #include <unicode/utf8.h>
 
 namespace plainroot::editor::prototype {
@@ -16,7 +17,11 @@ namespace {
 
 constexpr std::uint64_t kMaximumGraphemeContextBytes = 64 * 1024;
 constexpr std::size_t kWindowLookaheadBytes = 64 * 1024;
+constexpr std::size_t kBidiWindowLookaheadBytes = 32 * 1024;
 constexpr std::size_t kMaximumShapingContextBytes = 160 * 1024;
+constexpr std::size_t kMaximumBidiLookbackBytes =
+    kMaximumShapingContextBytes - LargeDocumentSource::kMaximumLineBytes -
+    kBidiWindowLookaheadBytes;
 constexpr std::size_t kMaximumCompleteParagraphBytes = 256 * 1024;
 
 bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
@@ -41,6 +46,33 @@ bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
       found = true;
     }
     previous_was_reset = reset;
+  }
+  if (found)
+    *offset = latest;
+  return found;
+}
+
+bool latest_strong_bidi_codepoint(std::string_view prefix,
+                                  std::size_t *offset) {
+  if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
+    return false;
+  const auto *bytes = reinterpret_cast<const std::uint8_t *>(prefix.data());
+  const auto length = static_cast<std::int32_t>(prefix.size());
+  std::int32_t cursor = 0;
+  std::size_t latest = 0;
+  bool found = false;
+  while (cursor < length) {
+    const std::int32_t codepoint_start = cursor;
+    UChar32 codepoint = 0;
+    U8_NEXT(bytes, cursor, length, codepoint);
+    if (codepoint < 0)
+      return false;
+    const UCharDirection direction = u_charDirection(codepoint);
+    if (direction == U_LEFT_TO_RIGHT || direction == U_RIGHT_TO_LEFT ||
+        direction == U_RIGHT_TO_LEFT_ARABIC) {
+      latest = static_cast<std::size_t>(codepoint_start);
+      found = true;
+    }
   }
   if (found)
     *offset = latest;
@@ -80,11 +112,17 @@ SourceError LargeDocumentSource::read_line_window(
   const bool simple_ltr_ascii_paragraph =
       line_length_known && paragraph_summary != nullptr &&
       paragraph_summary->kind == ParagraphSummaryKind::simple_ltr_ascii;
+  const bool needs_bidi_context =
+      !simple_ltr_ascii_paragraph && paragraph_summary != nullptr &&
+      (paragraph_summary->base_direction == 1 ||
+       paragraph_summary->base_direction == 2);
 
   std::uint64_t context_offset = 0;
-  if (!complete_paragraph_context &&
-      requested_offset > kMaximumGraphemeContextBytes)
-    context_offset = requested_offset - kMaximumGraphemeContextBytes;
+  const std::uint64_t context_lookback_bytes =
+      needs_bidi_context ? kMaximumBidiLookbackBytes
+                         : kMaximumGraphemeContextBytes;
+  if (!complete_paragraph_context && requested_offset > context_lookback_bytes)
+    context_offset = requested_offset - context_lookback_bytes;
   while (context_offset > 0) {
     char byte = 0;
     std::size_t bytes_read = 0;
@@ -103,9 +141,11 @@ SourceError LargeDocumentSource::read_line_window(
 
   constexpr std::size_t kWindowBytes = kMaximumLineBytes;
   const std::uint64_t prefix_bytes = requested_offset - context_offset;
+  const std::size_t lookahead_bytes =
+      needs_bidi_context ? kBidiWindowLookaheadBytes
+                         : kWindowLookaheadBytes;
   const std::size_t capacity = std::max(
-      static_cast<std::size_t>(prefix_bytes) + kWindowBytes +
-          kWindowLookaheadBytes,
+      static_cast<std::size_t>(prefix_bytes) + kWindowBytes + lookahead_bytes,
       complete_paragraph_context ? static_cast<std::size_t>(line_length) : 0);
   std::vector<char> buffer;
   try {
@@ -157,10 +197,27 @@ SourceError LargeDocumentSource::read_line_window(
       !latest_reset_pair(available.substr(0, prefix_size),
                          &segment_start_in_buffer))
     return SourceError::result_too_large;
-  const std::string_view segment = available.substr(segment_start_in_buffer);
   const std::size_t maximum_context_bytes =
       complete_paragraph_context ? kMaximumCompleteParagraphBytes
                                  : kMaximumShapingContextBytes;
+  if (needs_bidi_context && context_offset != 0 &&
+      !complete_paragraph_context) {
+    std::size_t strong_context_start = 0;
+    if (latest_strong_bidi_codepoint(available.substr(0, prefix_size),
+                                     &strong_context_start))
+      segment_start_in_buffer =
+          std::min(segment_start_in_buffer, strong_context_start);
+  }
+  std::string_view segment = available.substr(segment_start_in_buffer);
+  if (needs_bidi_context && !complete_paragraph_context &&
+      segment.size() > maximum_context_bytes) {
+    std::size_t bounded_bytes = maximum_context_bytes;
+    while (bounded_bytes > 0 &&
+           !LargeDocumentPieceTable::valid_utf8(segment.substr(0,
+                                                               bounded_bytes)))
+      --bounded_bytes;
+    segment = segment.substr(0, bounded_bytes);
+  }
   if (segment.size() > maximum_context_bytes)
     return SourceError::result_too_large;
   const std::uint64_t segment_offset = context_offset + segment_start_in_buffer;

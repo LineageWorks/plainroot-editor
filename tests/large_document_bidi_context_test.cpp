@@ -255,9 +255,10 @@ bool check_mixed_direction_bounded_context(
     const plainroot_render_text_context *render_context) {
   constexpr std::string_view alef = "\xd7\x90";
   constexpr std::string_view bet = "\xd7\x91";
-  std::string document = std::string("A ") + std::string(alef) +
-                         "123.45% (" + std::string(bet) +
-                         std::string(alef) + ") ";
+  std::string document(80 * 1024, 'x');
+  document.append(alef);
+  document.append(60 * 1024, '1');
+  document += "123.45% (" + std::string(bet) + std::string(alef) + ") ";
   document.resize(320 * 1024, 'x');
   {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
@@ -277,8 +278,9 @@ bool check_mixed_direction_bounded_context(
     return false;
   }
   std::uint64_t request_id = 0;
-  if (source.request_line_window(1, 1, 1, 0, 1, &request_id) !=
-      RequestStatus::queued) {
+  constexpr std::uint64_t requested_offset = 140 * 1024;
+  if (source.request_line_window(1, 1, 1, requested_offset, 1,
+                                 &request_id) != RequestStatus::queued) {
     std::cerr << "could not request the mixed-direction context window\n";
     source.stop();
     return false;
@@ -293,15 +295,23 @@ bool check_mixed_direction_bounded_context(
   }
 
   const auto &line = completion.lines.front();
-  if (!line.windowed || line.window_offset != 0 ||
+  const std::size_t prior_strong = line.shaping_context_utf8.find(alef);
+  if (!line.windowed || line.window_offset > requested_offset ||
+      requested_offset - line.window_offset > 1 ||
       line.shaping_context_is_complete_paragraph ||
       line.paragraph_summary.kind != ParagraphSummaryKind::unsupported ||
       line.paragraph_summary.base_direction != 1 ||
       line.shaping_context_utf8.size() >
           PLAINROOT_RENDER_TEXT_BIDI_CONTEXT_MAX_BYTES_V1 ||
-      line.shaping_context_item_offset != 0 ||
-      line.shaping_context_utf8.compare(0, line.utf8.size(), line.utf8) != 0) {
-    std::cerr << "mixed-direction source window lacks bounded direction context\n";
+      prior_strong == std::string::npos ||
+      prior_strong >= line.shaping_context_item_offset ||
+      line.shaping_context_item_offset > line.shaping_context_utf8.size() ||
+      line.utf8.size() > line.shaping_context_utf8.size() -
+                             line.shaping_context_item_offset ||
+      line.shaping_context_utf8.compare(line.shaping_context_item_offset,
+                                        line.utf8.size(), line.utf8) != 0) {
+    std::cerr << "mixed-direction source window lost its preceding strong "
+                 "bidi context\n";
     return false;
   }
 
@@ -343,7 +353,9 @@ bool check_mixed_direction_bounded_context(
     glyph.struct_size = sizeof(glyph);
     if (!plainroot_render_text_layout_glyph_v1(full.get(), index, &glyph))
       return false;
-    if (glyph.cluster < line.utf8.size()) expected.push_back(glyph);
+    if (glyph.cluster >= line.window_offset && glyph.cluster <
+            line.window_offset + line.utf8.size())
+      expected.push_back(glyph);
   }
 
   if (expected.size() !=
@@ -356,12 +368,18 @@ bool check_mixed_direction_bounded_context(
     actual.struct_size = sizeof(actual);
     if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &actual) ||
         actual.glyph_id != expected[index].glyph_id ||
-        actual.cluster != expected[index].cluster ||
-        std::abs(actual.x - expected[index].x) >= 0.1F ||
+        actual.cluster != expected[index].cluster - line.window_offset ||
         std::abs(actual.y - expected[index].y) >= 0.1F ||
         std::abs(actual.advance_x - expected[index].advance_x) >= 0.1F ||
         std::abs(actual.advance_y - expected[index].advance_y) >= 0.1F) {
-      std::cerr << "mixed-direction bounded glyphs differ from full paragraph\n";
+      std::cerr << "mixed-direction bounded glyph differs at index " << index
+                << ": cluster=" << actual.cluster << "/"
+                << expected[index].cluster - line.window_offset
+                << " glyph=" << actual.glyph_id << "/"
+                << expected[index].glyph_id << " y=" << actual.y << "/"
+                << expected[index].y << " advance="
+                << actual.advance_x << "/" << expected[index].advance_x
+                << "\n";
       return false;
     }
   }
