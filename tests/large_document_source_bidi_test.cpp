@@ -48,6 +48,12 @@ bool request_window(LargeDocumentSource &source, std::uint64_t offset,
          await_request(source, request_id, completion);
 }
 
+bool queue_window(LargeDocumentSource &source, std::uint64_t offset,
+                  std::uint64_t *request_id) {
+  return source.request_line_window(1, 1, 1, offset, 1, request_id) ==
+         RequestStatus::queued;
+}
+
 bool runs_cover_window(
     const plainroot::editor::prototype::ViewLine &line) {
   if (line.source_bidi_visual_runs.empty()) return false;
@@ -74,7 +80,7 @@ int main(int argc, char **argv) {
   std::string document(280 * 1024, 'x');
   const std::uint64_t mixed_offset = document.size();
   document += " (\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7) PlainrootDE 123 ";
-  document.append(24 * 1024, 'z');
+  document.append(7 * 1024 * 1024, 'z');
   {
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     if (!output ||
@@ -91,9 +97,30 @@ int main(int argc, char **argv) {
              "indexes the complete long paragraph"))
     return 1;
 
+  std::uint64_t superseded_request_id = 0;
+  std::uint64_t latest_request_id = 0;
+  if (!check(queue_window(source, mixed_offset, &superseded_request_id),
+             "queues an initial long-line viewport") ||
+      !check(queue_window(source, mixed_offset + 12 * 1024,
+                          &latest_request_id),
+             "queues a newer horizontal viewport"))
+    return 1;
+
+  ViewCompletion superseded_completion;
+  if (!check(await_request(source, superseded_request_id,
+                           &superseded_completion),
+             "receives the superseded viewport completion") ||
+      !check(superseded_completion.error == SourceError::none &&
+                 superseded_completion.lines.size() == 1 &&
+                 superseded_completion.lines[0]
+                     .source_bidi_analysis_cancelled &&
+                 !superseded_completion.lines[0].source_bidi_window_resolved,
+             "newer work cancels the active full-paragraph bidi scan"))
+    return 1;
+
   ViewCompletion completion;
-  if (!check(request_window(source, mixed_offset, &completion),
-             "resolves a viewport inside the mixed-script paragraph") ||
+  if (!check(await_request(source, latest_request_id, &completion),
+             "resolves the newest viewport after cancellation") ||
       !check(completion.error == SourceError::none &&
                  completion.lines.size() == 1 &&
                  completion.lines[0].windowed,
@@ -115,12 +142,12 @@ int main(int argc, char **argv) {
     return 1;
 
   ViewCompletion second_window;
-  if (!check(request_window(source, mixed_offset + 12 * 1024,
+  if (!check(request_window(source, mixed_offset + 24 * 1024,
                             &second_window) &&
                  second_window.error == SourceError::none &&
                  second_window.lines.size() == 1 &&
                  second_window.lines[0].source_bidi_window_resolved,
-             "reuses indexed paragraph state for a second horizontal window"))
+             "reuses indexed paragraph state for another horizontal window"))
     return 1;
   if (!check(source.memory_profile().bidi_analysis_capacity_bytes ==
                  memory.bidi_analysis_capacity_bytes,

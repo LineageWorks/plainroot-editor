@@ -36,6 +36,10 @@ std::uint32_t LargeDocumentSource::bidi_source_read_at(
     std::size_t requested_bytes, std::size_t *bytes_read) noexcept {
   if (bytes_read != nullptr) *bytes_read = 0;
   auto *source = static_cast<LargeDocumentSource *>(user_data);
+  if (source != nullptr && source->bidi_active_request_id_ != 0 &&
+      source->latest_request_id_.load(std::memory_order_acquire) !=
+          source->bidi_active_request_id_)
+    return PLAINROOT_RENDER_TEXT_BIDI_SOURCE_READ_CANCELLED;
   if (source == nullptr || bytes_read == nullptr ||
       (requested_bytes != 0 && destination == nullptr) ||
       source->editable_ == nullptr || identity != 1 ||
@@ -68,7 +72,21 @@ std::uint32_t LargeDocumentSource::bidi_source_read_at(
   return PLAINROOT_RENDER_TEXT_BIDI_SOURCE_READ_ERROR;
 }
 
-bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line) {
+bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
+                                                     std::uint64_t request_id,
+                                                     bool *cancelled) {
+  if (cancelled != nullptr) *cancelled = false;
+  bidi_active_request_id_ = request_id;
+  struct ActiveRequestReset final {
+    std::uint64_t &request_id;
+    ~ActiveRequestReset() { request_id = 0; }
+  } active_request_reset{bidi_active_request_id_};
+
+  if (request_id == 0 ||
+      latest_request_id_.load(std::memory_order_acquire) != request_id) {
+    if (cancelled != nullptr) *cancelled = true;
+    return false;
+  }
   if (line == nullptr || !line->windowed || line->utf8.empty() ||
       line->shaping_context_is_complete_paragraph ||
       line->byte_length == 0 ||
@@ -114,6 +132,9 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line) {
         metrics.n0_status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_N0_COMPLETE ||
         metrics.retained_index_capacity_bytes >
             kMaximumCachedBidiIndexBytes) {
+      if (cancelled != nullptr &&
+          metrics.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_CANCELLED)
+        *cancelled = true;
       clear_bidi_analysis_cache();
       return false;
     }
@@ -132,8 +153,13 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line) {
   plainroot_render_text_bidi_source_window_metrics_v1 window_metrics{};
   window_metrics.struct_size = sizeof(window_metrics);
   if (!plainroot_render_text_bidi_source_window_get_metrics_v1(
-          window.get(), &window_metrics) ||
-      window_metrics.status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK ||
+          window.get(), &window_metrics))
+    return false;
+  if (window_metrics.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_CANCELLED) {
+    if (cancelled != nullptr) *cancelled = true;
+    return false;
+  }
+  if (window_metrics.status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK ||
       window_metrics.paragraph_level > 1 ||
       window_metrics.retained_window_capacity_bytes >
           kMaximumCachedBidiIndexBytes ||

@@ -237,6 +237,7 @@ RequestStatus LargeDocumentSource::queue_request(Request request,
   } catch (...) {
     return RequestStatus::out_of_memory;
   }
+  latest_request_id_.store(id, std::memory_order_release);
   ++next_request_id_;
   ++outstanding_requests_;
   *request_id = id;
@@ -286,6 +287,7 @@ void LargeDocumentSource::stop() {
     if (!started_)
       return;
     stop_requested_ = true;
+    latest_request_id_.store(0, std::memory_order_release);
     if (active_stream_sink_ != nullptr)
       active_stream_sink_->cancelled.store(true, std::memory_order_release);
     requests_.clear();

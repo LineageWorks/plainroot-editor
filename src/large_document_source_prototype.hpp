@@ -109,6 +109,7 @@ struct ViewLine final {
   std::uint32_t shaping_context_item_offset = 0;
   bool shaping_context_is_complete_paragraph = false;
   bool source_bidi_window_resolved = false;
+  bool source_bidi_analysis_cancelled = false;
   std::uint32_t source_bidi_paragraph_level = 0;
   std::vector<plainroot_render_text_bidi_source_visual_run_v1>
       source_bidi_visual_runs;
@@ -377,7 +378,8 @@ private:
   bool reserve_oversized_line_capacity();
   std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
-  bool resolve_source_bidi_window(ViewLine *line);
+  bool resolve_source_bidi_window(ViewLine *line, std::uint64_t request_id,
+                                  bool *cancelled);
   void clear_bidi_analysis_cache() noexcept;
   static std::uint32_t bidi_source_read_at(
       void *user_data, std::uint64_t identity, std::uint64_t revision,
@@ -449,6 +451,8 @@ private:
   std::uint64_t bidi_cache_line_offset_ = 0;
   std::uint64_t bidi_cache_line_length_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
+  std::uint64_t bidi_active_request_id_ = 0;
+  std::atomic<std::uint64_t> latest_request_id_ = 0;
   std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;
   bool cancel_active_find_ = false;

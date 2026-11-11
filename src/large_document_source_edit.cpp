@@ -77,6 +77,7 @@ SourceError LargeDocumentSource::process_replace_request(
         request.line_count != 0) {
       Request viewport_request;
       viewport_request.kind = Request::Kind::view;
+      viewport_request.request_id = request.request_id;
       viewport_request.document_revision = document_revision_;
       viewport_request.first_line = request.first_line;
       viewport_request.line_count = request.line_count;
