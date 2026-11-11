@@ -41,6 +41,10 @@ using RenderContext =
 using RenderLayout =
     std::unique_ptr<plainroot_render_text_layout, RenderLayoutDeleter>;
 
+bool bounded_carets_match_full_layout(
+    const plainroot_render_text_layout *full,
+    const plainroot_render_text_layout *window, const ViewLine &line);
+
 std::vector<char> load_font() {
   std::vector<std::string> paths;
   if (const char *configured = std::getenv("PLAINROOT_RENDER_TEST_FONT"))
@@ -69,7 +73,8 @@ RenderContext create_render_context(const std::vector<char> &font_bytes) {
 
 bool matches_full_paragraph_layout(const std::string &document,
                                    const ViewLine &line,
-                                   const plainroot_render_text_context *context) {
+                                   const plainroot_render_text_context *context,
+                                   bool compare_carets = false) {
   if (document.size() > UINT32_MAX || line.utf8.size() > UINT32_MAX ||
       line.shaping_context_utf8.size() > UINT32_MAX)
     return false;
@@ -158,7 +163,8 @@ bool matches_full_paragraph_layout(const std::string &document,
         std::abs(actual.advance_x - expected[index].advance_x) >= 0.1F)
       return false;
   }
-  return true;
+  return !compare_carets ||
+         bounded_carets_match_full_layout(full.get(), window.get(), line);
 }
 
 bool bounded_carets_match_full_layout(
@@ -303,8 +309,9 @@ bool check_arabic_joining_context(
                  "window\n";
     return false;
   }
-  if (!matches_full_paragraph_layout(document, line, render_context)) {
-    std::cerr << "Arabic window glyphs differ from full-line shaping\n";
+  if (!matches_full_paragraph_layout(document, line, render_context, true)) {
+    std::cerr << "Arabic window glyphs or caret stops differ from full-line "
+                 "shaping\n";
     return false;
   }
   return true;
