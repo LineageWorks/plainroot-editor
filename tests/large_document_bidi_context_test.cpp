@@ -250,6 +250,124 @@ bool check_arabic_joining_context(
   return true;
 }
 
+bool check_mixed_direction_bounded_context(
+    const std::filesystem::path &path,
+    const plainroot_render_text_context *render_context) {
+  constexpr std::string_view alef = "\xd7\x90";
+  constexpr std::string_view bet = "\xd7\x91";
+  std::string document = std::string("A ") + std::string(alef) +
+                         "123.45% (" + std::string(bet) +
+                         std::string(alef) + ") ";
+  document.resize(320 * 1024, 'x');
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(document.data(),
+                      static_cast<std::streamsize>(document.size()))) {
+      std::cerr << "could not write the mixed-direction context fixture\n";
+      return false;
+    }
+  }
+
+  LargeDocumentSource source(path.string());
+  if (!source.start() || !source.wait_for_index(15s) ||
+      !source.progress().index_complete) {
+    std::cerr << "could not index the mixed-direction context fixture\n";
+    source.stop();
+    return false;
+  }
+  std::uint64_t request_id = 0;
+  if (source.request_line_window(1, 1, 1, 0, 1, &request_id) !=
+      RequestStatus::queued) {
+    std::cerr << "could not request the mixed-direction context window\n";
+    source.stop();
+    return false;
+  }
+  ViewCompletion completion;
+  const bool completed = wait_for_request(source, request_id, &completion);
+  source.stop();
+  if (!completed || completion.error != SourceError::none ||
+      completion.lines.size() != 1) {
+    std::cerr << "could not read the mixed-direction context window\n";
+    return false;
+  }
+
+  const auto &line = completion.lines.front();
+  if (!line.windowed || line.window_offset != 0 ||
+      line.shaping_context_is_complete_paragraph ||
+      line.paragraph_summary.kind != ParagraphSummaryKind::unsupported ||
+      line.paragraph_summary.base_direction != 1 ||
+      line.shaping_context_utf8.size() >
+          PLAINROOT_RENDER_TEXT_BIDI_CONTEXT_MAX_BYTES_V1 ||
+      line.shaping_context_item_offset != 0 ||
+      line.shaping_context_utf8.compare(0, line.utf8.size(), line.utf8) != 0) {
+    std::cerr << "mixed-direction source window lacks bounded direction context\n";
+    return false;
+  }
+
+  plainroot_render_text_layout_options_v2 full_options{};
+  full_options.struct_size = sizeof(full_options);
+  full_options.base.struct_size = sizeof(full_options.base);
+  full_options.base.utf8 = document.data();
+  full_options.base.utf8_length = static_cast<std::uint32_t>(document.size());
+  full_options.base.font_size = 18.0F;
+  full_options.base.direction = PLAINROOT_RENDER_TEXT_LTR;
+  full_options.base.language = "en";
+  full_options.font_weight = 400.0F;
+  RenderLayout full(plainroot_render_text_layout_create_v2(
+      render_context, &full_options));
+
+  plainroot_render_text_layout_options_v8 window_options{};
+  window_options.struct_size = sizeof(window_options);
+  window_options.base = full_options;
+  window_options.base.base.utf8 = line.utf8.data();
+  window_options.base.base.utf8_length =
+      static_cast<std::uint32_t>(line.utf8.size());
+  window_options.bidi_context_utf8 = line.shaping_context_utf8.data();
+  window_options.bidi_context_utf8_length =
+      static_cast<std::uint32_t>(line.shaping_context_utf8.size());
+  window_options.item_offset = line.shaping_context_item_offset;
+  window_options.paragraph_direction =
+      PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_LTR;
+  RenderLayout window(plainroot_render_text_layout_create_v8(
+      render_context, &window_options));
+  if (!full || !window) {
+    std::cerr << "could not resolve the mixed-direction bounded layout\n";
+    return false;
+  }
+
+  std::vector<plainroot_render_text_glyph_v1> expected;
+  for (std::size_t index = 0;
+       index < plainroot_render_text_layout_glyph_count(full.get()); ++index) {
+    plainroot_render_text_glyph_v1 glyph{};
+    glyph.struct_size = sizeof(glyph);
+    if (!plainroot_render_text_layout_glyph_v1(full.get(), index, &glyph))
+      return false;
+    if (glyph.cluster < line.utf8.size()) expected.push_back(glyph);
+  }
+
+  if (expected.size() !=
+      plainroot_render_text_layout_glyph_count(window.get())) {
+    std::cerr << "mixed-direction bounded glyph count differs from full text\n";
+    return false;
+  }
+  for (std::size_t index = 0; index < expected.size(); ++index) {
+    plainroot_render_text_glyph_v1 actual{};
+    actual.struct_size = sizeof(actual);
+    if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &actual) ||
+        actual.glyph_id != expected[index].glyph_id ||
+        actual.cluster != expected[index].cluster ||
+        std::abs(actual.x - expected[index].x) >= 0.1F ||
+        std::abs(actual.y - expected[index].y) >= 0.1F ||
+        std::abs(actual.advance_x - expected[index].advance_x) >= 0.1F ||
+        std::abs(actual.advance_y - expected[index].advance_y) >= 0.1F) {
+      std::cerr << "mixed-direction bounded glyphs differ from full paragraph\n";
+      return false;
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -338,6 +456,9 @@ int main(int argc, char **argv) {
   const bool arabic_joining_context_is_preserved =
       render_context && check_arabic_joining_context(path.string() + ".joining",
                                                      render_context.get());
+  const bool mixed_direction_bounded_context_matches =
+      render_context && check_mixed_direction_bounded_context(
+                            path.string() + ".mixed", render_context.get());
   if (!ok)
     std::cerr << "bounded editor context did not retain the full decimal "
                  "separator sequence across the viewport boundary\n";
@@ -345,7 +466,8 @@ int main(int argc, char **argv) {
     std::cerr << "editor viewport rendering differs from full-paragraph "
                  "glyph order, clusters, or advances\n";
   return ok && rendered_like_full_paragraph &&
-                 arabic_joining_context_is_preserved
+                 arabic_joining_context_is_preserved &&
+                 mixed_direction_bounded_context_matches
              ? 0
              : 1;
 }

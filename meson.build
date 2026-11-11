@@ -59,7 +59,7 @@ if get_option('build_large_document_prototype')
   large_document_icu_uc_dep = dependency('icu-uc', version: '>= 60.0')
   large_document_render_dep = dependency(
     'plainroot-render',
-    version: '>= 0.12.0',
+    version: '>= 0.14.0',
   )
   large_document_dependencies = [
     core_dep,
