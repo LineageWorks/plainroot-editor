@@ -306,6 +306,8 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
       };
       selection_.anchor = map_or_clamp(pending_document_anchor_);
       selection_.cursor = map_or_clamp(pending_document_cursor_);
+      selection_anchor_affinity_ = pending_document_anchor_affinity_;
+      selection_cursor_affinity_ = pending_document_cursor_affinity_;
       if (pending_selection_target_valid_) {
         const auto target = std::find_if(
             lines_.begin(), lines_.end(), [this](const ViewLine &line) {
@@ -394,6 +396,10 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
       document_selection_ = {pending_document_anchor_,
                              pending_document_cursor_};
       document_selection_valid_ = true;
+      document_selection_anchor_affinity_ =
+          pending_document_anchor_affinity_;
+      document_selection_cursor_affinity_ =
+          pending_document_cursor_affinity_;
       document_selection_anchor_line_ = pending_document_anchor_line_;
       document_selection_cursor_line_ = pending_document_cursor_line_;
       pending_document_selection_valid_ = false;

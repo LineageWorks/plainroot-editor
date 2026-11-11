@@ -52,24 +52,45 @@ bool LargeDocumentSession::start() {
 
 void LargeDocumentSession::stop() { source_.stop(); }
 
-void LargeDocumentSession::set_selection(Selection selection) {
+void LargeDocumentSession::set_selection(Selection selection,
+                                         std::uint32_t anchor_affinity,
+                                         std::uint32_t cursor_affinity) {
   if (pending_stream_id_ != 0) return;
   selection.anchor = std::min(selection.anchor, viewport_text_.size());
   selection.cursor = std::min(selection.cursor, viewport_text_.size());
+  if (anchor_affinity != kCaretAffinityLeading &&
+      anchor_affinity != kCaretAffinityTrailing)
+    anchor_affinity = kCaretAffinityLeading;
+  if (cursor_affinity != kCaretAffinityLeading &&
+      cursor_affinity != kCaretAffinityTrailing)
+    cursor_affinity = kCaretAffinityLeading;
   if (document_selection_valid_ && selection.anchor == selection_.anchor &&
-      selection.cursor == selection_.cursor)
+      selection.cursor == selection_.cursor &&
+      anchor_affinity == selection_anchor_affinity_ &&
+      cursor_affinity == selection_cursor_affinity_)
     return;
   if (document_selection_valid_ && selection.anchor == selection_.anchor &&
       map_view_offset(selection.cursor, &document_selection_.cursor)) {
     selection_ = selection;
+    selection_anchor_affinity_ = anchor_affinity;
+    selection_cursor_affinity_ = cursor_affinity;
+    document_selection_cursor_affinity_ = cursor_affinity;
+    std::uint64_t mapped_anchor = 0;
+    if (map_view_offset(selection.anchor, &mapped_anchor) &&
+        mapped_anchor == document_selection_.anchor)
+      document_selection_anchor_affinity_ = anchor_affinity;
     document_selection_cursor_line_ = line_for_view_offset(selection.cursor);
     return;
   }
   selection_ = selection;
+  selection_anchor_affinity_ = anchor_affinity;
+  selection_cursor_affinity_ = cursor_affinity;
   document_selection_valid_ =
       map_view_offset(selection.anchor, &document_selection_.anchor) &&
       map_view_offset(selection.cursor, &document_selection_.cursor);
   if (document_selection_valid_) {
+    document_selection_anchor_affinity_ = anchor_affinity;
+    document_selection_cursor_affinity_ = cursor_affinity;
     document_selection_anchor_line_ = line_for_view_offset(selection.anchor);
     document_selection_cursor_line_ = line_for_view_offset(selection.cursor);
   } else {
@@ -106,6 +127,10 @@ void LargeDocumentSession::remember_document_selection_for_view_change() {
   if (document_selection_valid_) {
     pending_document_anchor_ = document_selection_.anchor;
     pending_document_cursor_ = document_selection_.cursor;
+    pending_document_anchor_affinity_ =
+        document_selection_anchor_affinity_;
+    pending_document_cursor_affinity_ =
+        document_selection_cursor_affinity_;
     pending_document_anchor_line_ = document_selection_anchor_line_;
     pending_document_cursor_line_ = document_selection_cursor_line_;
     pending_document_selection_valid_ = true;
@@ -115,6 +140,8 @@ void LargeDocumentSession::remember_document_selection_for_view_change() {
       map_view_offset(selection_.anchor, &pending_document_anchor_) &&
       map_view_offset(selection_.cursor, &pending_document_cursor_);
   if (pending_document_selection_valid_) {
+    pending_document_anchor_affinity_ = selection_anchor_affinity_;
+    pending_document_cursor_affinity_ = selection_cursor_affinity_;
     pending_document_anchor_line_ = line_for_view_offset(selection_.anchor);
     pending_document_cursor_line_ = line_for_view_offset(selection_.cursor);
   }
@@ -515,9 +542,17 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             if (map_document_offset(pending_document_anchor_, &anchor) &&
                 map_document_offset(pending_document_cursor_, &cursor)) {
               selection_ = {anchor, cursor};
+              selection_anchor_affinity_ =
+                  pending_document_anchor_affinity_;
+              selection_cursor_affinity_ =
+                  pending_document_cursor_affinity_;
               document_selection_ = {pending_document_anchor_,
                                      pending_document_cursor_};
               document_selection_valid_ = true;
+              document_selection_anchor_affinity_ =
+                  pending_document_anchor_affinity_;
+              document_selection_cursor_affinity_ =
+                  pending_document_cursor_affinity_;
               document_selection_anchor_line_ =
                   line_for_view_offset(anchor);
               document_selection_cursor_line_ =
@@ -601,6 +636,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else {
         pending_document_anchor_ = completion.match_start;
         pending_document_cursor_ = completion.match_end;
+        pending_document_anchor_affinity_ = kCaretAffinityLeading;
+        pending_document_cursor_affinity_ = kCaretAffinityTrailing;
         pending_document_anchor_line_ = completion.match_line;
         pending_document_cursor_line_ = completion.match_line;
         pending_find_line_ = completion.match_line;
@@ -742,6 +779,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         if (completion.kind == CompletionKind::edit && !document_range_edit &&
             !completion.edit.reset_selection && !completion.edit.no_op) {
           selection_ = pending_selection_;
+          selection_anchor_affinity_ = kCaretAffinityLeading;
+          selection_cursor_affinity_ = kCaretAffinityLeading;
           selection_.anchor =
               std::min(selection_.anchor, viewport_text_.size());
           selection_.cursor =

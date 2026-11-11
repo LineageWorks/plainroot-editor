@@ -1335,7 +1335,11 @@ int main(int argc, char **argv) {
         !session.document_selection(&selected) || selected.anchor != 0 ||
         selected.cursor != expected.size() ||
         session.selection().anchor != 0 ||
-        session.selection().cursor != session.viewport_text().size()) {
+        session.selection().cursor != session.viewport_text().size() ||
+        session.selection_anchor_affinity() !=
+            plainroot::editor::prototype::kCaretAffinityLeading ||
+        session.selection_cursor_affinity() !=
+            plainroot::editor::prototype::kCaretAffinityTrailing) {
       std::cerr << "select-all did not map the entire document to the viewport\n";
       return 1;
     }

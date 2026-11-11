@@ -83,12 +83,20 @@ RequestStatus LargeDocumentSession::navigate_line_window_boundary(
   const std::uint64_t previous_window_offset = line_window_offset_;
   const DocumentSelection previous_document_selection = document_selection_;
   const bool previous_document_selection_valid = document_selection_valid_;
+  const std::uint32_t previous_document_anchor_affinity =
+      document_selection_anchor_affinity_;
+  const std::uint32_t previous_document_cursor_affinity =
+      document_selection_cursor_affinity_;
   const bool previous_pending_document_selection_valid =
       pending_document_selection_valid_;
   const std::uint64_t previous_pending_document_anchor =
       pending_document_anchor_;
   const std::uint64_t previous_pending_document_cursor =
       pending_document_cursor_;
+  const std::uint32_t previous_pending_document_anchor_affinity =
+      pending_document_anchor_affinity_;
+  const std::uint32_t previous_pending_document_cursor_affinity =
+      pending_document_cursor_affinity_;
   const std::uint64_t previous_pending_anchor_line =
       pending_document_anchor_line_;
   const std::uint64_t previous_pending_cursor_line =
@@ -103,10 +111,17 @@ RequestStatus LargeDocumentSession::navigate_line_window_boundary(
   pending_document_anchor_ =
       extend_selection ? document_selection_.anchor : target_document_offset;
   pending_document_cursor_ = target_document_offset;
+  const std::uint32_t target_affinity =
+      to_end ? kCaretAffinityTrailing : kCaretAffinityLeading;
+  pending_document_anchor_affinity_ = extend_selection
+      ? document_selection_anchor_affinity_ : target_affinity;
+  pending_document_cursor_affinity_ = target_affinity;
   pending_document_selection_valid_ = true;
   pending_window_selection_step_ = 0;
   document_selection_ = {pending_document_anchor_, pending_document_cursor_};
   document_selection_valid_ = true;
+  document_selection_anchor_affinity_ = pending_document_anchor_affinity_;
+  document_selection_cursor_affinity_ = pending_document_cursor_affinity_;
   document_selection_anchor_line_ =
       extend_selection ? previous_anchor_line : selected_line->line_number;
   document_selection_cursor_line_ = selected_line->line_number;
@@ -124,12 +139,20 @@ RequestStatus LargeDocumentSession::navigate_line_window_boundary(
         previous_pending_document_selection_valid;
     pending_document_anchor_ = previous_pending_document_anchor;
     pending_document_cursor_ = previous_pending_document_cursor;
+    pending_document_anchor_affinity_ =
+        previous_pending_document_anchor_affinity;
+    pending_document_cursor_affinity_ =
+        previous_pending_document_cursor_affinity;
     pending_document_anchor_line_ = previous_pending_anchor_line;
     pending_document_cursor_line_ = previous_pending_cursor_line;
     pending_window_selection_step_ =
         previous_pending_window_selection_step;
     document_selection_ = previous_document_selection;
     document_selection_valid_ = previous_document_selection_valid;
+    document_selection_anchor_affinity_ =
+        previous_document_anchor_affinity;
+    document_selection_cursor_affinity_ =
+        previous_document_cursor_affinity;
     document_selection_anchor_line_ = previous_anchor_line;
     document_selection_cursor_line_ = previous_cursor_line;
     return result;

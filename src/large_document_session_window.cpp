@@ -128,6 +128,10 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   const std::uint64_t previous_window_offset = line_window_offset_;
   const DocumentSelection previous_selection = document_selection_;
   const bool previous_document_selection_valid = document_selection_valid_;
+  const std::uint32_t previous_document_anchor_affinity =
+      document_selection_anchor_affinity_;
+  const std::uint32_t previous_document_cursor_affinity =
+      document_selection_cursor_affinity_;
   const std::uint64_t previous_anchor_line =
       document_selection_anchor_line_;
   const std::uint64_t previous_cursor_line =
@@ -137,10 +141,15 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   pending_document_anchor_ = extend_selection
       ? document_selection_.anchor : selected_document_offset;
   pending_document_cursor_ = selected_document_offset;
+  pending_document_anchor_affinity_ = extend_selection
+      ? document_selection_anchor_affinity_ : selection_cursor_affinity_;
+  pending_document_cursor_affinity_ = selection_cursor_affinity_;
   pending_document_selection_valid_ = true;
   pending_window_selection_step_ = extend_selection ? direction : 0;
   document_selection_ = {pending_document_anchor_, pending_document_cursor_};
   document_selection_valid_ = true;
+  document_selection_anchor_affinity_ = pending_document_anchor_affinity_;
+  document_selection_cursor_affinity_ = pending_document_cursor_affinity_;
   document_selection_anchor_line_ = extend_selection
       ? previous_anchor_line
       : selected_line->line_number;
@@ -162,6 +171,10 @@ RequestStatus LargeDocumentSession::navigate_line_window(
     pending_window_selection_step_ = 0;
     document_selection_ = previous_selection;
     document_selection_valid_ = previous_document_selection_valid;
+    document_selection_anchor_affinity_ =
+        previous_document_anchor_affinity;
+    document_selection_cursor_affinity_ =
+        previous_document_cursor_affinity;
     document_selection_anchor_line_ = previous_anchor_line;
     document_selection_cursor_line_ = previous_cursor_line;
     return result;
@@ -191,7 +204,12 @@ RequestStatus LargeDocumentSession::navigate_line_window_edge(
       next.cursor = edge;
       if (!extend_selection)
         next.anchor = edge;
-      set_selection(next);
+      const std::uint32_t edge_affinity = direction > 0
+          ? kCaretAffinityTrailing : kCaretAffinityLeading;
+      set_selection(next,
+                    extend_selection ? selection_anchor_affinity_
+                                     : edge_affinity,
+                    edge_affinity);
       return navigate_line_window(edge, direction, extend_selection);
     }
     line_view_start = line_view_end + 1;

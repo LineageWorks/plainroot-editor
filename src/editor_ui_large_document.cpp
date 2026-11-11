@@ -39,9 +39,12 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
   }
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          widget, &anchor, &cursor, &anchor_affinity, &cursor_affinity) ==
       PLAINROOT_UI_RESULT_OK)
-    session->set_selection({anchor, cursor});
+    session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
   if (session->selection_extends_past_viewport() ||
       session->document_selection_is_all()) {
     *handled = 1;
@@ -75,9 +78,12 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          widget, &anchor, &cursor, &anchor_affinity, &cursor_affinity) ==
       PLAINROOT_UI_RESULT_OK)
-    session->set_selection({anchor, cursor});
+    session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
   const std::uint64_t previous_first_line = session->first_line();
   const auto result = session->navigate_lines(delta_y > 0.0F ? 3 : -3);
   if (result == prototype::RequestStatus::queued) {
@@ -267,8 +273,10 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     }
   }
   const Selection selection = session->selection();
-  (void)plainroot_ui_text_area_set_selection_v1(
-      text_area_, selection.anchor, selection.cursor);
+  (void)plainroot_ui_text_area_set_selection_v2(
+      text_area_, selection.anchor, selection.cursor,
+      session->selection_anchor_affinity(),
+      session->selection_cursor_affinity());
   (void)plainroot_ui_widget_set_enabled_v1(
       text_area_, session->viewport_ready() &&
                       session->can_accept_view_edits() &&
@@ -305,10 +313,13 @@ bool EditorUi::replace_large_document_selection(
 
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor) !=
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          text_area_, &anchor, &cursor, &anchor_affinity, &cursor_affinity) !=
       PLAINROOT_UI_RESULT_OK)
     return false;
-  session->set_selection({anchor, cursor});
+  session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
   if (session->selection_extends_past_viewport()) {
     restore_large_document_replace_controls(*opened);
     set_status(_("Copy and Replace Current are not available for selections "

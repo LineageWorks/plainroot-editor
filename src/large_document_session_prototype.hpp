@@ -12,6 +12,9 @@
 
 namespace plainroot::editor::prototype {
 
+inline constexpr std::uint32_t kCaretAffinityLeading = 1;
+inline constexpr std::uint32_t kCaretAffinityTrailing = 2;
+
 struct SessionUpdate final {
   bool viewport_changed = false;
   bool viewport_failed = false;
@@ -64,7 +67,16 @@ class LargeDocumentSession final {
   void stop();
   bool wait_for_update(std::chrono::milliseconds timeout);
   bool take_update(SessionUpdate *update);
-  void set_selection(Selection selection);
+  void set_selection(
+      Selection selection,
+      std::uint32_t anchor_affinity = kCaretAffinityLeading,
+      std::uint32_t cursor_affinity = kCaretAffinityLeading);
+  std::uint32_t selection_anchor_affinity() const {
+    return selection_anchor_affinity_;
+  }
+  std::uint32_t selection_cursor_affinity() const {
+    return selection_cursor_affinity_;
+  }
   void clear_document_selection();
   bool document_selection(DocumentSelection *selection) const;
   bool document_selection_is_all() const;
@@ -173,6 +185,16 @@ class LargeDocumentSession final {
   std::uint64_t pending_stream_length_ = 0;
   std::uint64_t pending_find_id_ = 0;
   Selection selection_{};
+  std::uint32_t selection_anchor_affinity_ = kCaretAffinityLeading;
+  std::uint32_t selection_cursor_affinity_ = kCaretAffinityLeading;
+  std::uint32_t document_selection_anchor_affinity_ =
+      kCaretAffinityLeading;
+  std::uint32_t document_selection_cursor_affinity_ =
+      kCaretAffinityLeading;
+  std::uint32_t pending_document_anchor_affinity_ =
+      kCaretAffinityLeading;
+  std::uint32_t pending_document_cursor_affinity_ =
+      kCaretAffinityLeading;
   DocumentSelection document_selection_{};
   Selection pending_selection_{};
   std::string pending_edit_view_text_;

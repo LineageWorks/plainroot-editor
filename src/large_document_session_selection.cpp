@@ -35,9 +35,13 @@ bool LargeDocumentSession::select_all() {
 
   document_selection_ = {0, current.source_size_bytes};
   document_selection_valid_ = true;
+  document_selection_anchor_affinity_ = kCaretAffinityLeading;
+  document_selection_cursor_affinity_ = kCaretAffinityTrailing;
   document_selection_anchor_line_ = 1;
   document_selection_cursor_line_ = current.known_line_starts;
   selection_ = {0, viewport_text_.size()};
+  selection_anchor_affinity_ = kCaretAffinityLeading;
+  selection_cursor_affinity_ = kCaretAffinityTrailing;
   return true;
 }
 
@@ -153,6 +157,8 @@ RequestStatus LargeDocumentSession::replace_document_selection(
   pending_operation_id_ = request_id;
   pending_document_anchor_ = next_cursor;
   pending_document_cursor_ = next_cursor;
+  pending_document_anchor_affinity_ = kCaretAffinityLeading;
+  pending_document_cursor_affinity_ = kCaretAffinityLeading;
   pending_document_anchor_line_ = next_cursor_line;
   pending_document_cursor_line_ = next_cursor_line;
   pending_document_selection_valid_ = true;

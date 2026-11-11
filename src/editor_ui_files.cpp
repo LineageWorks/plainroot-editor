@@ -132,9 +132,12 @@ void EditorUi::accept_prompt() {
   if (auto *large = active_large_document(); large != nullptr) {
     std::size_t anchor = 0;
     std::size_t cursor = 0;
-    if (plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor) ==
+    std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+    std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+    if (plainroot_ui_text_area_get_selection_v2(
+            text_area_, &anchor, &cursor, &anchor_affinity, &cursor_affinity) ==
         PLAINROOT_UI_RESULT_OK)
-      large->set_selection({anchor, cursor});
+      large->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
     if (large->navigate_to_line(requested_line) !=
         prototype::RequestStatus::queued) {
       set_status(_("That line is outside the document."));

@@ -14,9 +14,12 @@ void sync_selection_from_widget(prototype::LargeDocumentSession *session,
   if (session == nullptr || widget == nullptr) return;
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          widget, &anchor, &cursor, &anchor_affinity, &cursor_affinity) ==
       PLAINROOT_UI_RESULT_OK)
-    session->set_selection({anchor, cursor});
+    session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
 }
 
 bool extend_pointer_selection(plainroot_ui_widget *widget,
@@ -43,7 +46,10 @@ bool extend_pointer_selection(plainroot_ui_widget *widget,
 
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) !=
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          widget, &anchor, &cursor, &anchor_affinity, &cursor_affinity) !=
       PLAINROOT_UI_RESULT_OK)
     return false;
   const bool rtl = session->paragraph_is_rtl_at(cursor, right_to_left);
@@ -54,7 +60,7 @@ bool extend_pointer_selection(plainroot_ui_widget *widget,
     window_direction = rtl ? -1 : 1;
   if (window_direction == 0) return false;
   if (session->viewport_pending()) return true;
-  session->set_selection({anchor, cursor});
+  session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
   return session->navigate_line_window_edge(window_direction, true) ==
          prototype::RequestStatus::queued;
 }
@@ -104,9 +110,12 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   std::size_t anchor = 0;
   std::size_t cursor = 0;
-  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) ==
+  std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+  std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+  if (plainroot_ui_text_area_get_selection_v2(
+          widget, &anchor, &cursor, &anchor_affinity, &cursor_affinity) ==
       PLAINROOT_UI_RESULT_OK)
-    session->set_selection({anchor, cursor});
+    session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
 
   const bool selection_is_offscreen =
       session->selection_extends_past_viewport() ||

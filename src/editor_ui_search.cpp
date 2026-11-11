@@ -240,8 +240,11 @@ void EditorUi::replace_current() {
 
     std::size_t anchor = 0;
     std::size_t cursor = 0;
-    (void)plainroot_ui_text_area_get_selection_v1(text_area_, &anchor, &cursor);
-    large->set_selection({anchor, cursor});
+    std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;
+    std::uint32_t cursor_affinity = prototype::kCaretAffinityLeading;
+    (void)plainroot_ui_text_area_get_selection_v2(
+        text_area_, &anchor, &cursor, &anchor_affinity, &cursor_affinity);
+    large->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
     const auto selection = large->selection();
     const std::size_t begin = std::min(selection.anchor, selection.cursor);
     const std::size_t end = std::max(selection.anchor, selection.cursor);

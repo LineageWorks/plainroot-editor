@@ -1320,7 +1320,9 @@ int main(int argc, char** argv) {
   const std::size_t rtl_first_window_end =
       rtl_window_session.viewport_text().size();
   rtl_window_session.set_selection(
-      {rtl_first_window_end, rtl_first_window_end});
+      {rtl_first_window_end, rtl_first_window_end},
+      plainroot::editor::prototype::kCaretAffinityTrailing,
+      plainroot::editor::prototype::kCaretAffinityTrailing);
   if (!check(rtl_window_session.navigate_line_window(
                  rtl_first_window_end, 1) == RequestStatus::queued,
              "advance to the next logical RTL line window") ||
@@ -1331,9 +1333,15 @@ int main(int argc, char** argv) {
              }),
              "load the next logical RTL line window"))
     return 1;
+  if (!check(rtl_window_session.selection_cursor_affinity() ==
+                 plainroot::editor::prototype::kCaretAffinityTrailing,
+             "preserve the caret affinity across a forward RTL window swap"))
+    return 1;
   const std::uint64_t rtl_second_window_offset =
       rtl_window_session.viewport_lines()[0].window_offset;
-  rtl_window_session.set_selection({0, 0});
+  rtl_window_session.set_selection(
+      {0, 0}, plainroot::editor::prototype::kCaretAffinityTrailing,
+      plainroot::editor::prototype::kCaretAffinityTrailing);
   if (!check(rtl_window_session.paragraph_is_rtl_at(0, false),
              "recognize the indexed RTL paragraph direction") ||
       !check(rtl_window_session.navigate_line_window_horizontal(
@@ -1346,6 +1354,10 @@ int main(int argc, char** argv) {
                           rtl_second_window_offset;
              }),
              "load the previous logical RTL line window"))
+    return 1;
+  if (!check(rtl_window_session.selection_cursor_affinity() ==
+                 plainroot::editor::prototype::kCaretAffinityTrailing,
+             "preserve the caret affinity across a backward RTL window swap"))
     return 1;
   rtl_window_session.stop();
 
