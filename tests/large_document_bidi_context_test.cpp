@@ -161,6 +161,66 @@ bool matches_full_paragraph_layout(const std::string &document,
   return true;
 }
 
+bool bounded_carets_match_full_layout(
+    const plainroot_render_text_layout *full,
+    const plainroot_render_text_layout *window, const ViewLine &line) {
+  if (full == nullptr || window == nullptr) return false;
+  std::vector<plainroot_render_text_caret_stop_v1> expected;
+  const std::uint64_t window_end = line.window_offset + line.utf8.size();
+  const std::size_t full_count =
+      plainroot_render_text_layout_caret_stop_count_v1(full);
+  for (std::size_t index = 0; index < full_count; ++index) {
+    plainroot_render_text_caret_stop_v1 stop{};
+    stop.struct_size = sizeof(stop);
+    if (!plainroot_render_text_layout_caret_stop_v1(full, index, &stop))
+      return false;
+    // Compare interior stops. A clipped range synthesizes its two edge stops;
+    // their affinities belong to adjacent offscreen text and are a separate
+    // cross-window continuity requirement.
+    if (stop.utf8_offset > line.window_offset && stop.utf8_offset < window_end)
+      expected.push_back(stop);
+  }
+
+  const std::size_t actual_stop_count =
+      plainroot_render_text_layout_caret_stop_count_v1(window);
+  std::vector<plainroot_render_text_caret_stop_v1> actual_stops;
+  for (std::size_t index = 0; index < actual_stop_count; ++index) {
+    plainroot_render_text_caret_stop_v1 stop{};
+    stop.struct_size = sizeof(stop);
+    if (!plainroot_render_text_layout_caret_stop_v1(window, index, &stop))
+      return false;
+    if (stop.utf8_offset > 0 && stop.utf8_offset < line.utf8.size())
+      actual_stops.push_back(stop);
+  }
+  if (expected.size() != actual_stops.size() || expected.empty()) {
+    std::cerr << "caret counts differ: expected=" << expected.size()
+              << " actual=" << actual_stops.size() << "\n";
+    return false;
+  }
+  for (std::size_t index = 0; index < actual_stops.size(); ++index) {
+    const auto &actual = actual_stops[index];
+    // Full-paragraph x coordinates are large here, so float precision is
+    // coarser than the small-range reference coordinates.
+    if (actual.utf8_offset !=
+            expected[index].utf8_offset - line.window_offset ||
+        actual.affinity != expected[index].affinity ||
+        std::abs((actual.x - actual_stops.front().x) -
+                 (expected[index].x - expected.front().x)) >= 0.5F) {
+      std::cerr << "caret mismatch at " << index << ": offset="
+                << actual.utf8_offset << "/"
+                << expected[index].utf8_offset - line.window_offset
+                << " affinity=" << actual.affinity << "/"
+                << expected[index].affinity << " relative-x="
+                << actual.x - actual_stops.front().x << "/"
+                << expected[index].x - expected.front().x << "\n";
+      std::cerr << "window offset=" << line.window_offset
+                << " text-prefix=" << line.utf8.substr(0, 24) << "\n";
+      return false;
+    }
+  }
+  return true;
+}
+
 bool wait_for_request(LargeDocumentSource &source, std::uint64_t request_id,
                       ViewCompletion *result) {
   if (result == nullptr)
@@ -255,9 +315,9 @@ bool check_mixed_direction_bounded_context(
     const plainroot_render_text_context *render_context) {
   constexpr std::string_view alef = "\xd7\x90";
   constexpr std::string_view bet = "\xd7\x91";
-  std::string document(80 * 1024, 'x');
+  std::string document(70 * 1024, 'x');
   document.append(alef);
-  document.append(60 * 1024, '1');
+  document.append(80 * 1024, '1');
   document += "123.45% (" + std::string(bet) + std::string(alef) + ") ";
   document.resize(320 * 1024, 'x');
   {
@@ -382,6 +442,10 @@ bool check_mixed_direction_bounded_context(
                 << "\n";
       return false;
     }
+  }
+  if (!bounded_carets_match_full_layout(full.get(), window.get(), line)) {
+    std::cerr << "mixed-direction bounded caret map differs from full text\n";
+    return false;
   }
   return true;
 }
