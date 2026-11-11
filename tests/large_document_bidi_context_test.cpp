@@ -179,6 +179,77 @@ bool wait_for_request(LargeDocumentSource &source, std::uint64_t request_id,
   return false;
 }
 
+bool check_arabic_joining_context(
+    const std::filesystem::path &path,
+    const plainroot_render_text_context *render_context) {
+  constexpr std::string_view beh = "\xd8\xa8";
+  constexpr std::size_t first_word_bytes = 160 * 1024;
+  constexpr std::size_t second_word_bytes = 160 * 1024;
+  constexpr std::uint64_t requested_offset = 220 * 1024;
+
+  std::string document;
+  document.reserve(first_word_bytes + second_word_bytes + 1);
+  for (std::size_t index = 0; index < first_word_bytes / beh.size(); ++index)
+    document.append(beh);
+  document.push_back(' ');
+  for (std::size_t index = 0; index < second_word_bytes / beh.size(); ++index)
+    document.append(beh);
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(document.data(),
+                      static_cast<std::streamsize>(document.size()))) {
+      std::cerr << "could not write the Arabic joining-context fixture\n";
+      return false;
+    }
+  }
+
+  LargeDocumentSource source(path.string());
+  if (!source.start() || !source.wait_for_index(15s) ||
+      !source.progress().index_complete) {
+    std::cerr << "could not index the Arabic joining-context fixture\n";
+    source.stop();
+    return false;
+  }
+  std::uint64_t request_id = 0;
+  if (source.request_line_window(1, 1, 1, requested_offset, 1,
+                                 &request_id) != RequestStatus::queued) {
+    std::cerr << "could not request the Arabic joining-context window\n";
+    source.stop();
+    return false;
+  }
+  ViewCompletion completion;
+  const bool completed = wait_for_request(source, request_id, &completion);
+  source.stop();
+  if (!completed || completion.error != SourceError::none ||
+      completion.lines.size() != 1) {
+    std::cerr << "could not read the Arabic joining-context window\n";
+    return false;
+  }
+
+  const auto &line = completion.lines.front();
+  const bool context_covers_item =
+      line.shaping_context_item_offset <= line.shaping_context_utf8.size() &&
+      line.utf8.size() <= line.shaping_context_utf8.size() -
+                              line.shaping_context_item_offset &&
+      line.shaping_context_utf8.size() <= 160 * 1024 &&
+      line.shaping_context_utf8.compare(line.shaping_context_item_offset,
+                                        line.utf8.size(), line.utf8) == 0 &&
+      line.paragraph_summary.kind == ParagraphSummaryKind::uniform_unicode &&
+      line.window_offset >= requested_offset - 1 &&
+      line.window_offset <= requested_offset;
+  if (!context_covers_item) {
+    std::cerr << "Arabic shaping context does not contain its requested "
+                 "window\n";
+    return false;
+  }
+  if (!matches_full_paragraph_layout(document, line, render_context)) {
+    std::cerr << "Arabic window glyphs differ from full-line shaping\n";
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -264,11 +335,17 @@ int main(int argc, char **argv) {
   const bool rendered_like_full_paragraph =
       ok && render_context &&
       matches_full_paragraph_layout(document, line, render_context.get());
+  const bool arabic_joining_context_is_preserved =
+      render_context && check_arabic_joining_context(path.string() + ".joining",
+                                                     render_context.get());
   if (!ok)
     std::cerr << "bounded editor context did not retain the full decimal "
                  "separator sequence across the viewport boundary\n";
   if (!rendered_like_full_paragraph)
     std::cerr << "editor viewport rendering differs from full-paragraph "
                  "glyph order, clusters, or advances\n";
-  return ok && rendered_like_full_paragraph ? 0 : 1;
+  return ok && rendered_like_full_paragraph &&
+                 arabic_joining_context_is_preserved
+             ? 0
+             : 1;
 }
