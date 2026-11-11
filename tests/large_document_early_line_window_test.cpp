@@ -22,9 +22,17 @@ using plainroot::editor::prototype::SessionUpdate;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
 
+constexpr std::string_view kRtlStrongPrefix = "\xd7\x90";
+
 bool check(bool condition, std::string_view message) {
   if (!condition) std::cerr << "FAIL: " << message << '\n';
   return condition;
+}
+
+bool starts_with_rtl_then_l(std::string_view text) {
+  return text.starts_with(kRtlStrongPrefix) &&
+         std::all_of(text.begin() + 2, text.end(),
+                     [](char value) { return value == 'L'; });
 }
 
 bool make_fixture(const std::filesystem::path &path) {
@@ -35,8 +43,11 @@ bool make_fixture(const std::filesystem::path &path) {
   if (!output) return false;
   for (std::uint64_t written = 0; written < kLongLineBytes;) {
     chunk.fill('M');
-    if (written == 0)
+    if (written == 0) {
       std::fill_n(chunk.begin(), kInitialWindowBytes, 'L');
+      std::copy(kRtlStrongPrefix.begin(), kRtlStrongPrefix.end(),
+                chunk.begin());
+    }
     const auto count = static_cast<std::streamsize>(
         std::min<std::uint64_t>(chunk.size(), kLongLineBytes - written));
     output.write(chunk.data(), count);
@@ -153,15 +164,23 @@ int main(int argc, char **argv) {
                     placeholder->error == SourceError::none &&
                     !placeholder->index_complete &&
                     placeholder->lines.size() == 1 &&
-                    placeholder->lines.front().oversized,
-                "return the bounded placeholder before the whole line index");
+                    placeholder->lines.front().oversized &&
+                    placeholder->lines.front()
+                            .paragraph_summary.base_direction ==
+                        plainroot::editor::prototype::
+                            kParagraphDirectionRtl,
+                "return an in-progress oversized-line placeholder with its "
+                "known RTL paragraph direction");
     ok &= check(window != nullptr && window->error == SourceError::none &&
                     !window->index_complete && window->lines.size() == 1 &&
                     window->lines.front().windowed &&
+                    window->lines.front()
+                            .paragraph_summary.base_direction ==
+                        plainroot::editor::prototype::
+                            kParagraphDirectionRtl &&
                     window->lines.front().utf8.size() <=
                         LargeDocumentSource::kMaximumLineBytes &&
-                    window->lines.front().utf8.find_first_not_of('L') ==
-                        std::string::npos,
+                    starts_with_rtl_then_l(window->lines.front().utf8),
                 "return the first bounded line window before index completion");
     if (edit == nullptr || edit->error != SourceError::none ||
         edit->edit.result != EditResult::applied ||
@@ -217,8 +236,7 @@ int main(int argc, char **argv) {
     ok &= check(!session.progress().index_complete &&
                     session.viewport_text().size() ==
                         LargeDocumentSession::kMaximumEditableLineBytes &&
-                    session.viewport_text().find_first_not_of('L') ==
-                        std::string::npos,
+                    starts_with_rtl_then_l(session.viewport_text()),
                 "show the bounded first window before line indexing completes");
 
     const std::string first_window = session.viewport_text();

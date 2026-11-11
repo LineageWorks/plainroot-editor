@@ -152,6 +152,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
             scanned_current_line_bytes(scan_offset_, current_line_start_,
                                        pending_carriage_return_,
                                        utf8_remaining_);
+        const ParagraphSummary partial_paragraph_summary =
+            current_line_summary_builder_.finish(scanned_line_bytes);
         if (request.window_line == line_number &&
             request.window_offset < scanned_line_bytes) {
           std::string text;
@@ -160,7 +162,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           bool shaping_context_is_complete_paragraph = false;
           std::uint64_t actual_offset = 0;
           const SourceError window_error = read_line_window(
-              current_line_start_, 0, false, request.window_offset, nullptr,
+              current_line_start_, 0, false, request.window_offset,
+              &partial_paragraph_summary,
               &text, &shaping_context,
               &shaping_context_item_offset,
               &shaping_context_is_complete_paragraph, &actual_offset,
@@ -188,14 +191,18 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.utf8 = std::move(text);
           view_line.windowed = true;
           view_line.window_offset = actual_offset;
+          view_line.paragraph_summary = partial_paragraph_summary;
           view_line.shaping_context_is_complete_paragraph =
               shaping_context_is_complete_paragraph;
           completion->lines.push_back(std::move(view_line));
           window_found = true;
         } else {
-          completion->lines.push_back(
-              {line_number, current_line_start_, 0, true, {}, false, 0, {},
-               {}, 0});
+          ViewLine placeholder;
+          placeholder.line_number = line_number;
+          placeholder.document_byte_offset = current_line_start_;
+          placeholder.oversized = true;
+          placeholder.paragraph_summary = partial_paragraph_summary;
+          completion->lines.push_back(std::move(placeholder));
         }
       }
       break;
