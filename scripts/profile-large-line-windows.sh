@@ -11,6 +11,7 @@ fi
 PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
+PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
@@ -25,8 +26,9 @@ fi
 if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
-      ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ]]; then
-  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; early-index requirement must be 0 or 1\n' >&2
+      ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
+      ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ]]; then
+  printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; early-index and mixed-script flags must be 0 or 1\n' >&2
   exit 2
 fi
 if ! awk -v interval="$SAMPLE_INTERVAL_MS" \
@@ -40,13 +42,19 @@ if ((PROFILE_RUNS > 100 || PROFILE_MIB > 4096)); then
 fi
 
 mkdir -p -- "$FIXTURE_DIR"
-python3 - "$FIXTURE" "$PROFILE_MIB" <<'PY'
+python3 - "$FIXTURE" "$PROFILE_MIB" "$PROFILE_MIXED_SCRIPT" <<'PY'
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 remaining = int(sys.argv[2]) * 1024 * 1024
-block = b"x" * (1024 * 1024)
+mixed_script = sys.argv[3] == "1"
+if mixed_script:
+    pattern = b"abc \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 xyz 123"
+    pattern += b" " * (32 - len(pattern))
+    block = pattern * ((1024 * 1024) // len(pattern))
+else:
+    block = b"x" * (1024 * 1024)
 with path.open("wb") as output:
     output.write(b"before\n")
     while remaining >= len(block):
@@ -55,7 +63,10 @@ with path.open("wb") as output:
     if remaining:
         output.write(block[:remaining])
     output.write(b"\nafter\nlast")
-print(f"fixture={path} bytes={path.stat().st_size}")
+print(
+    f"fixture={path} bytes={path.stat().st_size} "
+    f"mixed_script={int(mixed_script)}"
+)
 PY
 mkdir -p -- "$LOG_DIR"
 memory_samples="$PROFILE_DIR/save-memory-samples.tsv"

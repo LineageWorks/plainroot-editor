@@ -136,7 +136,8 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
     const auto &lines = session->viewport_lines();
     for (std::size_t index = 0; index < lines.size(); ++index) {
       const auto &line = lines[index];
-      if (line.windowed && line.source_bidi_window_resolved) {
+      if (line.windowed && line.byte_length != 0 &&
+          line.source_bidi_window_resolved) {
         plainroot_ui_text_area_paragraph_summary_v2 summary{};
         summary.struct_size = sizeof(summary);
         summary.summary.struct_size = sizeof(summary.summary);
@@ -158,7 +159,8 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
               line.shaping_context_item_offset;
         }
         append_summary(summary, line.document_byte_offset, &line);
-      } else if (line.windowed && line.shaping_context_is_complete_paragraph) {
+      } else if (line.windowed && line.byte_length != 0 &&
+                 line.shaping_context_is_complete_paragraph) {
         plainroot_ui_text_area_paragraph_summary_v2 summary{};
         summary.struct_size = sizeof(summary);
         summary.summary.struct_size = sizeof(summary.summary);
@@ -175,9 +177,9 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
             static_cast<uint32_t>(line.shaping_context_utf8.size());
         summary.shaping_context_item_offset = line.shaping_context_item_offset;
         append_summary(summary, line.document_byte_offset, &line);
-      } else if (line.windowed &&
-          line.paragraph_summary.kind ==
-              prototype::ParagraphSummaryKind::simple_ltr_ascii) {
+      } else if (line.windowed && line.byte_length != 0 &&
+                 line.paragraph_summary.kind ==
+                     prototype::ParagraphSummaryKind::simple_ltr_ascii) {
         plainroot_ui_text_area_paragraph_summary_v2 summary{};
         summary.struct_size = sizeof(summary);
         summary.summary.struct_size = sizeof(summary.summary);
@@ -197,7 +199,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         summary.summary.paragraph.ascii.printable_ascii_characters[1] =
             line.paragraph_summary.printable_ascii_characters[1];
         append_summary(summary, 0, &line);
-      } else if (line.windowed &&
+      } else if (line.windowed && line.byte_length != 0 &&
                  line.paragraph_summary.kind ==
                      prototype::ParagraphSummaryKind::uniform_unicode) {
         plainroot_ui_text_area_paragraph_summary_v2 summary{};
@@ -226,7 +228,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
               line.shaping_context_item_offset;
         }
         append_summary(summary, 0, &line);
-      } else if (line.windowed &&
+      } else if (line.windowed && line.byte_length != 0 &&
                  (line.paragraph_summary.base_direction ==
                       PLAINROOT_UI_TEXT_LTR ||
                   line.paragraph_summary.base_direction ==
@@ -315,6 +317,15 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
               prototype::LargeDocumentProfileClock::now() - set_text_started)
               .count();
     if (text_result != PLAINROOT_UI_RESULT_OK) {
+      if (prototype::large_document_profile_enabled()) {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=viewport-text-sync success=0 result=%u "
+                     "text_bytes=%zu summaries=%zu "
+                     "source_bidi_summaries=%u\n",
+                     static_cast<unsigned>(text_result), profile_text_bytes,
+                     summaries.size(), has_source_bidi_summaries ? 1U : 0U);
+      }
       (void)plainroot_ui_widget_set_text_v1(text_area_, "", 0);
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
       syncing_text_ = previous_syncing_text;

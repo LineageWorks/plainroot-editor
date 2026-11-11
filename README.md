@@ -219,6 +219,12 @@ fixture size, output directory, and save-memory sampling interval with
 `build/large-document-measurements/line-window-profile`), and
 `PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS` (default 25 ms). The older
 `PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS` name remains an alias.
+Set `PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1` to generate the long line
+from a repeated valid UTF-8 Latin/Arabic pattern. This exercises mixed-script
+display and bounded viewport behavior in the actual editor window while
+keeping ASCII as the default profile content. The separate source-bidi
+regression waits for a complete line index before checking source-resolved RTL
+runs.
 Set `PLAINROOT_EDITOR_BINARY` to select a different editor executable; the
 profile summary records the resolved path. For a 30-run 256 MiB check against
 the staged editor and libraries, run from the workspace root:
@@ -241,6 +247,20 @@ PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
 PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS=25 \
   just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
 ```
+
+To collect an initial real-window observation for mixed-script bidi at the
+provisional 256 MiB line target, run one isolated session profile:
+
+```sh
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_DIR=build/large-document-measurements/line-window-mixed-256m \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
+```
+
+This is a diagnostic run, not a release percentile. The mixed-script mode
+retains the profile's exact save checks and process-memory sampling.
 
 The profile checks placeholder expansion, adjacent-window navigation, its
 Enter and Shift+Enter input guards, one text insertion through the focused text

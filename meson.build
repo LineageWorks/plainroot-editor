@@ -220,7 +220,7 @@ if get_option('build_large_document_prototype')
     large_document_source_bidi_test,
     args: [meson.current_build_dir()],
     is_parallel: false,
-    timeout: 30,
+    timeout: 300,
   )
 
   large_document_oversized_line_test = executable(

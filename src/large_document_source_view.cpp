@@ -123,8 +123,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.window_offset = actual_offset;
           view_line.paragraph_summary = indexed.paragraph_summary;
           view_line.shaping_context_utf8 = std::move(shaping_context);
-          view_line.shaping_context_item_offset =
-              shaping_context_item_offset;
+          view_line.shaping_context_item_offset = shaping_context_item_offset;
           view_line.shaping_context_is_complete_paragraph =
               shaping_context_is_complete_paragraph;
           bool bidi_cancelled = false;
@@ -196,6 +195,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           view_line.windowed = true;
           view_line.window_offset = actual_offset;
           view_line.paragraph_summary = partial_paragraph_summary;
+          view_line.shaping_context_utf8 = std::move(shaping_context);
+          view_line.shaping_context_item_offset = shaping_context_item_offset;
           view_line.shaping_context_is_complete_paragraph =
               shaping_context_is_complete_paragraph;
           completion->lines.push_back(std::move(view_line));

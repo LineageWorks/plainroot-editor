@@ -204,8 +204,25 @@ void EditorUi::update_large_document_line_window_profile(
   };
   const auto set_selection = [this, &session](std::size_t cursor) {
     session.set_selection({cursor, cursor});
-    return plainroot_ui_text_area_set_selection_v1(
-               text_area_, cursor, cursor) == PLAINROOT_UI_RESULT_OK;
+    const auto result =
+        plainroot_ui_text_area_set_selection_v1(text_area_, cursor, cursor);
+    if (result != PLAINROOT_UI_RESULT_OK) {
+      std::size_t widget_anchor = 0;
+      std::size_t widget_cursor = 0;
+      const auto selection_result = plainroot_ui_text_area_get_selection_v1(
+          text_area_, &widget_anchor, &widget_cursor);
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile selection-sync-failed "
+                   "result=%u requested_cursor=%zu viewport_bytes=%zu "
+                   "widget_selection_result=%u widget_anchor=%zu "
+                   "widget_cursor=%zu\n",
+                   static_cast<unsigned>(result), cursor,
+                   session.viewport_text().size(),
+                   static_cast<unsigned>(selection_result), widget_anchor,
+                   widget_cursor);
+    }
+    return result == PLAINROOT_UI_RESULT_OK;
   };
   const auto begin_action = [&opened, now]() {
     opened.profile_line_window_action_started_at = now;

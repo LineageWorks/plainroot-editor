@@ -12,7 +12,7 @@
 namespace plainroot::editor::prototype {
 namespace {
 
-constexpr std::uint64_t kMaximumBidiParagraphBytes = 8 * 1024 * 1024;
+constexpr std::uint64_t kMaximumBidiParagraphBytes = 256 * 1024 * 1024;
 constexpr std::size_t kMaximumCachedBidiIndexBytes = 16 * 1024 * 1024;
 constexpr std::size_t kMaximumBidiWindowRuns = 4096;
 

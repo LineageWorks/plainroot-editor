@@ -1,7 +1,9 @@
 #include "large_document_source_prototype.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -23,10 +25,52 @@ bool check(bool condition, std::string_view message) {
   return condition;
 }
 
+struct RemoveFixture final {
+  explicit RemoveFixture(std::filesystem::path value)
+      : path(std::move(value)) {}
+  ~RemoveFixture() {
+    std::error_code error;
+    std::filesystem::remove(path, error);
+  }
+
+  std::filesystem::path path;
+};
+
+bool write_mixed_line_fixture(const std::filesystem::path &path,
+                              std::uint64_t *mixed_offset) {
+  if (mixed_offset == nullptr)
+    return false;
+  constexpr std::uint64_t document_bytes = 256 * 1024 * 1024;
+  constexpr std::size_t chunk_bytes = 64 * 1024;
+  std::string pattern = "abc \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 xyz 123";
+  if (pattern.size() > 32)
+    return false;
+  pattern.append(32 - pattern.size(), ' ');
+
+  std::array<char, chunk_bytes> chunk{};
+  for (std::size_t offset = 0; offset < chunk.size(); offset += pattern.size())
+    std::memcpy(chunk.data() + offset, pattern.data(), pattern.size());
+
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output)
+    return false;
+  for (std::uint64_t written = 0; written < document_bytes;
+       written += chunk.size()) {
+    output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    if (!output)
+      return false;
+  }
+  output.close();
+  if (!output)
+    return false;
+  *mixed_offset = document_bytes / 2;
+  return true;
+}
+
 bool await_request(LargeDocumentSource &source, std::uint64_t request_id,
                    ViewCompletion *result) {
   if (result == nullptr) return false;
-  const auto deadline = std::chrono::steady_clock::now() + 20s;
+  const auto deadline = std::chrono::steady_clock::now() + 120s;
   while (std::chrono::steady_clock::now() < deadline) {
     (void)source.wait_for_completion(100ms);
     ViewCompletion completion;
@@ -77,18 +121,11 @@ int main(int argc, char **argv) {
   if (argc != 2) return 2;
   const std::filesystem::path path =
       std::filesystem::path(argv[1]) / "large-document-source-bidi.txt";
-  std::string document(280 * 1024, 'x');
-  const std::uint64_t mixed_offset = document.size();
-  document += " (\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7) PlainrootDE 123 ";
-  document.append(7 * 1024 * 1024, 'z');
-  {
-    std::ofstream output(path, std::ios::binary | std::ios::trunc);
-    if (!output ||
-        !output.write(document.data(),
-                      static_cast<std::streamsize>(document.size()))) {
-      std::cerr << "FAIL: write mixed-script oversized-line fixture\n";
-      return 1;
-    }
+  const RemoveFixture remove_fixture(path);
+  std::uint64_t mixed_offset = 0;
+  if (!write_mixed_line_fixture(path, &mixed_offset)) {
+    std::cerr << "FAIL: write 256 MiB mixed-script line fixture\n";
+    return 1;
   }
 
   LargeDocumentSource source(path.string());
@@ -127,10 +164,15 @@ int main(int argc, char **argv) {
              "returns the bounded line window"))
     return 1;
   const auto &line = completion.lines[0];
+  const bool has_rtl_run = std::any_of(
+      line.source_bidi_visual_runs.begin(), line.source_bidi_visual_runs.end(),
+      [](const auto &run) { return (run.resolved_level & 1u) != 0; });
   if (!check(line.source_bidi_window_resolved,
              "worker resolves source bidi runs for the long paragraph") ||
       !check(line.source_bidi_paragraph_level == 0,
              "retains the paragraph base direction") ||
+      !check(has_rtl_run,
+             "resolves mixed-script runs at a distant 256 MiB viewport") ||
       !check(runs_cover_window(line),
              "source runs exactly cover the visible logical byte window"))
     return 1;
