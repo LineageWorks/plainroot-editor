@@ -35,6 +35,9 @@ bool ParagraphSummary::try_extend_with_utf8(
     std::string_view inserted, bool at_paragraph_start) noexcept {
   if (inserted.empty()) return true;
   ParagraphSummary extended = *this;
+  // The summary does not retain the insertion byte offset, so it cannot
+  // safely keep the final-strong position after an edit.
+  extended.last_strong_context_known = false;
   if (kind == ParagraphSummaryKind::simple_ltr_ascii) {
     for (std::size_t index = 0; index < inserted.size(); ++index) {
       const auto byte = static_cast<unsigned char>(inserted[index]);

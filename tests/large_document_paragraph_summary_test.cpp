@@ -81,6 +81,10 @@ int main() {
                 "Arabic with European digits has a uniform summary");
   ok &= require(arabic.direction == 2 && arabic.script_tag == 0x41726162,
                 "Arabic summary records RTL direction and Arab script");
+  ok &= require(arabic.last_strong_context_known &&
+                    arabic.last_strong_codepoint == 0x0627 &&
+                    arabic.last_strong_byte_offset == 8,
+                "summary records the final strong codepoint and byte offset");
   ok &= require(arabic.codepoint_count == 9 &&
                      arabic.codepoints[0] == 0x20 &&
                      arabic.codepoints[4] == 0x0627 &&
@@ -91,6 +95,7 @@ int main() {
   constexpr std::string_view arabic_letter = "\xD9\x83";  // kaf
   ok &= require(extended_arabic.try_extend_with_utf8(arabic_letter, false) &&
                     extended_arabic.codepoint_count == 10 &&
+                    !extended_arabic.last_strong_context_known &&
                     std::binary_search(extended_arabic.codepoints.begin(),
                                        extended_arabic.codepoints.begin() +
                                            extended_arabic.codepoint_count,
@@ -141,7 +146,8 @@ int main() {
   append(&builder, 'A', 1);
   const auto isolated_text = builder.finish(9);
   ok &= require(isolated_text.kind == ParagraphSummaryKind::unsupported &&
-                    isolated_text.base_direction == 0,
+                    isolated_text.base_direction == 0 &&
+                    !isolated_text.last_strong_context_known,
                 "explicit bidi controls disable the direction-only summary");
 
   builder.reset();
@@ -151,7 +157,8 @@ int main() {
   const auto edited_after_first_strong = builder.finish(5);
   ok &= require(edited_after_first_strong.kind ==
                         ParagraphSummaryKind::unsupported &&
-                    edited_after_first_strong.base_direction == 2,
+                    edited_after_first_strong.base_direction == 2 &&
+                    !edited_after_first_strong.last_strong_context_known,
                 "edit after first strong text preserves known RTL base direction");
 
   builder.reset();

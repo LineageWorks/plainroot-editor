@@ -31,6 +31,11 @@ struct ParagraphSummary final {
    * controls are present. Kept for ordinary shaping when mixed text makes the
    * optimized uniform summary unsafe. */
   std::uint32_t base_direction = 0;
+  /* Exact preceding strong character for bounded bidi context. This is valid
+   * only for an unedited paragraph with no bidi controls. */
+  std::uint32_t last_strong_codepoint = 0;
+  std::uint64_t last_strong_byte_offset = 0;
+  bool last_strong_context_known = false;
   std::uint32_t direction = 0;
   std::uint32_t script_tag = 0;
   std::uint32_t codepoint_count = 0;
@@ -57,6 +62,8 @@ class ParagraphSummaryBuilder final {
     ascii_candidate_ = true;
     unicode_candidate_ = true;
     base_direction_supported_ = true;
+    has_last_strong_ = false;
+    last_strong_context_supported_ = true;
     bytes_seen_ = 0;
     base_direction_ = 0;
     first_strong_byte_offset_ = UINT64_MAX;
@@ -69,6 +76,7 @@ class ParagraphSummaryBuilder final {
   void invalidate_after_edit(std::uint64_t byte_offset) noexcept {
     ascii_candidate_ = false;
     unicode_candidate_ = false;
+    last_strong_context_supported_ = false;
     if (first_strong_byte_offset_ == UINT64_MAX ||
         byte_offset <= first_strong_byte_offset_)
       base_direction_supported_ = false;
@@ -97,17 +105,26 @@ class ParagraphSummaryBuilder final {
     }
     bytes_seen_ += utf8_length;
 
+    const UCharDirection bidi =
+        u_charDirection(static_cast<UChar32>(codepoint));
     const bool bidi_control = u_hasBinaryProperty(
         static_cast<UChar32>(codepoint), UCHAR_BIDI_CONTROL);
     if (bidi_control) base_direction_supported_ = false;
-    if (bidi_control ||
+    if (bidi == U_BLOCK_SEPARATOR || codepoint == 0x2028 ||
+        codepoint == 0x2029)
+      last_strong_context_supported_ = false;
+    if (bidi_control || bidi == U_BLOCK_SEPARATOR ||
         codepoint < 0x20 || (codepoint >= 0x7f && codepoint <= 0x9f) ||
         codepoint == 0x2028 || codepoint == 0x2029) {
       unicode_candidate_ = false;
       return;
     }
-    const UCharDirection bidi =
-        u_charDirection(static_cast<UChar32>(codepoint));
+    if (bidi == U_LEFT_TO_RIGHT || bidi == U_RIGHT_TO_LEFT ||
+        bidi == U_RIGHT_TO_LEFT_ARABIC) {
+      last_strong_codepoint_ = codepoint;
+      last_strong_byte_offset_ = bytes_seen_ - utf8_length;
+      has_last_strong_ = true;
+    }
     std::uint32_t next_direction = 0;
     if (bidi == U_LEFT_TO_RIGHT)
       next_direction = kParagraphDirectionLtr;
@@ -157,7 +174,16 @@ class ParagraphSummaryBuilder final {
 
   ParagraphSummary finish(std::uint64_t expected_bytes) const noexcept {
     ParagraphSummary summary;
+    summary.last_strong_context_known =
+        last_strong_context_supported_ && base_direction_supported_ &&
+        has_last_strong_;
+    if (summary.last_strong_context_known) {
+      summary.last_strong_codepoint = last_strong_codepoint_;
+      summary.last_strong_byte_offset = last_strong_byte_offset_;
+    }
     if (bytes_seen_ == 0 || bytes_seen_ != expected_bytes) {
+      if (bytes_seen_ != expected_bytes)
+        summary.last_strong_context_known = false;
       summary.kind = expected_bytes == 0 ? ParagraphSummaryKind::unknown
                                          : ParagraphSummaryKind::unsupported;
       summary.base_direction =
@@ -203,6 +229,9 @@ class ParagraphSummaryBuilder final {
       return;
     }
     if (is_latin_letter(codepoint)) {
+      last_strong_codepoint_ = codepoint;
+      last_strong_byte_offset_ = byte_offset;
+      has_last_strong_ = true;
       if (base_direction_ == 0) {
         base_direction_ = kParagraphDirectionLtr;
         first_strong_byte_offset_ = byte_offset;
@@ -245,6 +274,8 @@ class ParagraphSummaryBuilder final {
 
   std::array<std::uint32_t, kParagraphSummaryCodepointLimit> codepoints_{};
   std::array<std::uint64_t, 2> printable_ascii_characters_{};
+  std::uint32_t last_strong_codepoint_ = 0;
+  std::uint64_t last_strong_byte_offset_ = 0;
   std::uint64_t bytes_seen_ = 0;
   std::uint64_t first_strong_byte_offset_ = UINT64_MAX;
   std::uint32_t codepoint_count_ = 0;
@@ -254,6 +285,8 @@ class ParagraphSummaryBuilder final {
   bool ascii_candidate_ = true;
   bool unicode_candidate_ = true;
   bool base_direction_supported_ = true;
+  bool has_last_strong_ = false;
+  bool last_strong_context_supported_ = true;
 };
 
 }  // namespace plainroot::editor::prototype

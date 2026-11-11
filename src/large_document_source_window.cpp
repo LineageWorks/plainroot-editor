@@ -79,6 +79,25 @@ bool latest_strong_bidi_codepoint(std::string_view prefix,
   return found;
 }
 
+void append_utf8_codepoint(std::uint32_t codepoint, std::string *text) {
+  if (text == nullptr) return;
+  if (codepoint <= 0x7f) {
+    text->push_back(static_cast<char>(codepoint));
+  } else if (codepoint <= 0x7ff) {
+    text->push_back(static_cast<char>(0xc0 | (codepoint >> 6)));
+    text->push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+  } else if (codepoint <= 0xffff) {
+    text->push_back(static_cast<char>(0xe0 | (codepoint >> 12)));
+    text->push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+    text->push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+  } else if (codepoint <= 0x10ffff) {
+    text->push_back(static_cast<char>(0xf0 | (codepoint >> 18)));
+    text->push_back(static_cast<char>(0x80 | ((codepoint >> 12) & 0x3f)));
+    text->push_back(static_cast<char>(0x80 | ((codepoint >> 6) & 0x3f)));
+    text->push_back(static_cast<char>(0x80 | (codepoint & 0x3f)));
+  }
+}
+
 }  // namespace
 
 SourceError LargeDocumentSource::read_line_window(
@@ -197,28 +216,46 @@ SourceError LargeDocumentSource::read_line_window(
       !latest_reset_pair(available.substr(0, prefix_size),
                          &segment_start_in_buffer))
     return SourceError::result_too_large;
+  std::string bidi_seed;
   const std::size_t maximum_context_bytes =
       complete_paragraph_context ? kMaximumCompleteParagraphBytes
                                  : kMaximumShapingContextBytes;
   if (needs_bidi_context && context_offset != 0 &&
       !complete_paragraph_context) {
     std::size_t strong_context_start = 0;
-    if (latest_strong_bidi_codepoint(available.substr(0, prefix_size),
-                                     &strong_context_start))
+    const bool has_strong_context = latest_strong_bidi_codepoint(
+        available.substr(0, prefix_size), &strong_context_start);
+    if (has_strong_context) {
       segment_start_in_buffer =
           std::min(segment_start_in_buffer, strong_context_start);
+    } else if (paragraph_summary != nullptr &&
+               paragraph_summary->last_strong_context_known &&
+               paragraph_summary->last_strong_byte_offset < context_offset) {
+      try {
+        append_utf8_codepoint(paragraph_summary->last_strong_codepoint,
+                              &bidi_seed);
+      } catch (...) {
+        return SourceError::out_of_memory;
+      }
+      if (bidi_seed.empty())
+        return SourceError::invalid_text;
+    }
   }
   std::string_view segment = available.substr(segment_start_in_buffer);
   if (needs_bidi_context && !complete_paragraph_context &&
-      segment.size() > maximum_context_bytes) {
-    std::size_t bounded_bytes = maximum_context_bytes;
+      (bidi_seed.size() > maximum_context_bytes ||
+       segment.size() > maximum_context_bytes - bidi_seed.size())) {
+    if (bidi_seed.size() > maximum_context_bytes)
+      return SourceError::result_too_large;
+    std::size_t bounded_bytes = maximum_context_bytes - bidi_seed.size();
     while (bounded_bytes > 0 &&
            !LargeDocumentPieceTable::valid_utf8(segment.substr(0,
                                                                bounded_bytes)))
       --bounded_bytes;
     segment = segment.substr(0, bounded_bytes);
   }
-  if (segment.size() > maximum_context_bytes)
+  if (bidi_seed.size() > maximum_context_bytes ||
+      segment.size() > maximum_context_bytes - bidi_seed.size())
     return SourceError::result_too_large;
   const std::uint64_t segment_offset = context_offset + segment_start_in_buffer;
   const std::uint64_t requested_in_segment = requested_offset - segment_offset;
@@ -263,7 +300,10 @@ SourceError LargeDocumentSource::read_line_window(
   try {
     text->assign(
         segment.substr(start_in_segment, end_in_segment - start_in_segment));
-    shaping_context->assign(segment);
+    shaping_context->clear();
+    shaping_context->reserve(bidi_seed.size() + segment.size());
+    shaping_context->append(bidi_seed);
+    shaping_context->append(segment);
   } catch (...) {
     text->clear();
     shaping_context->clear();
@@ -274,7 +314,14 @@ SourceError LargeDocumentSource::read_line_window(
     shaping_context->clear();
     return SourceError::result_too_large;
   }
-  *shaping_context_item_offset = static_cast<std::uint32_t>(start_in_segment);
+  if (bidi_seed.size() >
+      std::numeric_limits<std::uint32_t>::max() - start_in_segment) {
+    text->clear();
+    shaping_context->clear();
+    return SourceError::result_too_large;
+  }
+  *shaping_context_item_offset = static_cast<std::uint32_t>(
+      bidi_seed.size() + start_in_segment);
   *actual_offset = actual_start;
   *shaping_context_is_complete_paragraph = complete_paragraph_context &&
                                            segment_offset == 0 &&

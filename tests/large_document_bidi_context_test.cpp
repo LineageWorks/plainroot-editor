@@ -450,6 +450,67 @@ bool check_mixed_direction_bounded_context(
   return true;
 }
 
+bool check_far_prior_strong_context(
+    const std::filesystem::path &path,
+    const plainroot_render_text_context *render_context) {
+  constexpr std::string_view alef = "\xd8\xa7";
+  constexpr std::string_view weak_sequence = "12,345.67% / ";
+  std::string document(alef);
+  document.reserve(320 * 1024);
+  while (document.size() < 320 * 1024)
+    document.append(weak_sequence);
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!output ||
+        !output.write(document.data(),
+                      static_cast<std::streamsize>(document.size()))) {
+      std::cerr << "could not write the far-prior-strong bidi fixture\n";
+      return false;
+    }
+  }
+
+  LargeDocumentSource source(path.string());
+  if (!source.start() || !source.wait_for_index(15s) ||
+      !source.progress().index_complete) {
+    std::cerr << "could not index the far-prior-strong bidi fixture\n";
+    source.stop();
+    return false;
+  }
+  constexpr std::uint64_t requested_offset = 240 * 1024;
+  std::uint64_t request_id = 0;
+  if (source.request_line_window(1, 1, 1, requested_offset, 1,
+                                 &request_id) != RequestStatus::queued) {
+    std::cerr << "could not request the far-prior-strong bidi window\n";
+    source.stop();
+    return false;
+  }
+  ViewCompletion completion;
+  const bool completed = wait_for_request(source, request_id, &completion);
+  source.stop();
+  if (!completed || completion.error != SourceError::none ||
+      completion.lines.size() != 1) {
+    std::cerr << "could not read the far-prior-strong bidi window\n";
+    return false;
+  }
+
+  const auto &line = completion.lines.front();
+  if (line.paragraph_summary.kind != ParagraphSummaryKind::uniform_unicode ||
+      line.paragraph_summary.last_strong_byte_offset != 0 ||
+      !line.paragraph_summary.last_strong_context_known ||
+      !line.shaping_context_utf8.starts_with(alef) ||
+      line.shaping_context_item_offset < alef.size()) {
+    std::cerr << "the far strong character was not carried into the bounded "
+                 "bidi context\n";
+    return false;
+  }
+  if (!matches_full_paragraph_layout(document, line, render_context)) {
+    std::cerr << "far-prior-strong bounded glyphs differ from full-line "
+                 "shaping\n";
+    return false;
+  }
+  return true;
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -541,6 +602,9 @@ int main(int argc, char **argv) {
   const bool mixed_direction_bounded_context_matches =
       render_context && check_mixed_direction_bounded_context(
                             path.string() + ".mixed", render_context.get());
+  const bool far_prior_strong_context_matches =
+      render_context && check_far_prior_strong_context(
+                            path.string() + ".far", render_context.get());
   if (!ok)
     std::cerr << "bounded editor context did not retain the full decimal "
                  "separator sequence across the viewport boundary\n";
@@ -549,7 +613,8 @@ int main(int argc, char **argv) {
                  "glyph order, clusters, or advances\n";
   return ok && rendered_like_full_paragraph &&
                  arabic_joining_context_is_preserved &&
-                 mixed_direction_bounded_context_matches
+                 mixed_direction_bounded_context_matches &&
+                 far_prior_strong_context_matches
              ? 0
              : 1;
 }
