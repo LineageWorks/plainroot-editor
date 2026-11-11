@@ -1287,6 +1287,68 @@ int main(int argc, char** argv) {
              "redo restores a split with a short row without rescanning"))
     return 1;
 
+  const std::filesystem::path rtl_window_path =
+      std::filesystem::path(argv[1]) / "large-document-rtl-window.txt";
+  constexpr std::string_view hebrew_letter = "\xd7\x90";
+  std::string rtl_line;
+  while (rtl_line.size() < 2 * LargeDocumentSource::kMaximumLineBytes)
+    rtl_line.append(hebrew_letter);
+  {
+    std::ofstream output(rtl_window_path, std::ios::binary | std::ios::trunc);
+    output << rtl_line;
+    if (!output.good()) return 1;
+  }
+  LargeDocumentSession rtl_window_session(rtl_window_path.string(), nullptr,
+                                          nullptr);
+  if (!check(rtl_window_session.start(), "start RTL line window session") ||
+      !check(wait_for_update(rtl_window_session, [&] {
+               return rtl_window_session.viewport_ready() &&
+                      !rtl_window_session.viewport_pending();
+             }),
+             "load the RTL long-line placeholder"))
+    return 1;
+  rtl_window_session.set_selection({0, 0});
+  if (!check(rtl_window_session.navigate_line_window(0, 0) ==
+                 RequestStatus::queued,
+             "open the first RTL line window") ||
+      !check(wait_for_update(rtl_window_session, [&] {
+               return !rtl_window_session.viewport_pending() &&
+                      rtl_window_session.viewport_text() != "\xe2\x80\xa6";
+             }),
+             "load the first RTL line window"))
+    return 1;
+  const std::size_t rtl_first_window_end =
+      rtl_window_session.viewport_text().size();
+  rtl_window_session.set_selection(
+      {rtl_first_window_end, rtl_first_window_end});
+  if (!check(rtl_window_session.navigate_line_window(
+                 rtl_first_window_end, 1) == RequestStatus::queued,
+             "advance to the next logical RTL line window") ||
+      !check(wait_for_update(rtl_window_session, [&] {
+               return !rtl_window_session.viewport_pending() &&
+                      rtl_window_session.viewport_lines().size() == 1 &&
+                      rtl_window_session.viewport_lines()[0].window_offset > 0;
+             }),
+             "load the next logical RTL line window"))
+    return 1;
+  const std::uint64_t rtl_second_window_offset =
+      rtl_window_session.viewport_lines()[0].window_offset;
+  rtl_window_session.set_selection({0, 0});
+  if (!check(rtl_window_session.paragraph_is_rtl_at(0, false),
+             "recognize the indexed RTL paragraph direction") ||
+      !check(rtl_window_session.navigate_line_window_horizontal(
+                 0, true, false) == RequestStatus::queued,
+             "visual Right requests the previous logical RTL window") ||
+      !check(wait_for_update(rtl_window_session, [&] {
+               return !rtl_window_session.viewport_pending() &&
+                      rtl_window_session.viewport_lines().size() == 1 &&
+                      rtl_window_session.viewport_lines()[0].window_offset <
+                          rtl_second_window_offset;
+             }),
+             "load the previous logical RTL line window"))
+    return 1;
+  rtl_window_session.stop();
+
   session.stop();
   return 0;
 }

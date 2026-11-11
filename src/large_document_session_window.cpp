@@ -35,6 +35,14 @@ bool LargeDocumentSession::line_window_active_at(
                      });
 }
 
+RequestStatus LargeDocumentSession::navigate_line_window_horizontal(
+    std::size_t view_offset, bool right, bool fallback_rtl,
+    bool extend_selection) {
+  const bool rtl = paragraph_is_rtl_at(view_offset, fallback_rtl);
+  return navigate_line_window(view_offset, right != rtl ? 1 : -1,
+                              extend_selection);
+}
+
 RequestStatus LargeDocumentSession::navigate_line_window(
     std::size_t view_offset, int direction, bool extend_selection) {
   const bool waiting_for_append =

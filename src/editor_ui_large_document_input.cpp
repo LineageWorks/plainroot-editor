@@ -41,14 +41,20 @@ bool extend_pointer_selection(plainroot_ui_widget *widget,
            prototype::RequestStatus::queued;
   }
 
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  if (plainroot_ui_text_area_get_selection_v1(widget, &anchor, &cursor) !=
+      PLAINROOT_UI_RESULT_OK)
+    return false;
+  const bool rtl = session->paragraph_is_rtl_at(cursor, right_to_left);
   int window_direction = 0;
   if (event->x < bounds.x)
-    window_direction = right_to_left ? 1 : -1;
+    window_direction = rtl ? 1 : -1;
   else if (event->x > bounds.x + bounds.width)
-    window_direction = right_to_left ? -1 : 1;
+    window_direction = rtl ? -1 : 1;
   if (window_direction == 0) return false;
   if (session->viewport_pending()) return true;
-  sync_selection_from_widget(session, widget);
+  session->set_selection({anchor, cursor});
   return session->navigate_line_window_edge(window_direction, true) ==
          prototype::RequestStatus::queued;
 }
@@ -172,8 +178,10 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0 &&
       (event->key == PLAINROOT_UI_KEY_LEFT ||
        event->key == PLAINROOT_UI_KEY_RIGHT)) {
-    const int direction = event->key == PLAINROOT_UI_KEY_LEFT ? -1 : 1;
-    if (session->navigate_line_window(cursor, direction, true) ==
+    const bool right = event->key == PLAINROOT_UI_KEY_RIGHT;
+    if (session->navigate_line_window_horizontal(
+            cursor, right,
+            self->text_direction_ == PLAINROOT_UI_TEXT_RTL, true) ==
         prototype::RequestStatus::queued) {
       *handled = 1;
       self->sync_large_document_text_area(false);
@@ -203,12 +211,19 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if ((event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0)
     return PLAINROOT_UI_RESULT_OK;
   int window_direction = 2;
-  if (event->key == PLAINROOT_UI_KEY_LEFT)
-    window_direction = -1;
-  else if (event->key == PLAINROOT_UI_KEY_RIGHT)
-    window_direction = 1;
-  else if (event->key == PLAINROOT_UI_KEY_ENTER)
+  if (event->key == PLAINROOT_UI_KEY_LEFT ||
+      event->key == PLAINROOT_UI_KEY_RIGHT) {
+    const bool right = event->key == PLAINROOT_UI_KEY_RIGHT;
+    const auto window_result = session->navigate_line_window_horizontal(
+        cursor, right, self->text_direction_ == PLAINROOT_UI_TEXT_RTL);
+    if (window_result == prototype::RequestStatus::queued) {
+      *handled = 1;
+      self->sync_large_document_text_area(false);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+  } else if (event->key == PLAINROOT_UI_KEY_ENTER) {
     window_direction = 0;
+  }
   if (window_direction != 2) {
     const auto window_result =
         session->navigate_line_window(cursor, window_direction);

@@ -80,11 +80,15 @@ class LargeDocumentSession final {
   RequestStatus navigate_line_window(std::size_t view_offset,
                                      int direction,
                                      bool extend_selection = false);
+  RequestStatus navigate_line_window_horizontal(
+      std::size_t view_offset, bool right, bool fallback_rtl,
+      bool extend_selection = false);
   RequestStatus navigate_line_window_edge(int direction,
                                           bool extend_selection = false);
   RequestStatus navigate_line_window_boundary(std::size_t view_offset,
                                               bool to_end,
                                               bool extend_selection = false);
+  bool paragraph_is_rtl_at(std::size_t view_offset, bool fallback) const;
   bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);

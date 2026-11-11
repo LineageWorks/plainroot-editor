@@ -91,6 +91,21 @@ std::uint64_t LargeDocumentSession::line_for_view_offset(
   return lines_.back().line_number;
 }
 
+bool LargeDocumentSession::paragraph_is_rtl_at(std::size_t view_offset,
+                                                bool fallback) const {
+  if (lines_.empty()) return fallback;
+  const std::uint64_t line_number = line_for_view_offset(view_offset);
+  for (const ViewLine &line : lines_) {
+    if (line.line_number != line_number) continue;
+    if (line.paragraph_summary.base_direction == kParagraphDirectionLtr)
+      return false;
+    if (line.paragraph_summary.base_direction == kParagraphDirectionRtl)
+      return true;
+    return fallback;
+  }
+  return fallback;
+}
+
 bool LargeDocumentSession::map_view_offset(
     std::size_t view_offset, std::uint64_t *document_offset) const {
   if (document_offset == nullptr || lines_.empty()) return false;

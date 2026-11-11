@@ -19,6 +19,8 @@ enum class ParagraphSummaryKind : std::uint8_t {
   unsupported,
 };
 
+inline constexpr std::uint32_t kParagraphDirectionLtr = 1;
+inline constexpr std::uint32_t kParagraphDirectionRtl = 2;
 inline constexpr std::size_t kParagraphSummaryCodepointLimit = 64;
 
 /* Source facts for renderer paths that can prove bounded layout safe. The
@@ -108,9 +110,9 @@ class ParagraphSummaryBuilder final {
         u_charDirection(static_cast<UChar32>(codepoint));
     std::uint32_t next_direction = 0;
     if (bidi == U_LEFT_TO_RIGHT)
-      next_direction = 1;
+      next_direction = kParagraphDirectionLtr;
     else if (bidi == U_RIGHT_TO_LEFT || bidi == U_RIGHT_TO_LEFT_ARABIC)
-      next_direction = 2;
+      next_direction = kParagraphDirectionRtl;
     if (next_direction != 0) {
       if (base_direction_ == 0) {
         base_direction_ = next_direction;
@@ -166,7 +168,7 @@ class ParagraphSummaryBuilder final {
         base_direction_supported_ ? base_direction_ : 0;
     if (ascii_candidate_) {
       summary.kind = ParagraphSummaryKind::simple_ltr_ascii;
-      summary.base_direction = 1;
+      summary.base_direction = kParagraphDirectionLtr;
       summary.printable_ascii_characters = printable_ascii_characters_;
     } else if (unicode_candidate_ && direction_ != 0 && script_tag_ != 0 &&
                codepoint_count_ != 0) {
@@ -202,12 +204,12 @@ class ParagraphSummaryBuilder final {
     }
     if (is_latin_letter(codepoint)) {
       if (base_direction_ == 0) {
-        base_direction_ = 1;
+        base_direction_ = kParagraphDirectionLtr;
         first_strong_byte_offset_ = byte_offset;
       }
-      if (direction_ != 0 && direction_ != 1)
+      if (direction_ != 0 && direction_ != kParagraphDirectionLtr)
         unicode_candidate_ = false;
-      direction_ = 1;
+      direction_ = kParagraphDirectionLtr;
       constexpr std::uint32_t kLatinScriptTag = 0x4c61746e;  // Latn
       if (script_tag_ != 0 && script_tag_ != kLatinScriptTag)
         unicode_candidate_ = false;
