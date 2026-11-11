@@ -47,6 +47,7 @@ SourceError LargeDocumentSource::process_replace_request(
   switch (completion->edit.result) {
   case EditResult::applied: {
     document_revision_ = completion->edit.document_revision;
+    clear_bidi_analysis_cache();
     const auto index_started = std::chrono::steady_clock::now();
     if (oversized_plan == OversizedEditPlan::flat_content) {
       error = repair_flat_oversized_line_edit(oversized_line,

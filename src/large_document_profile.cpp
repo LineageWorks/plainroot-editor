@@ -15,6 +15,7 @@ void log_large_document_memory_profile(
       "sparse_index_capacity_bytes=%zu inserted_text_capacity_bytes=%zu "
       "piece_descriptor_capacity_bytes=%zu history_capacity_bytes=%zu "
       "viewport_line_storage_capacity_bytes=%zu "
+      "viewport_bidi_run_capacity_bytes=%zu "
       "viewport_line_text_capacity_bytes=%zu "
       "viewport_shaping_context_capacity_bytes=%zu "
       "viewport_text_capacity_bytes=%zu "
@@ -25,6 +26,7 @@ void log_large_document_memory_profile(
       profile.inserted_text_capacity_bytes,
       profile.piece_descriptor_capacity_bytes, profile.history_capacity_bytes,
       profile.viewport_line_storage_capacity_bytes,
+      profile.viewport_bidi_run_capacity_bytes,
       profile.viewport_line_text_capacity_bytes,
       profile.viewport_shaping_context_capacity_bytes,
       profile.viewport_text_capacity_bytes,

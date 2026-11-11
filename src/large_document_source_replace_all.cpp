@@ -100,6 +100,7 @@ SourceError LargeDocumentSource::process_replace_all_request(
 
   if (completion->edit.no_op) return SourceError::none;
   document_revision_ = completion->edit.document_revision;
+  clear_bidi_analysis_cache();
   const SourceError index_error = reset_index_after_revert();
   if (index_error != SourceError::none) return index_error;
 

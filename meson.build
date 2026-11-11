@@ -59,10 +59,11 @@ if get_option('build_large_document_prototype')
   large_document_icu_uc_dep = dependency('icu-uc', version: '>= 60.0')
   large_document_render_dep = dependency(
     'plainroot-render',
-    version: '>= 0.14.0',
+    version: '>= 0.16.0',
   )
   large_document_dependencies = [
     core_dep,
+    large_document_render_dep,
     prototype_threads_dep,
     large_document_icu_dep,
     large_document_icu_uc_dep,
@@ -98,6 +99,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_cancel.cpp',
     'src/large_document_source_search.cpp',
     'src/large_document_source_replace_all.cpp',
+    'src/large_document_source_bidi.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_source_window.cpp',
     'src/large_document_piece_table_prototype.cpp',
@@ -199,6 +201,22 @@ if get_option('build_large_document_prototype')
   test(
     'large-document editable source contract',
     large_document_editable_source_test,
+    args: [meson.current_build_dir()],
+    timeout: 30,
+  )
+
+  large_document_source_bidi_test = executable(
+    'plainroot-editor-large-document-source-bidi-test',
+    large_document_source_files + [
+      'tests/large_document_source_bidi_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document source-resolved mixed-script windows',
+    large_document_source_bidi_test,
     args: [meson.current_build_dir()],
     timeout: 30,
   )

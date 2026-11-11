@@ -16,7 +16,10 @@ LargeDocumentSource::LargeDocumentSource(std::string path, Wakeup wakeup,
                                          void *wakeup_data)
     : path_(std::move(path)), wakeup_(wakeup), wakeup_data_(wakeup_data) {}
 
-LargeDocumentSource::~LargeDocumentSource() { stop(); }
+LargeDocumentSource::~LargeDocumentSource() {
+  stop();
+  clear_bidi_analysis_cache();
+}
 
 bool LargeDocumentSource::start() {
   std::lock_guard lock(mutex_);
@@ -514,6 +517,7 @@ void LargeDocumentSource::worker_main() {
           switch (completion.edit.result) {
           case EditResult::applied:
             document_revision_ = completion.edit.document_revision;
+            clear_bidi_analysis_cache();
             if (request.kind == Request::Kind::revert) {
               completion.error = reset_index_after_revert();
             } else if (request.kind == Request::Kind::undo ||

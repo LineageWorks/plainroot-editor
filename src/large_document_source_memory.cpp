@@ -9,6 +9,7 @@ LargeDocumentMemoryProfile LargeDocumentSource::memory_profile() const {
   LargeDocumentMemoryProfile profile;
   profile.path_string_capacity_bytes = path_.capacity() + saved_path_.capacity();
   profile.sparse_index_capacity_bytes = index_storage_bytes();
+  profile.bidi_analysis_capacity_bytes = bidi_cache_capacity_bytes_;
   if (editable_ != nullptr) {
     const LargeDocumentMemoryProfile table_profile = editable_->memory_profile();
     profile.inserted_text_capacity_bytes =
