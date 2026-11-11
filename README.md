@@ -228,6 +228,23 @@ runs. To require the real-window profile to wait for indexing and assert that
 the active line's source-resolved runs reached the text-area V4 summary, also
 set `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1`; this requires mixed
 script mode and allows up to five minutes for the full run on slower systems.
+To verify early editing and continued indexing, set
+`PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1` and
+`PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1`. The first setting requires
+the line window to be requested before indexing finishes; the second keeps the
+editor open after save/conflict checks and verifies the index reaches the exact
+document byte count and line count after the edit. Example 256 MiB run:
+
+```sh
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1 \
+PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_DIR=build/large-document-measurements/line-window-early-index-complete-256m \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
+```
+
 Set `PLAINROOT_EDITOR_BINARY` to select a different editor executable; the
 profile summary records the resolved path. For a 30-run 256 MiB check against
 the staged editor and libraries, run from the workspace root:

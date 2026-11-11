@@ -13,6 +13,7 @@ PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
+WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
@@ -29,7 +30,8 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
-      ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ]]; then
+      ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
+      ! "$WAIT_FOR_INDEX" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
   exit 2
 fi
@@ -101,6 +103,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
       "$EDITOR" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
@@ -161,6 +164,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
+  if [[ "$WAIT_FOR_INDEX" == 1 ]] && ! rg -q -F \
+      'step=index-after-edit success=1' "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not complete indexing after edits and saves\n' \
+      "$run" >&2
+    exit 1
+  fi
   if ! python3 - "$FIXTURE" "$working_file" "$insert_at" <<'PY'
 import sys
 from pathlib import Path
@@ -206,7 +216,7 @@ done
 
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
-    "$REQUIRE_SOURCE_BIDI" <<'PY'
+    "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" <<'PY'
 import csv
 import re
 import sys
@@ -219,6 +229,7 @@ memory_path = Path(sys.argv[4])
 process_memory_path = Path(sys.argv[6])
 process_memory_summary_path = Path(sys.argv[7])
 require_source_bidi = sys.argv[8] == "1"
+wait_for_index = sys.argv[9] == "1"
 step_names = [
     "enter",
     "right",
@@ -233,11 +244,13 @@ step_names = [
 if require_source_bidi:
     step_names.append("window-visible")
     step_names.append("input-during-bidi")
+if wait_for_index:
+    step_names.append("index-after-edit")
 steps = {
     name: [] for name in step_names
 }
 pattern = re.compile(
-    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi) "
+    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):

@@ -753,6 +753,8 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile save-memory "
                  "stage=overwrite event=complete\n");
+    if (opened.profile_line_window_wait_for_index)
+      begin_action();
     opened.profile_line_window_phase = Phase::waiting_for_save_probe_report;
     const auto report = [](void* user_data,
                            const LargeDocumentSaveResponsivenessProbe::Stats& stats) {
@@ -768,6 +770,36 @@ void EditorUi::update_large_document_line_window_profile(
 
   case Phase::waiting_for_save_probe_report:
     return;
+
+  case Phase::waiting_for_index_completion: {
+    const auto progress = session.progress();
+    if (progress.failed) {
+      fail("index_failed_after_edit_and_save");
+      return;
+    }
+    if (!progress.index_complete)
+      return;
+    if (!progress.size_known || !progress.line_count_exact ||
+        progress.bytes_scanned != progress.source_size_bytes) {
+      fail("index_completion_metrics_inconsistent_after_edit_and_save");
+      return;
+    }
+    log_step("index-after-edit", progress.bytes_scanned);
+    opened.profile_line_window_phase = Phase::complete;
+    opened.profile_line_window_started_at.reset();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile success=1 "
+                 "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
+                 "enter_guard=1 shift_enter_guard=1 save_responsiveness=1 "
+                 "index_complete_after_edit=1 bytes_scanned=%llu "
+                 "source_bytes=%llu lines=%llu\n",
+                 static_cast<unsigned long long>(progress.bytes_scanned),
+                 static_cast<unsigned long long>(progress.source_size_bytes),
+                 static_cast<unsigned long long>(progress.known_line_starts));
+    plainroot_toolkit_application_quit(application_);
+    return;
+  }
 
   case Phase::complete:
   case Phase::failed:

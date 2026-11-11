@@ -46,6 +46,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_conflict,
   waiting_for_overwrite,
   waiting_for_save_probe_report,
+  waiting_for_index_completion,
   complete,
   failed,
 };
@@ -182,6 +183,7 @@ class EditorUi final {
     std::size_t profile_line_window_expected_cursor = 0;
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
+    bool profile_line_window_wait_for_index = false;
     bool profile_line_window_source_bidi_summary_installed = false;
     bool profile_line_window_visible_reported = false;
     bool profile_line_window_bidi_input_checked = false;
