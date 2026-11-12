@@ -1,3 +1,4 @@
+#include "large_document_profile.hpp"
 #include "large_document_source_prototype.hpp"
 
 #include "large_document_piece_table_prototype.hpp"
@@ -153,6 +154,19 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
         *cancelled = true;
       clear_bidi_analysis_cache();
       return false;
+    }
+    if (large_document_profile_enabled()) {
+      std::fprintf(
+          stderr,
+          "plainroot-editor-large-profile op=source-bidi-index "
+          "line=%llu direction=%u bytes_scanned=%llu "
+          "bytes_read=%llu index_capacity_bytes=%llu\n",
+          static_cast<unsigned long long>(line->line_number),
+          options.paragraph_direction,
+          static_cast<unsigned long long>(metrics.source_bytes_scanned),
+          static_cast<unsigned long long>(metrics.source_bytes_read),
+          static_cast<unsigned long long>(
+              metrics.retained_index_capacity_bytes));
     }
     bidi_cache_capacity_bytes_ =
         static_cast<std::size_t>(metrics.retained_index_capacity_bytes);

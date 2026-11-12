@@ -43,6 +43,7 @@ bool write_mixed_line_fixture(const std::filesystem::path &path,
   if (mixed_offset == nullptr)
     return false;
   constexpr std::uint64_t document_bytes = 256 * 1024 * 1024;
+  constexpr std::uint64_t first_strong_offset = document_bytes / 2;
   constexpr std::size_t chunk_bytes = 64 * 1024;
   std::string pattern = "abc \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 xyz 123";
   if (pattern.size() > 32)
@@ -56,7 +57,16 @@ bool write_mixed_line_fixture(const std::filesystem::path &path,
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output)
     return false;
-  for (std::uint64_t written = 0; written < document_bytes;
+  std::array<char, chunk_bytes> weak_prefix{};
+  weak_prefix.fill('1');
+  for (std::uint64_t written = 0; written < first_strong_offset;
+       written += weak_prefix.size()) {
+    output.write(weak_prefix.data(),
+                 static_cast<std::streamsize>(weak_prefix.size()));
+    if (!output)
+      return false;
+  }
+  for (std::uint64_t written = first_strong_offset; written < document_bytes;
        written += chunk.size()) {
     output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
     if (!output)
@@ -65,7 +75,7 @@ bool write_mixed_line_fixture(const std::filesystem::path &path,
   output.close();
   if (!output)
     return false;
-  *mixed_offset = document_bytes / 2;
+  *mixed_offset = first_strong_offset;
   return true;
 }
 
@@ -217,6 +227,9 @@ int main(int argc, char **argv) {
              "worker resolves source bidi runs for the long paragraph") ||
       !check(line.source_bidi_paragraph_level == 0,
              "retains the paragraph base direction") ||
+      !check(line.paragraph_summary.base_direction ==
+                 plainroot::editor::prototype::kParagraphDirectionLtr,
+             "indexes paragraph direction before the first strong character") ||
       !check(has_rtl_run,
              "resolves mixed-script runs at a distant 256 MiB viewport") ||
       !check(runs_cover_window(line),
