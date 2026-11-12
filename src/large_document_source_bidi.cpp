@@ -124,8 +124,18 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
     options.source.byte_length = line->byte_length;
     options.source.identity = 1;
     options.source.revision = document_revision_;
-    options.paragraph_direction =
-        PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_AUTO;
+    const std::uint32_t indexed_base_direction =
+        line->paragraph_summary.base_direction;
+    if (indexed_base_direction == kParagraphDirectionLtr) {
+      options.paragraph_direction =
+          PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_LTR;
+    } else if (indexed_base_direction == kParagraphDirectionRtl) {
+      options.paragraph_direction =
+          PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_RTL;
+    } else {
+      options.paragraph_direction =
+          PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_AUTO;
+    }
     bidi_cache_analysis_ =
         plainroot_render_text_bidi_source_analysis_create_v1(&options);
 
