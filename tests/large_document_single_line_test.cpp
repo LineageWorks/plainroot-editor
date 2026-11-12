@@ -127,6 +127,7 @@ bool files_equal_bounded(const std::filesystem::path& left_path,
   if (!left || !right) return false;
   std::array<char, kChunkBytes> left_chunk{};
   std::array<char, kChunkBytes> right_chunk{};
+  std::uint64_t compared_bytes = 0;
   while (true) {
     left.read(left_chunk.data(),
               static_cast<std::streamsize>(left_chunk.size()));
@@ -134,12 +135,30 @@ bool files_equal_bounded(const std::filesystem::path& left_path,
                static_cast<std::streamsize>(right_chunk.size()));
     const std::streamsize left_count = left.gcount();
     const std::streamsize right_count = right.gcount();
-    if (left_count != right_count ||
-        !std::equal(left_chunk.begin(), left_chunk.begin() + left_count,
-                    right_chunk.begin()))
+    if (left_count != right_count) {
+      std::cerr << "FAIL: selection export length differs at byte "
+                << compared_bytes << " (source chunk=" << left_count
+                << ", export chunk=" << right_count << ")\n";
       return false;
+    }
+    for (std::streamsize index = 0; index < left_count; ++index) {
+      if (left_chunk[static_cast<std::size_t>(index)] !=
+          right_chunk[static_cast<std::size_t>(index)]) {
+        std::cerr << "FAIL: selection export first differs at byte "
+                  << compared_bytes + static_cast<std::uint64_t>(index)
+                  << " (source="
+                  << static_cast<unsigned>(static_cast<unsigned char>(
+                         left_chunk[static_cast<std::size_t>(index)]))
+                  << ", export="
+                  << static_cast<unsigned>(static_cast<unsigned char>(
+                         right_chunk[static_cast<std::size_t>(index)]))
+                  << ")\n";
+        return false;
+      }
+    }
     if (left_count == 0) return left.eof() && right.eof();
     if (left.bad() || right.bad()) return false;
+    compared_bytes += static_cast<std::uint64_t>(left_count);
   }
 }
 
