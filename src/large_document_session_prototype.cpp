@@ -692,6 +692,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             visible->source_bidi_visual_runs =
                 std::move(refined->source_bidi_visual_runs);
             update->viewport_changed = true;
+            if (large_document_profile_enabled())
+              log_large_document_memory_profile(
+                  "source-bidi-complete", memory_profile());
           }
         }
       }

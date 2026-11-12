@@ -195,18 +195,6 @@ def main() -> int:
         print(f"save memory sampler: {error}", file=sys.stderr)
         return 1
 
-    missing = [
-        stage for stage in EXPECTED
-        if stage not in phases or phases[stage]["private_end"] is None
-    ]
-    if missing:
-        print(
-            "save memory sampler: missing completed phase(s): "
-            + ", ".join(missing),
-            file=sys.stderr,
-        )
-        return 1
-
     if args.process_output is not None:
         if not process_samples:
             print("save memory sampler: no process-wide samples collected", file=sys.stderr)
@@ -218,6 +206,18 @@ def main() -> int:
             f"process_memory_samples={len(process_samples)} "
             f"summary={summary_path}"
         )
+
+    missing = [
+        stage for stage in EXPECTED
+        if stage not in phases or phases[stage]["private_end"] is None
+    ]
+    if missing:
+        print(
+            "save memory sampler: missing completed phase(s): "
+            + ", ".join(missing),
+            file=sys.stderr,
+        )
+        return 1
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", newline="") as output:

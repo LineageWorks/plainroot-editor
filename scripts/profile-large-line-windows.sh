@@ -14,6 +14,7 @@ PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
+MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
 EDITABLE_WINDOW_BYTES=6144
@@ -31,12 +32,17 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
-      ! "$WAIT_FOR_INDEX" =~ ^[01]$ ]]; then
+      ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
+      ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
   exit 2
 fi
 if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
   printf 'error: source-bidi validation requires a mixed-script fixture\n' >&2
+  exit 2
+fi
+if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$REQUIRE_EARLY_INDEX" == 1 ]]; then
+  printf 'error: source-bidi validation waits for complete indexing; disable the early-index gate\n' >&2
   exit 2
 fi
 if ! awk -v interval="$SAMPLE_INTERVAL_MS" \
@@ -97,13 +103,21 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   run_memory="$LOG_DIR/run-$run.memory.tsv"
   run_process_memory="$LOG_DIR/run-$run.process-memory.tsv"
   insert_at=$((7 + EDITABLE_WINDOW_BYTES / 2 + 4))
-  cp -- "$FIXTURE" "$working_file"
+  # Each run uses a private path; the atomic save replaces that path rather
+  # than modifying the shared fixture, so link its immutable blocks when the
+  # filesystem allows it and avoid another full-size copy.
+  if ! ln -- "$FIXTURE" "$working_file" 2>/dev/null; then
+    cp -- "$FIXTURE" "$working_file"
+  fi
   printf 'external save target\n' >"$save_as_target"
   env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
+      PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
+      PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
       "$EDITOR" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
@@ -216,7 +230,7 @@ done
 
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
-    "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" <<'PY'
+    "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" <<'PY'
 import csv
 import re
 import sys
@@ -230,6 +244,7 @@ process_memory_path = Path(sys.argv[6])
 process_memory_summary_path = Path(sys.argv[7])
 require_source_bidi = sys.argv[8] == "1"
 wait_for_index = sys.argv[9] == "1"
+require_memory_baseline = sys.argv[10] == "1"
 step_names = [
     "enter",
     "right",
@@ -311,6 +326,99 @@ print(
     f"raw_samples={len(process_samples)} "
     "scope=periodic_samples_may_miss_short_private_or_pss_peaks"
 )
+if require_memory_baseline:
+    baseline_private = []
+    for run in range(1, run_count + 1):
+        log_text = (log_dir / f"run-{run}.log").read_text()
+        match = re.search(
+            r"op=process-memory stage=empty-editor-baseline "
+            r"rss_kib=(\d+) pss_kib=(\d+) private_kib=(\d+) "
+            r"vmhwm_kib=(\d+) success=1",
+            log_text,
+        )
+        if match is None:
+            print(
+                f"error: run={run} has no valid empty-editor memory baseline",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        baseline_private.append(int(match.group(3)))
+    peak_private = [int(row["private_peak_kib"]) for row in process_summaries]
+    private_deltas = sorted(
+        max(0, peak - baseline)
+        for peak, baseline in zip(peak_private, baseline_private)
+    )
+    baseline_private.sort()
+
+    def memory_percentile(values: list[int], percentile: int) -> int:
+        index = max(0, (len(values) * percentile + 99) // 100 - 1)
+        return values[index]
+
+    print(
+        f"empty_editor_private_baseline_kib runs={run_count} "
+        f"p50={memory_percentile(baseline_private, 50)} "
+        f"p95={memory_percentile(baseline_private, 95)} "
+        f"max={baseline_private[-1]}"
+    )
+    print(
+        f"per_document_private_peak_delta_kib runs={run_count} "
+        f"p50={memory_percentile(private_deltas, 50)} "
+        f"p95={memory_percentile(private_deltas, 95)} "
+        f"max={private_deltas[-1]} target_kib=65536 "
+        f"target_pass={int(private_deltas[-1] <= 65536)}"
+    )
+if wait_for_index or require_source_bidi:
+    retained_stage = (
+        "source-bidi-complete" if require_source_bidi else "index-complete"
+    )
+    retained_fields = (
+        "total_capacity_bytes",
+        "sparse_index_capacity_bytes",
+        "bidi_analysis_capacity_bytes",
+        "inserted_text_capacity_bytes",
+        "piece_descriptor_capacity_bytes",
+        "history_capacity_bytes",
+        "viewport_line_storage_capacity_bytes",
+        "viewport_bidi_run_capacity_bytes",
+        "viewport_line_text_capacity_bytes",
+        "viewport_shaping_context_capacity_bytes",
+        "viewport_text_capacity_bytes",
+        "pending_edit_text_capacity_bytes",
+    )
+    retained_rows = []
+    for run in range(1, run_count + 1):
+        log_text = (log_dir / f"run-{run}.log").read_text()
+        matches = re.findall(
+            rf"op=retained-memory stage={retained_stage} ([^\n]+)", log_text
+        )
+        if len(matches) != 1:
+            print(
+                f"error: run={run} has no unique {retained_stage} retained-memory profile",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        fields = dict(re.findall(r"([a-z_]+)=(\d+)", matches[0]))
+        if any(name not in fields for name in retained_fields):
+            print(
+                f"error: run={run} final retained-memory profile is incomplete",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        retained_rows.append(
+            {name: int(fields[name]) for name in retained_fields}
+        )
+    for field in retained_fields:
+        values = sorted(row[field] for row in retained_rows)
+
+        def retained_percentile(percentile: int) -> int:
+            index = max(0, (len(values) * percentile + 99) // 100 - 1)
+            return values[index]
+
+        print(
+            f"tracked_editor_capacity_bytes field={field} runs={len(values)} "
+            f"p50={retained_percentile(50)} p95={retained_percentile(95)} "
+            f"p99={retained_percentile(99)} max={values[-1]}"
+        )
 for step, durations in steps.items():
     if len(durations) != run_count:
         print(

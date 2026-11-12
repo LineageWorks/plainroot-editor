@@ -1,6 +1,10 @@
 #include "editor_initial_open.hpp"
 
 #include "editor_ui.hpp"
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+#include "editor_process_memory.hpp"
+#include "large_document_profile.hpp"
+#endif
 
 #include <chrono>
 #include <cstdint>
@@ -130,6 +134,10 @@ void EditorInitialOpen::join() {
 
 void EditorInitialOpen::perform_open(State& state) {
   if (state.profile) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (prototype::large_document_profile_memory_baseline())
+      detail::log_process_memory("empty-editor-baseline");
+#endif
     state.open_requested = true;
     state.frame_sequence_before_open =
         plainroot_toolkit_window_last_frame_sequence_v1(state.window);

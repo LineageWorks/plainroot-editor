@@ -716,6 +716,20 @@ void EditorUi::dispatch_large_document_completions() {
       sync_large_document_text_area();
       set_status(_("The latest document change could not be recorded."));
     }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+    if (update.save_finished && prototype::large_document_profile_enabled()) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=save-result "
+                   "result=%u committed=%u conflict=%u source_changed=%u "
+                   "dirty=%u path=%s\n",
+                   static_cast<unsigned>(update.save_result),
+                   update.operation_succeeded ? 1U : 0U,
+                   update.save_conflict ? 1U : 0U,
+                   update.source_changed ? 1U : 0U,
+                   session->dirty() ? 1U : 0U,
+                   opened->pending_large_save_path.c_str());
+    }
+#endif
     if (update.save_finished && update.save_conflict) {
       const std::string conflict_path =
           std::move(opened->pending_large_save_path);

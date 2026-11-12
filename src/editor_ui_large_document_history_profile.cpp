@@ -1,13 +1,10 @@
 #include "editor_ui.hpp"
+#include "editor_process_memory.hpp"
 #include "large_document_profile.hpp"
 
 #include <plainroot/ui/widgets.h>
 
-#include <charconv>
 #include <cstdio>
-#include <fstream>
-#include <string>
-#include <system_error>
 
 namespace plainroot::editor {
 namespace {
@@ -42,47 +39,8 @@ const char *memory_stage(Phase phase) {
   return "history-unknown";
 }
 
-bool read_kib_field(const char *path, const char *field,
-                    std::uint64_t *value) {
-  if (path == nullptr || field == nullptr || value == nullptr) return false;
-  std::ifstream input(path);
-  std::string line;
-  while (std::getline(input, line)) {
-    if (line.compare(0, std::char_traits<char>::length(field), field) != 0)
-      continue;
-    const auto begin = line.find_first_of("0123456789");
-    if (begin == std::string::npos) return false;
-    const auto end = line.find_first_not_of("0123456789", begin);
-    const auto parsed = std::from_chars(
-        line.data() + begin,
-        line.data() + (end == std::string::npos ? line.size() : end), *value);
-    return parsed.ec == std::errc{};
-  }
-  return false;
-}
-
 void report_process_memory(const char *stage) {
-  std::uint64_t rss = 0;
-  std::uint64_t pss = 0;
-  std::uint64_t private_clean = 0;
-  std::uint64_t private_dirty = 0;
-  std::uint64_t peak_rss = 0;
-  const bool valid =
-      read_kib_field("/proc/self/smaps_rollup", "Rss:", &rss) &&
-      read_kib_field("/proc/self/smaps_rollup", "Pss:", &pss) &&
-      read_kib_field("/proc/self/smaps_rollup", "Private_Clean:",
-                     &private_clean) &&
-      read_kib_field("/proc/self/smaps_rollup", "Private_Dirty:",
-                     &private_dirty) &&
-      read_kib_field("/proc/self/status", "VmHWM:", &peak_rss);
-  std::fprintf(stderr,
-               "plainroot-editor-large-profile op=history-process-memory "
-               "stage=%s rss_kib=%llu pss_kib=%llu private_kib=%llu "
-               "vmhwm_kib=%llu success=%u\n",
-               stage, static_cast<unsigned long long>(rss),
-               static_cast<unsigned long long>(pss),
-               static_cast<unsigned long long>(private_clean + private_dirty),
-               static_cast<unsigned long long>(peak_rss), valid ? 1U : 0U);
+  detail::log_process_memory(stage);
 }
 
 }  // namespace

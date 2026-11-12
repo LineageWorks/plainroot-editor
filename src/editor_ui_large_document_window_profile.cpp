@@ -745,6 +745,27 @@ void EditorUi::update_large_document_line_window_profile(
             session, opened.profile_line_window_expected_view) ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
         selection.cursor != opened.profile_line_window_expected_cursor) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile overwrite-state "
+                   "dirty=%u pending_overwrite=%u document_path_matches=%u "
+                   "window_active=%u view_matches=%u anchor=%zu cursor=%zu "
+                   "expected_cursor=%zu\n",
+                   session.dirty() ? 1U : 0U,
+                   opened.pending_overwrite_path.empty() ? 0U : 1U,
+                   document_->path() == opened.profile_line_window_save_as_path
+                       ? 1U
+                       : 0U,
+                   session.line_window_active_at(
+                       opened.profile_line_window_row_start)
+                       ? 1U
+                       : 0U,
+                   viewport_matches_profile_snapshot(
+                       session, opened.profile_line_window_expected_view)
+                       ? 1U
+                       : 0U,
+                   selection.anchor, selection.cursor,
+                   opened.profile_line_window_expected_cursor);
       fail("explicit_overwrite_state_mismatch");
       return;
     }

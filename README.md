@@ -233,7 +233,22 @@ To verify early editing and continued indexing, set
 `PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1`. The first setting requires
 the line window to be requested before indexing finishes; the second keeps the
 editor open after save/conflict checks and verifies the index reaches the exact
-document byte count and line count after the edit. Example 256 MiB run:
+document byte count and line count after the edit. Set
+`PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE=1` to defer opening until the
+toolkit window is ready, capture the initialized empty-editor private-memory
+baseline immediately before opening, and report the sampled per-document peak
+delta against the provisional 64 MiB budget. When waiting for indexing, the
+summary also reports final retained capacities, including the source-bidi
+analysis cache. Periodic process samples can still miss short-lived private
+memory peaks.
+
+The source-bidi profile is separate: set
+`PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1` with mixed-script mode.
+It waits for whole-paragraph indexing before requesting the editable window,
+so do not combine it with `PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1`. Its
+summary reports retained memory after the bidi result reaches the text area.
+
+Example 256 MiB non-bidi run:
 
 ```sh
 PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1 \
@@ -241,6 +256,8 @@ PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
 PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1 \
 PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1 \
 PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE=1 \
+PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS=5 \
 PLAINROOT_LINE_WINDOW_PROFILE_DIR=build/large-document-measurements/line-window-early-index-complete-256m \
   just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
 ```
