@@ -494,14 +494,14 @@ response_max = responsiveness[-1]
 target_pass = response_p95 <= 16.7 and response_p99 <= 33.4
 print(
     f"save_event_loop_callback_latency samples={len(responsiveness)} "
-    f"probe_interval_ms=250 p50_ms={response_percentile(50):.3f} "
+    f"probe_interval_ms=25 p50_ms={response_percentile(50):.3f} "
     f"p95_ms={response_p95:.3f} p99_ms={response_p99:.3f} "
     f"max_ms={response_max:.3f} tentative_target_p95_ms=16.7 "
     f"tentative_target_p99_ms=33.4 target_pass={int(target_pass)}"
 )
 print(
     "measurement_scope=toolkit_application_post_callback_latency_under_a_"
-    "250ms_probe_that_requests_ui_refresh; this_is_not_physical_input_to_"
+    "25ms_probe_that_requests_ui_refresh; this_is_not_physical_input_to_"
     "present_latency"
 )
 print(f"per_run_logs={log_dir}")

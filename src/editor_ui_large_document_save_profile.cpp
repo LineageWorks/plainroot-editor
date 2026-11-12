@@ -272,6 +272,9 @@ void EditorUi::complete_large_document_save_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile "
                  "wait=index-after-edit started=1\n");
+    if (opened->large_document != nullptr)
+      update_large_document_line_window_profile(*opened,
+                                                *opened->large_document);
     return;
   }
 

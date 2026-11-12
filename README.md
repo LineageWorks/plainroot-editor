@@ -327,6 +327,11 @@ selected profile directory's `runs/` subdirectory, preserving other generated
 measurement fixtures. Successful temporary document copies are removed;
 copies are retained if a run fails.
 
+During same-path save, conflict, and overwrite, the profile posts a toolkit
+refresh callback every 25 ms and records callback-to-refresh latency. This
+checks that asynchronous file work leaves the event loop responsive; it is not
+a physical input-to-presented-frame measurement.
+
 The `just measure-large-document-memory` runner also records process-wide
 memory from editor launch through indexing and any configured history edits.
 Its `samples.tsv`
