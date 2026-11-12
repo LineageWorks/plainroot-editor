@@ -37,9 +37,11 @@ editing and preview are planned for a later phase.
 - The default editor accepts files up to 64 MiB. An experimental, opt-in large
   document path is available in development builds. It has exercised 256 MiB
   files, including early bounded editing, undo/redo, and asynchronous saving
-  while a long line is still indexing. Its memory, early-index responsiveness,
-  mixed-script long-line, clipboard, and save-conflict evidence is still
-  incomplete, so this work does not change the default file-size limit. See the
+  while a long line is still indexing. Long-line bidi analysis now advances in
+  bounded worker slices and resumes after a newer viewport cancels the current
+  slice. Full interactive latency, process memory, diverse-script continuity,
+  clipboard, and save-conflict acceptance remain incomplete, so this work does
+  not change the default file-size limit. See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
 

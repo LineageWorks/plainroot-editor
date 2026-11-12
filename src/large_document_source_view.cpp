@@ -141,9 +141,11 @@ SourceError LargeDocumentSource::read_view(const Request &request,
               shaping_context_is_complete_paragraph;
           if (request.kind == Request::Kind::source_bidi_refinement) {
             bool bidi_cancelled = false;
+            bool bidi_pending = false;
             (void)resolve_source_bidi_window(&view_line, request.request_id,
-                                             &bidi_cancelled);
+                                             &bidi_cancelled, &bidi_pending);
             view_line.source_bidi_analysis_cancelled = bidi_cancelled;
+            completion->source_bidi_refinement_pending = bidi_pending;
           } else if (needs_source_bidi_refinement(view_line)) {
             completion->source_bidi_refinement_pending = true;
           }

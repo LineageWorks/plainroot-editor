@@ -636,7 +636,31 @@ void LargeDocumentSource::worker_main() {
           completion.source_bidi_refinement_pending = false;
         }
       }
+      bool refinement_requeued = false;
+      if (request.kind == Request::Kind::source_bidi_refinement &&
+          completion.error == SourceError::none &&
+          completion.source_bidi_refinement_pending) {
+        try {
+          std::lock_guard lock(mutex_);
+          if (!stop_requested_ && !worker_done_ &&
+              latest_request_id_.load(std::memory_order_acquire) ==
+                  request.request_id) {
+            requests_.push_back(std::move(request));
+            condition_.notify_all();
+            refinement_requeued = true;
+          }
+        } catch (...) {
+          completion.error = SourceError::out_of_memory;
+          completion.source_bidi_refinement_pending = false;
+        }
+        if (!refinement_requeued && completion.error == SourceError::none) {
+          completion.error = SourceError::cancelled;
+          completion.source_bidi_refinement_pending = false;
+        }
+      }
       state_lock.unlock();
+      if (refinement_requeued)
+        continue;
       complete_request(std::move(completion));
     } else if (should_scan) {
       const auto lock_wait_started = profile_scan

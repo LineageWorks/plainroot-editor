@@ -386,7 +386,7 @@ private:
   std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
   bool resolve_source_bidi_window(ViewLine *line, std::uint64_t request_id,
-                                  bool *cancelled);
+                                  bool *cancelled, bool *pending);
   void clear_bidi_analysis_cache() noexcept;
   static std::uint32_t bidi_source_read_at(
       void *user_data, std::uint64_t identity, std::uint64_t revision,
@@ -457,7 +457,9 @@ private:
   std::uint64_t bidi_cache_line_number_ = 0;
   std::uint64_t bidi_cache_line_offset_ = 0;
   std::uint64_t bidi_cache_line_length_ = 0;
+  std::uint32_t bidi_cache_paragraph_direction_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
+  bool bidi_cache_index_reported_ = false;
   std::atomic<std::uint64_t> bidi_active_request_id_ = 0;
   std::atomic<std::uint64_t> latest_request_id_ = 0;
   std::uint64_t document_revision_ = 1;
