@@ -112,6 +112,10 @@ struct ViewLine final {
   bool source_bidi_window_resolved = false;
   bool source_bidi_analysis_cancelled = false;
   std::uint32_t source_bidi_paragraph_level = 0;
+  bool source_bidi_has_preceding_level = false;
+  std::uint32_t source_bidi_preceding_resolved_level = 0;
+  bool source_bidi_has_following_level = false;
+  std::uint32_t source_bidi_following_resolved_level = 0;
   std::vector<plainroot_render_text_bidi_source_visual_run_v1>
       source_bidi_visual_runs;
 };

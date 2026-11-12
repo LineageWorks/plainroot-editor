@@ -269,7 +269,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
               .count();
     std::vector<plainroot_ui_text_area_paragraph_summary_v3>
         identified_summaries;
-    std::vector<plainroot_ui_text_area_paragraph_summary_v4>
+    std::vector<plainroot_ui_text_area_paragraph_summary_v5>
         source_bidi_summaries;
     identified_summaries.reserve(summaries.size());
     source_bidi_summaries.reserve(summaries.size());
@@ -286,16 +286,26 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
           paragraph_document_bases[index];
       identified_summaries.push_back(identified);
 
-      plainroot_ui_text_area_paragraph_summary_v4 source_bidi{};
+      plainroot_ui_text_area_paragraph_summary_v5 source_bidi{};
       source_bidi.struct_size = sizeof(source_bidi);
-      source_bidi.base = identified;
+      source_bidi.base.struct_size = sizeof(source_bidi.base);
+      source_bidi.base.base = identified;
       const auto *line = summary_lines[index];
       if (line != nullptr && line->source_bidi_window_resolved) {
-        source_bidi.source_window_byte_offset = line->window_offset;
-        source_bidi.visual_runs = line->source_bidi_visual_runs.data();
-        source_bidi.visual_run_count =
+        source_bidi.base.source_window_byte_offset = line->window_offset;
+        source_bidi.base.visual_runs =
+            line->source_bidi_visual_runs.data();
+        source_bidi.base.visual_run_count =
             line->source_bidi_visual_runs.size();
-        source_bidi.output_budget_bytes = 8 * 1024 * 1024;
+        source_bidi.base.output_budget_bytes = 8 * 1024 * 1024;
+        source_bidi.has_preceding_level =
+            line->source_bidi_has_preceding_level ? 1U : 0U;
+        source_bidi.preceding_resolved_level =
+            line->source_bidi_preceding_resolved_level;
+        source_bidi.has_following_level =
+            line->source_bidi_has_following_level ? 1U : 0U;
+        source_bidi.following_resolved_level =
+            line->source_bidi_following_resolved_level;
         has_source_bidi_summaries = true;
         if (profile_document != nullptr &&
             profile_document->profile_line_window_enabled &&
@@ -310,7 +320,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         ? plainroot_ui_widget_set_text_v1(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
         : has_source_bidi_summaries
-              ? plainroot_ui_text_area_set_text_with_paragraph_summaries_v4(
+              ? plainroot_ui_text_area_set_text_with_paragraph_summaries_v5(
                     text_area_, text.data(),
                     static_cast<std::uint32_t>(text.size()),
                     source_bidi_summaries.data(),

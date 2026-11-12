@@ -258,7 +258,7 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       }
       completion->lines.push_back(
           {line_number, byte_offset, 0, true, {}, false, 0, {}, {}, 0,
-           false, false, false, 0, {}});
+           false, false, false, 0, false, 0, false, 0, {}});
       break;
     }
 
@@ -270,7 +270,8 @@ SourceError LargeDocumentSource::read_view(const Request &request,
       current_bytes += text.size();
       completion->lines.push_back(
           {line_number, byte_offset, line_byte_length, oversized,
-           std::move(text), false, 0, {}, {}, 0, false, false, false, 0, {}});
+           std::move(text), false, 0, {}, {}, 0, false, false, false, 0,
+           false, 0, false, 0, {}});
       if (request.window_line == line_number && !oversized)
         window_found = true;
     }

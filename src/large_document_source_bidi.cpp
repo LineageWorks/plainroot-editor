@@ -262,6 +262,20 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
       window_metrics.item_count > line->utf8.size())
     return false;
 
+  plainroot_render_text_bidi_source_window_edges_v1 edges{};
+  edges.struct_size = sizeof(edges);
+  if (!plainroot_render_text_bidi_source_analysis_resolve_window_edges_v1(
+          bidi_cache_analysis_, 1, document_revision_, line->window_offset,
+          line->utf8.size(), &edges))
+    return false;
+  if (edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_CANCELLED) {
+    if (cancelled != nullptr) *cancelled = true;
+    return false;
+  }
+  if (edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_CHANGED ||
+      edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_STALE)
+    return false;
+
   const std::size_t run_count =
       plainroot_render_text_bidi_source_window_visual_run_count_v1(
           window.get());
@@ -285,6 +299,20 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
   }
 
   line->source_bidi_paragraph_level = window_metrics.paragraph_level;
+  line->source_bidi_has_preceding_level =
+      edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK &&
+      edges.has_preceding_level != 0;
+  line->source_bidi_preceding_resolved_level =
+      line->source_bidi_has_preceding_level
+          ? edges.preceding_resolved_level
+          : 0;
+  line->source_bidi_has_following_level =
+      edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK &&
+      edges.has_following_level != 0;
+  line->source_bidi_following_resolved_level =
+      line->source_bidi_has_following_level
+          ? edges.following_resolved_level
+          : 0;
   line->source_bidi_window_resolved = true;
   return true;
 }
