@@ -3,6 +3,7 @@
 #include "large_document_profile.hpp"
 #include "large_document_piece_table_prototype.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <thread>
 #include <utility>
@@ -228,8 +229,10 @@ RequestStatus LargeDocumentSource::queue_request(Request request,
   if (next_request_id_ == std::numeric_limits<std::uint64_t>::max())
     return RequestStatus::invalid_argument;
 
-  if (large_document_profile_enabled())
+  if (large_document_profile_enabled()) {
     request.profile_queued_at = std::chrono::steady_clock::now();
+    request.profile_request_started_at = request.profile_queued_at;
+  }
   const std::uint64_t id = next_request_id_;
   request.request_id = id;
   try {
@@ -397,9 +400,13 @@ void LargeDocumentSource::worker_main() {
           active_stream_sink_ = request.stream_sink;
           active_stream_request_id_ = request.request_id;
         }
-        if (large_document_profile_enabled())
+        if (large_document_profile_enabled()) {
           request.profile_worker_started_at =
               std::chrono::steady_clock::now();
+          if (request.profile_request_started_at.time_since_epoch().count() ==
+              0)
+            request.profile_request_started_at = request.profile_queued_at;
+        }
         if (request.kind == Request::Kind::find_next ||
             request.kind == Request::Kind::replace_all) {
           active_find_request_id_ = request.request_id;
@@ -456,6 +463,8 @@ void LargeDocumentSource::worker_main() {
       completion.document_revision = request.document_revision;
       completion.first_line = request.first_line;
       completion.profile_queued_at = request.profile_queued_at;
+      completion.profile_request_started_at =
+          request.profile_request_started_at;
       completion.profile_worker_started_at =
           request.profile_worker_started_at;
       try {
@@ -607,6 +616,65 @@ void LargeDocumentSource::worker_main() {
       if (completion.error == SourceError::source_changed)
         publish_failure(SourceError::source_changed, completion.native_error);
 
+      if (profile_scan &&
+          request.kind == Request::Kind::source_bidi_refinement &&
+          bidi_cache_analysis_ != nullptr) {
+        if (bidi_profile_started_at_.time_since_epoch().count() == 0)
+          bidi_profile_started_at_ = request.profile_request_started_at;
+        if (request.profile_queued_at.time_since_epoch().count() != 0 &&
+            request.profile_worker_started_at >= request.profile_queued_at) {
+          const auto queue_wait_ns = static_cast<std::uint64_t>(
+              std::chrono::duration_cast<std::chrono::nanoseconds>(
+                  request.profile_worker_started_at - request.profile_queued_at)
+                  .count());
+          bidi_profile_queue_wait_ns_ += queue_wait_ns;
+          bidi_profile_max_queue_wait_ns_ =
+              std::max(bidi_profile_max_queue_wait_ns_, queue_wait_ns);
+        }
+        if (bidi_profile_analysis_complete_ &&
+            !bidi_profile_reported_ && completion.error == SourceError::none) {
+          const auto request_age = std::chrono::steady_clock::now() -
+                                   bidi_profile_started_at_;
+          const std::uint64_t request_age_ns = static_cast<std::uint64_t>(
+              std::chrono::duration_cast<std::chrono::nanoseconds>(
+                  request_age)
+                  .count());
+          const std::uint64_t accounted_ns =
+              bidi_profile_queue_wait_ns_ +
+              bidi_profile_analysis_wall_ns_;
+          const std::uint64_t residual_ns =
+              request_age_ns > accounted_ns ? request_age_ns - accounted_ns
+                                             : 0;
+          const auto milliseconds = [](std::uint64_t nanoseconds) {
+            return static_cast<double>(nanoseconds) / 1'000'000.0;
+          };
+          std::fprintf(
+              stderr,
+              "plainroot-editor-large-profile op=source-bidi-analysis "
+              "line=%llu slices=%llu source_bytes_scanned=%llu "
+              "source_bytes_read=%llu index_capacity_bytes=%llu "
+              "analysis_wall_ms=%.3f analysis_cpu_ms=%.3f "
+              "queue_wait_ms=%.3f max_slice_wall_ms=%.3f "
+              "max_slice_cpu_ms=%.3f max_queue_wait_ms=%.3f "
+              "request_age_ms=%.3f unaccounted_ms=%.3f\n",
+              static_cast<unsigned long long>(bidi_cache_line_number_),
+              static_cast<unsigned long long>(bidi_profile_slices_),
+              static_cast<unsigned long long>(
+                  bidi_profile_source_bytes_scanned_),
+              static_cast<unsigned long long>(bidi_profile_source_bytes_read_),
+              static_cast<unsigned long long>(
+                  bidi_profile_index_capacity_bytes_),
+              milliseconds(bidi_profile_analysis_wall_ns_),
+              milliseconds(bidi_profile_analysis_cpu_ns_),
+              milliseconds(bidi_profile_queue_wait_ns_),
+              milliseconds(bidi_profile_max_slice_wall_ns_),
+              milliseconds(bidi_profile_max_slice_cpu_ns_),
+              milliseconds(bidi_profile_max_queue_wait_ns_),
+              milliseconds(request_age_ns), milliseconds(residual_ns));
+          bidi_profile_reported_ = true;
+        }
+      }
+
       if (completion.kind == CompletionKind::view &&
           completion.error == SourceError::none &&
           completion.source_bidi_refinement_pending) {
@@ -618,8 +686,11 @@ void LargeDocumentSource::worker_main() {
         refinement.line_count = request.line_count;
         refinement.window_line = request.window_line;
         refinement.window_offset = request.window_offset;
-        if (large_document_profile_enabled())
+        if (large_document_profile_enabled()) {
           refinement.profile_queued_at = std::chrono::steady_clock::now();
+          refinement.profile_request_started_at =
+              refinement.profile_queued_at;
+        }
         try {
           std::lock_guard lock(mutex_);
           if (!stop_requested_ && !worker_done_ &&
@@ -645,6 +716,8 @@ void LargeDocumentSource::worker_main() {
           if (!stop_requested_ && !worker_done_ &&
               latest_request_id_.load(std::memory_order_acquire) ==
                   request.request_id) {
+            if (profile_scan)
+              request.profile_queued_at = std::chrono::steady_clock::now();
             requests_.push_back(std::move(request));
             condition_.notify_all();
             refinement_requeued = true;

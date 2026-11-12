@@ -32,6 +32,19 @@ void LargeDocumentSource::clear_bidi_analysis_cache() noexcept {
   bidi_cache_paragraph_direction_ = 0;
   bidi_cache_capacity_bytes_ = 0;
   bidi_cache_index_reported_ = false;
+  bidi_profile_slices_ = 0;
+  bidi_profile_analysis_wall_ns_ = 0;
+  bidi_profile_analysis_cpu_ns_ = 0;
+  bidi_profile_queue_wait_ns_ = 0;
+  bidi_profile_max_slice_wall_ns_ = 0;
+  bidi_profile_max_slice_cpu_ns_ = 0;
+  bidi_profile_max_queue_wait_ns_ = 0;
+  bidi_profile_source_bytes_scanned_ = 0;
+  bidi_profile_source_bytes_read_ = 0;
+  bidi_profile_index_capacity_bytes_ = 0;
+  bidi_profile_started_at_ = {};
+  bidi_profile_analysis_complete_ = false;
+  bidi_profile_reported_ = false;
 }
 
 std::uint32_t LargeDocumentSource::bidi_source_read_at(
@@ -153,6 +166,12 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
     }
   }
 
+  const bool profile_bidi = large_document_profile_enabled();
+  const auto analysis_wall_started =
+      profile_bidi ? std::chrono::steady_clock::now()
+                   : std::chrono::steady_clock::time_point{};
+  const std::uint64_t analysis_cpu_started =
+      profile_bidi ? large_document_profile_thread_cpu_ns() : 0;
   const std::uint32_t advance_status =
       plainroot_render_text_bidi_source_analysis_advance_v1(
           bidi_cache_analysis_, kSourceBidiBytesPerWorkerSlice);
@@ -162,6 +181,30 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
           bidi_cache_analysis_, &metrics)) {
     clear_bidi_analysis_cache();
     return false;
+  }
+  if (profile_bidi) {
+    const std::uint64_t analysis_cpu_finished =
+        large_document_profile_thread_cpu_ns();
+    const auto analysis_wall_finished = std::chrono::steady_clock::now();
+    const std::uint64_t slice_cpu_ns =
+        analysis_cpu_finished >= analysis_cpu_started
+            ? analysis_cpu_finished - analysis_cpu_started
+            : 0;
+    const std::uint64_t slice_wall_ns = static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            analysis_wall_finished - analysis_wall_started)
+            .count());
+    ++bidi_profile_slices_;
+    bidi_profile_analysis_wall_ns_ += slice_wall_ns;
+    bidi_profile_analysis_cpu_ns_ += slice_cpu_ns;
+    bidi_profile_max_slice_wall_ns_ =
+        std::max(bidi_profile_max_slice_wall_ns_, slice_wall_ns);
+    bidi_profile_max_slice_cpu_ns_ =
+        std::max(bidi_profile_max_slice_cpu_ns_, slice_cpu_ns);
+    bidi_profile_source_bytes_scanned_ = metrics.source_bytes_scanned;
+    bidi_profile_source_bytes_read_ = metrics.source_bytes_read;
+    bidi_profile_index_capacity_bytes_ =
+        metrics.retained_index_capacity_bytes;
   }
   bidi_cache_capacity_bytes_ =
       static_cast<std::size_t>(metrics.retained_index_capacity_bytes);
@@ -180,6 +223,7 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
     clear_bidi_analysis_cache();
     return false;
   }
+  bidi_profile_analysis_complete_ = true;
   if (!bidi_cache_index_reported_ && large_document_profile_enabled()) {
     std::fprintf(stderr,
                  "plainroot-editor-large-profile op=source-bidi-index "

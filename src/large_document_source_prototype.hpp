@@ -122,6 +122,7 @@ struct ViewCompletion final {
   std::uint64_t document_revision = 0;
   std::uint64_t first_line = 0;
   std::chrono::steady_clock::time_point profile_queued_at{};
+  std::chrono::steady_clock::time_point profile_request_started_at{};
   std::chrono::steady_clock::time_point profile_worker_started_at{};
   std::chrono::steady_clock::time_point profile_document_lock_acquired_at{};
   std::chrono::steady_clock::time_point profile_worker_completed_at{};
@@ -337,6 +338,7 @@ private:
     std::string save_path;
     std::shared_ptr<LargeDocumentStreamSink> stream_sink;
     std::chrono::steady_clock::time_point profile_queued_at{};
+    std::chrono::steady_clock::time_point profile_request_started_at{};
     std::chrono::steady_clock::time_point profile_worker_started_at{};
   };
 
@@ -460,6 +462,19 @@ private:
   std::uint32_t bidi_cache_paragraph_direction_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
   bool bidi_cache_index_reported_ = false;
+  std::uint64_t bidi_profile_slices_ = 0;
+  std::uint64_t bidi_profile_analysis_wall_ns_ = 0;
+  std::uint64_t bidi_profile_analysis_cpu_ns_ = 0;
+  std::uint64_t bidi_profile_queue_wait_ns_ = 0;
+  std::uint64_t bidi_profile_max_slice_wall_ns_ = 0;
+  std::uint64_t bidi_profile_max_slice_cpu_ns_ = 0;
+  std::uint64_t bidi_profile_max_queue_wait_ns_ = 0;
+  std::uint64_t bidi_profile_source_bytes_scanned_ = 0;
+  std::uint64_t bidi_profile_source_bytes_read_ = 0;
+  std::uint64_t bidi_profile_index_capacity_bytes_ = 0;
+  std::chrono::steady_clock::time_point bidi_profile_started_at_{};
+  bool bidi_profile_analysis_complete_ = false;
+  bool bidi_profile_reported_ = false;
   std::atomic<std::uint64_t> bidi_active_request_id_ = 0;
   std::atomic<std::uint64_t> latest_request_id_ = 0;
   std::uint64_t document_revision_ = 1;

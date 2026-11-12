@@ -473,6 +473,10 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       }
       const auto lock_acquired =
           completion.profile_document_lock_acquired_at;
+      const auto request_started =
+          completion.profile_request_started_at.time_since_epoch().count() != 0
+              ? completion.profile_request_started_at
+              : completion.profile_queued_at;
       const bool has_lock_timing =
           lock_acquired.time_since_epoch().count() != 0;
       const double lock_wait_ms =
@@ -490,7 +494,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                    "plainroot-editor-large-profile op=%s request=%llu "
                    "queue_ms=%.3f document_lock_wait_ms=%.3f "
                    "work_ms=%.3f worker_ms=%.3f "
-                   "completion_dispatch_ms=%.3f total_ms=%.3f\n",
+                   "completion_dispatch_ms=%.3f total_ms=%.3f "
+                   "request_age_ms=%.3f\n",
                    operation,
                    static_cast<unsigned long long>(completion.request_id),
                    milliseconds(completion.profile_worker_started_at,
@@ -501,7 +506,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                    milliseconds(session_received_at,
                                 completion.profile_worker_completed_at),
                    milliseconds(session_received_at,
-                                completion.profile_queued_at));
+                                completion.profile_queued_at),
+                   milliseconds(completion.profile_worker_completed_at,
+                                request_started));
     }
     std::uint64_t refinement_line = 0;
     std::uint64_t refinement_window_offset = 0;
