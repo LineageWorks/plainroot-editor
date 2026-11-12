@@ -83,6 +83,23 @@ bool await_completions(LargeDocumentSource &source, std::size_t expected,
   return completions->size() >= expected;
 }
 
+bool wait_for_save(LargeDocumentSession &session, SessionUpdate *result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 30s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    SessionUpdate update;
+    if (session.take_update(&update)) {
+      if (update.source_failed || update.viewport_failed) return false;
+      if (update.save_finished) {
+        *result = update;
+        return true;
+      }
+    }
+    (void)session.wait_for_update(10ms);
+  }
+  return false;
+}
+
 template <typename Predicate>
 bool wait_for_session(LargeDocumentSession &session, Predicate predicate,
                       std::chrono::seconds timeout = 30s) {
@@ -346,9 +363,20 @@ int main(int argc, char **argv) {
         session.progress().bytes_scanned;
     ok &= check(session.save_as(save_path.string()) == RequestStatus::queued,
                 "queue a snapshot save before the line index completes");
-    ok &= check(wait_for_session(session, [&session] {
-                  return !session.save_pending() && !session.dirty();
-                }),
+    SessionUpdate saved;
+    const bool save_finished = wait_for_save(session, &saved);
+    if (!save_finished || !saved.operation_succeeded) {
+      std::cerr << "save diagnostics finished=" << save_finished
+                << " succeeded=" << saved.operation_succeeded
+                << " result=" << static_cast<int>(saved.save_result)
+                << " pending=" << session.save_pending()
+                << " dirty=" << session.dirty()
+                << " index_complete=" << session.progress().index_complete
+                << " bytes_scanned=" << session.progress().bytes_scanned
+                << '\n';
+    }
+    ok &= check(save_finished && saved.operation_succeeded &&
+                    !session.save_pending() && !session.dirty(),
                 "finish saving without waiting for complete line indexing");
     ok &= check(!session.progress().index_complete &&
                     session.progress().bytes_scanned >= scanned_before_save,

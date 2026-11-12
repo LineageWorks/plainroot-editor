@@ -239,12 +239,24 @@ bool test_async_chunk_boundary(const std::filesystem::path &build_dir) {
              "Asynchronous Replace All was not queued"))
     return false;
   SessionUpdate replaced;
-  if (!check(wait_operation(session, CompletionKind::edit, &replaced) &&
-                 replaced.operation_succeeded && replaced.replace_all_finished &&
-                 replaced.replace_all_match_count == match_positions.size() &&
-                 !session.selection_extends_past_viewport(),
-             "Asynchronous Replace All did not complete cleanly"))
+  const bool received_replace =
+      wait_operation(session, CompletionKind::edit, &replaced);
+  const bool replace_completed_cleanly =
+      received_replace && replaced.operation_succeeded &&
+      replaced.replace_all_finished &&
+      replaced.replace_all_match_count == match_positions.size() &&
+      !session.selection_extends_past_viewport();
+  if (!check(replace_completed_cleanly,
+             "Asynchronous Replace All did not complete cleanly")) {
+    std::cerr << "  received=" << received_replace
+              << " succeeded=" << replaced.operation_succeeded
+              << " finished=" << replaced.replace_all_finished
+              << " matches=" << replaced.replace_all_match_count
+              << " expected=" << match_positions.size()
+              << " selection_extends="
+              << session.selection_extends_past_viewport() << '\n';
     return false;
+  }
   if (!check(wait_ready(session) && save_session(session, replaced_path),
              "Replace All output could not be saved"))
     return false;

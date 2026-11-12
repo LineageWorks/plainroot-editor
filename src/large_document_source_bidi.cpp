@@ -36,10 +36,14 @@ std::uint32_t LargeDocumentSource::bidi_source_read_at(
     std::size_t requested_bytes, std::size_t *bytes_read) noexcept {
   if (bytes_read != nullptr) *bytes_read = 0;
   auto *source = static_cast<LargeDocumentSource *>(user_data);
-  if (source != nullptr && source->bidi_active_request_id_ != 0 &&
-      source->latest_request_id_.load(std::memory_order_acquire) !=
-          source->bidi_active_request_id_)
-    return PLAINROOT_RENDER_TEXT_BIDI_SOURCE_READ_CANCELLED;
+  if (source != nullptr) {
+    const std::uint64_t active_request_id =
+        source->bidi_active_request_id_.load(std::memory_order_acquire);
+    if (active_request_id != 0 &&
+        source->latest_request_id_.load(std::memory_order_acquire) !=
+            active_request_id)
+      return PLAINROOT_RENDER_TEXT_BIDI_SOURCE_READ_CANCELLED;
+  }
   if (source == nullptr || bytes_read == nullptr ||
       (requested_bytes != 0 && destination == nullptr) ||
       source->editable_ == nullptr || identity != 1 ||
@@ -76,10 +80,12 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
                                                      std::uint64_t request_id,
                                                      bool *cancelled) {
   if (cancelled != nullptr) *cancelled = false;
-  bidi_active_request_id_ = request_id;
+  bidi_active_request_id_.store(request_id, std::memory_order_release);
   struct ActiveRequestReset final {
-    std::uint64_t &request_id;
-    ~ActiveRequestReset() { request_id = 0; }
+    std::atomic<std::uint64_t> &request_id;
+    ~ActiveRequestReset() {
+      request_id.store(0, std::memory_order_release);
+    }
   } active_request_reset{bidi_active_request_id_};
 
   if (request_id == 0 ||

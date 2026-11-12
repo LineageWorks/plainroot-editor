@@ -275,6 +275,10 @@ public:
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
   SourceProgress progress() const;
+  /* Lets the cancellation test supersede a request only after work starts. */
+  std::uint64_t active_bidi_request_id() const noexcept {
+    return bidi_active_request_id_.load(std::memory_order_acquire);
+  }
   /* Snapshot source-owned capacities without racing the worker. */
   LargeDocumentMemoryProfile memory_profile() const;
   void stop();
@@ -454,7 +458,7 @@ private:
   std::uint64_t bidi_cache_line_offset_ = 0;
   std::uint64_t bidi_cache_line_length_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
-  std::uint64_t bidi_active_request_id_ = 0;
+  std::atomic<std::uint64_t> bidi_active_request_id_ = 0;
   std::atomic<std::uint64_t> latest_request_id_ = 0;
   std::uint64_t document_revision_ = 1;
   bool pending_carriage_return_ = false;

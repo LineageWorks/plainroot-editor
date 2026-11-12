@@ -137,14 +137,30 @@ int main(int argc, char** argv) {
                                      &accent_window),
              "read a window requested inside a combining grapheme"))
     return 1;
-  if (!check(accent_window.error == SourceError::none &&
-                 accent_window.lines.size() == 1 &&
-                 accent_window.lines[0].window_offset ==
-                     LargeDocumentSource::kMaximumLineBytes - 1 &&
-                 accent_window.lines[0].utf8.starts_with("e\xcc\x81"),
+  const bool accent_grapheme_retained =
+      accent_window.error == SourceError::none &&
+      accent_window.lines.size() == 1 &&
+      accent_window.lines[0].window_offset ==
+          LargeDocumentSource::kMaximumLineBytes - 1 &&
+      accent_window.lines[0].utf8.starts_with("e\xcc\x81");
+  if (!check(accent_grapheme_retained,
              "long-line window backs up to and retains the whole combining "
-             "grapheme"))
+             "grapheme")) {
+    if (accent_window.lines.size() == 1) {
+      std::cerr << "  error=" << static_cast<int>(accent_window.error)
+                << " offset=" << accent_window.lines[0].window_offset
+                << " bytes=" << accent_window.lines[0].utf8.size()
+                << " starts_accent="
+                << accent_window.lines[0].utf8.starts_with("e\xcc\x81")
+                << " first_byte="
+                << static_cast<unsigned int>(static_cast<unsigned char>(
+                       accent_window.lines[0].utf8.empty()
+                           ? '\0'
+                           : accent_window.lines[0].utf8[0]))
+                << '\n';
+    }
     return 1;
+  }
   if (!check(accent_window.lines[0].shaping_context_is_complete_paragraph &&
                  accent_window.lines[0].shaping_context_utf8 == grapheme_line &&
                  accent_window.lines[0].shaping_context_item_offset ==

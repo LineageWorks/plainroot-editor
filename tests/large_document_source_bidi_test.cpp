@@ -9,12 +9,14 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
 namespace {
 
 using namespace std::chrono_literals;
+using plainroot::editor::prototype::CompletionKind;
 using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SourceError;
@@ -67,15 +69,16 @@ bool write_mixed_line_fixture(const std::filesystem::path &path,
   return true;
 }
 
-bool await_request(LargeDocumentSource &source, std::uint64_t request_id,
-                   ViewCompletion *result) {
+bool await_request_kind(LargeDocumentSource &source,
+                        std::uint64_t request_id, CompletionKind kind,
+                        ViewCompletion *result) {
   if (result == nullptr) return false;
   const auto deadline = std::chrono::steady_clock::now() + 120s;
   while (std::chrono::steady_clock::now() < deadline) {
     (void)source.wait_for_completion(100ms);
     ViewCompletion completion;
     while (source.take_completion(&completion)) {
-      if (completion.request_id == request_id) {
+      if (completion.request_id == request_id && completion.kind == kind) {
         *result = std::move(completion);
         return true;
       }
@@ -89,13 +92,24 @@ bool request_window(LargeDocumentSource &source, std::uint64_t offset,
   std::uint64_t request_id = 0;
   return source.request_line_window(1, 1, 1, offset, 1, &request_id) ==
              RequestStatus::queued &&
-         await_request(source, request_id, completion);
+         await_request_kind(source, request_id,
+                            CompletionKind::source_bidi_refinement, completion);
 }
 
 bool queue_window(LargeDocumentSource &source, std::uint64_t offset,
                   std::uint64_t *request_id) {
   return source.request_line_window(1, 1, 1, offset, 1, request_id) ==
          RequestStatus::queued;
+}
+
+bool wait_for_active_bidi_request(LargeDocumentSource &source,
+                                  std::uint64_t request_id) {
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    if (source.active_bidi_request_id() == request_id) return true;
+    std::this_thread::sleep_for(1ms);
+  }
+  return false;
 }
 
 bool runs_cover_window(
@@ -138,25 +152,57 @@ int main(int argc, char **argv) {
   std::uint64_t latest_request_id = 0;
   if (!check(queue_window(source, mixed_offset, &superseded_request_id),
              "queues an initial long-line viewport") ||
+      !check(wait_for_active_bidi_request(source, superseded_request_id),
+             "starts resolving the initial long-line viewport") ||
       !check(queue_window(source, mixed_offset + 12 * 1024,
                           &latest_request_id),
              "queues a newer horizontal viewport"))
     return 1;
 
   ViewCompletion superseded_completion;
-  if (!check(await_request(source, superseded_request_id,
-                           &superseded_completion),
-             "receives the superseded viewport completion") ||
-      !check(superseded_completion.error == SourceError::none &&
-                 superseded_completion.lines.size() == 1 &&
-                 superseded_completion.lines[0]
-                     .source_bidi_analysis_cancelled &&
-                 !superseded_completion.lines[0].source_bidi_window_resolved,
-             "newer work cancels the active full-paragraph bidi scan"))
+  if (!check(await_request_kind(
+                 source, superseded_request_id,
+                 plainroot::editor::prototype::CompletionKind::
+                     source_bidi_refinement,
+                 &superseded_completion),
+             "receives the superseded viewport completion"))
     return 1;
+  const bool bidi_scan_cancelled =
+      superseded_completion.error == SourceError::none &&
+      superseded_completion.lines.size() == 1 &&
+      superseded_completion.lines[0].source_bidi_analysis_cancelled &&
+      !superseded_completion.lines[0].source_bidi_window_resolved;
+  if (!check(bidi_scan_cancelled,
+             "newer work cancels the active full-paragraph bidi scan")) {
+    if (superseded_completion.lines.size() == 1) {
+      std::cerr << "  error="
+                << static_cast<int>(superseded_completion.error)
+                << " cancelled="
+                << superseded_completion.lines[0]
+                       .source_bidi_analysis_cancelled
+                << " resolved="
+                << superseded_completion.lines[0].source_bidi_window_resolved
+                << " windowed=" << superseded_completion.lines[0].windowed
+                << " line_bytes="
+                << superseded_completion.lines[0].byte_length
+                << " window_offset="
+                << superseded_completion.lines[0].window_offset
+                << " summary=" << static_cast<int>(
+                       superseded_completion.lines[0].paragraph_summary.kind)
+                << " complete_paragraph="
+                << superseded_completion.lines[0]
+                       .shaping_context_is_complete_paragraph
+                << '\n';
+    }
+    return 1;
+  }
 
   ViewCompletion completion;
-  if (!check(await_request(source, latest_request_id, &completion),
+  if (!check(await_request_kind(
+                 source, latest_request_id,
+                 plainroot::editor::prototype::CompletionKind::
+                     source_bidi_refinement,
+                 &completion),
              "resolves the newest viewport after cancellation") ||
       !check(completion.error == SourceError::none &&
                  completion.lines.size() == 1 &&
