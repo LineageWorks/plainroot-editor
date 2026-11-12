@@ -143,13 +143,15 @@ the editor after that first presented viewport, which is useful for repeated
 open measurements. Set `PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1` when
 profiling a command-line file so the window's first frame is presented before
 the open timer starts. Run
-`just measure-large-document-first-view FILE runs=4 open_mode=immediate` and
-`just measure-large-document-first-view FILE runs=4 open_mode=deferred` to
-collect repeated-open samples in isolated nested Hyprland sessions. Immediate
-mode starts opening the file before the first frame; deferred mode waits for
-the window-ready callback and a 500 ms settling interval before starting the
-open timer. Both modes report the same open-to-presented and viewport-sync
-measurements, with the mode recorded in `samples.tsv`. The default is deferred.
+`just measure-large-document-first-view FILE 4 immediate` and
+`just measure-large-document-first-view FILE 4 deferred` to collect
+repeated-open samples in isolated nested Hyprland sessions. The recipe accepts
+positional arguments in this order: fixture, run count, open mode, and optional
+profile directory. Immediate mode starts opening the file before the first
+frame; deferred mode waits for the window-ready callback and a 500 ms settling
+interval before starting the open timer. Both modes report the same
+open-to-presented and viewport-sync measurements, with the mode recorded in
+`samples.tsv`. The default is deferred.
 Raw logs and percentiles are written under `build/large-document-measurements/`.
 It requires `fincore` and a writable fixture so page-cache residency can be
 verified; warm-cache runs must be fully resident before each open. Set
