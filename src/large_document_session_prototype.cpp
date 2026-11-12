@@ -696,6 +696,14 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             visible->source_bidi_analysis_cancelled = false;
             visible->source_bidi_paragraph_level =
                 refined->source_bidi_paragraph_level;
+            visible->source_bidi_has_preceding_level =
+                refined->source_bidi_has_preceding_level;
+            visible->source_bidi_preceding_resolved_level =
+                refined->source_bidi_preceding_resolved_level;
+            visible->source_bidi_has_following_level =
+                refined->source_bidi_has_following_level;
+            visible->source_bidi_following_resolved_level =
+                refined->source_bidi_following_resolved_level;
             visible->source_bidi_visual_runs =
                 std::move(refined->source_bidi_visual_runs);
             update->viewport_changed = true;

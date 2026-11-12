@@ -1307,8 +1307,11 @@ int main(int argc, char** argv) {
       std::filesystem::path(argv[1]) / "large-document-rtl-window.txt";
   constexpr std::string_view hebrew_letter = "\xd7\x90";
   std::string rtl_line;
-  while (rtl_line.size() < 2 * LargeDocumentSource::kMaximumLineBytes)
+  for (std::size_t bytes = 0;
+       bytes < LargeDocumentSource::kMaximumLineBytes;
+       bytes += hebrew_letter.size())
     rtl_line.append(hebrew_letter);
+  rtl_line.append(300 * 1024, 'a');
   {
     std::ofstream output(rtl_window_path, std::ios::binary | std::ios::trunc);
     output << rtl_line;
@@ -1319,19 +1322,59 @@ int main(int argc, char** argv) {
   if (!check(rtl_window_session.start(), "start RTL line window session") ||
       !check(wait_for_update(rtl_window_session, [&] {
                return rtl_window_session.viewport_ready() &&
-                      !rtl_window_session.viewport_pending();
+                      !rtl_window_session.viewport_pending() &&
+                      rtl_window_session.progress().index_complete;
              }),
-             "load the RTL long-line placeholder"))
+             "index the mixed-script long line and load its placeholder"))
     return 1;
   rtl_window_session.set_selection({0, 0});
   if (!check(rtl_window_session.navigate_line_window(0, 0) ==
                  RequestStatus::queued,
-             "open the first RTL line window") ||
-      !check(wait_for_update(rtl_window_session, [&] {
+             "open the first RTL line window"))
+    return 1;
+  const bool first_mixed_window_ready = wait_for_update(
+      rtl_window_session, [&] {
                return !rtl_window_session.viewport_pending() &&
-                      rtl_window_session.viewport_text() != "\xe2\x80\xa6";
-             }),
-             "load the first RTL line window"))
+                      rtl_window_session.viewport_text() != "\xe2\x80\xa6" &&
+                      rtl_window_session.viewport_lines().size() == 1 &&
+                      rtl_window_session.viewport_lines()[0]
+                          .source_bidi_window_resolved;
+             });
+  if (!first_mixed_window_ready) {
+    const auto &lines = rtl_window_session.viewport_lines();
+    std::cerr << "mixed window state: pending="
+              << rtl_window_session.viewport_pending()
+              << " bidi_pending="
+              << rtl_window_session.source_bidi_refinement_pending()
+              << " lines=" << lines.size();
+    if (!lines.empty())
+      std::cerr << " windowed=" << lines[0].windowed
+                << " byte_length=" << lines[0].byte_length
+                << " window_offset=" << lines[0].window_offset
+                << " complete_context="
+                << lines[0].shaping_context_is_complete_paragraph
+                << " summary="
+                << static_cast<int>(lines[0].paragraph_summary.kind)
+                << " bidi_resolved=" << lines[0].source_bidi_window_resolved
+                << " bidi_cancelled="
+                << lines[0].source_bidi_analysis_cancelled;
+    std::cerr << '\n';
+    std::cerr << "FAIL: load and resolve bidi for the first mixed-script window\n";
+    return 1;
+  }
+  const auto &rtl_first_line = rtl_window_session.viewport_lines()[0];
+  const auto last_first_run = std::max_element(
+      rtl_first_line.source_bidi_visual_runs.begin(),
+      rtl_first_line.source_bidi_visual_runs.end(),
+      [](const auto &left, const auto &right) {
+        return left.byte_end < right.byte_end;
+      });
+  if (!check(!rtl_first_line.source_bidi_visual_runs.empty() &&
+                 rtl_first_line.source_bidi_has_following_level &&
+                 ((rtl_first_line.source_bidi_following_resolved_level ^
+                   last_first_run->resolved_level) &
+                  1U) != 0,
+             "retain opposite-direction metadata at the first clipped edge"))
     return 1;
   const std::size_t rtl_first_window_end =
       rtl_window_session.viewport_text().size();
@@ -1345,9 +1388,25 @@ int main(int argc, char** argv) {
       !check(wait_for_update(rtl_window_session, [&] {
                return !rtl_window_session.viewport_pending() &&
                       rtl_window_session.viewport_lines().size() == 1 &&
-                      rtl_window_session.viewport_lines()[0].window_offset > 0;
+                      rtl_window_session.viewport_lines()[0].window_offset > 0 &&
+                      rtl_window_session.viewport_lines()[0]
+                          .source_bidi_window_resolved;
              }),
-             "load the next logical RTL line window"))
+             "load and resolve bidi for the next logical RTL window"))
+    return 1;
+  const auto &rtl_second_line = rtl_window_session.viewport_lines()[0];
+  const auto first_second_run = std::min_element(
+      rtl_second_line.source_bidi_visual_runs.begin(),
+      rtl_second_line.source_bidi_visual_runs.end(),
+      [](const auto &left, const auto &right) {
+        return left.byte_start < right.byte_start;
+      });
+  if (!check(!rtl_second_line.source_bidi_visual_runs.empty() &&
+                 rtl_second_line.source_bidi_has_preceding_level &&
+                 ((rtl_second_line.source_bidi_preceding_resolved_level ^
+                   first_second_run->resolved_level) &
+                  1U) != 0,
+             "retain opposite-direction metadata at the second clipped edge"))
     return 1;
   if (!check(rtl_window_session.selection_cursor_affinity() ==
                  plainroot::editor::prototype::kCaretAffinityTrailing,
@@ -1367,9 +1426,11 @@ int main(int argc, char** argv) {
                return !rtl_window_session.viewport_pending() &&
                       rtl_window_session.viewport_lines().size() == 1 &&
                       rtl_window_session.viewport_lines()[0].window_offset <
-                          rtl_second_window_offset;
+                          rtl_second_window_offset &&
+                      rtl_window_session.viewport_lines()[0]
+                          .source_bidi_window_resolved;
              }),
-             "load the previous logical RTL line window"))
+             "load the previous mixed-script RTL line window"))
     return 1;
   if (!check(rtl_window_session.selection_cursor_affinity() ==
                  plainroot::editor::prototype::kCaretAffinityTrailing,
