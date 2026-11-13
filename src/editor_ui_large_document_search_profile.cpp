@@ -94,6 +94,8 @@ void EditorUi::update_large_document_search_cancel_profile(
     const auto completed_at = ProfileClock::now();
     const bool cancelled =
         update->source_error == prototype::SourceError::cancelled;
+    opened.profile_search_cancel_ui_completion_monotonic_ns =
+        prototype::large_document_profile_monotonic_ns();
     if (opened.profile_search_cancel_requested_at.has_value()) {
       const double elapsed_ms = std::chrono::duration<double, std::milli>(
                                     completed_at -
@@ -130,12 +132,36 @@ void EditorUi::update_large_document_search_cancel_profile(
       report_percentiles(opened.profile_search_cancel_ui_ms);
       return;
     }
+
+    bool waiting_for_presentation = false;
+    if (prototype::large_document_profile_presentations_enabled()) {
+      plainroot_toolkit_window_state_v1 state{};
+      state.struct_size = sizeof(state);
+      if (window_ != nullptr &&
+          plainroot_toolkit_window_get_state(window_, &state) ==
+              PLAINROOT_TOOLKIT_RESULT_OK &&
+          (state.flags &
+           PLAINROOT_TOOLKIT_WINDOW_PRESENTATION_FEEDBACK_AVAILABLE) != 0) {
+        opened.profile_search_cancel_presentation_baseline =
+            plainroot_toolkit_window_last_frame_sequence_v1(window_);
+        opened.profile_search_cancel_waiting_for_presentation = true;
+        waiting_for_presentation = true;
+      } else {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=search-cancel-presentation-unavailable "
+                     "sample=%u\n",
+                     opened.profile_search_cancel_completed);
+      }
+    }
     if (opened.profile_search_cancel_completed >=
         opened.profile_search_cancel_target) {
       report_percentiles(opened.profile_search_cancel_ui_ms);
-      opened.profile_search_cancel_target = 0;
+      if (!waiting_for_presentation)
+        opened.profile_search_cancel_target = 0;
       return;
     }
+    if (waiting_for_presentation) return;
     advance_large_document_search_cancel_profile(opened, session);
     return;
   }
@@ -157,6 +183,8 @@ void EditorUi::update_large_document_search_cancel_profile(
 
   const auto requested_at = ProfileClock::now();
   opened.profile_search_cancel_requested_at = requested_at;
+  opened.profile_search_cancel_request_monotonic_ns =
+      prototype::large_document_profile_monotonic_ns();
   opened.profile_search_cancel_requested = true;
   std::fprintf(stderr,
                "plainroot-editor-large-profile op=search-cancel-request "

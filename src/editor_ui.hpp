@@ -161,9 +161,15 @@ class EditorUi final {
     bool profile_search_cancel_dialog_open = false;
     bool profile_search_cancel_in_flight = false;
     bool profile_search_cancel_requested = false;
+    bool profile_search_cancel_waiting_for_presentation = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_search_cancel_requested_at;
+    std::uint64_t profile_search_cancel_request_monotonic_ns = 0;
+    std::uint64_t profile_search_cancel_ui_completion_monotonic_ns = 0;
+    std::uint64_t profile_search_cancel_presentation_baseline = 0;
     std::vector<double> profile_search_cancel_ui_ms;
+    std::vector<double> profile_search_cancel_presented_ms;
+    std::vector<double> profile_search_cancel_completion_to_presented_ms;
     std::uint32_t profile_history_target = 0;
     std::uint32_t profile_history_completed = 0;
     LargeHistoryProfilePhase profile_history_phase =

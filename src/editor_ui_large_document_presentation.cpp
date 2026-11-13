@@ -6,6 +6,26 @@
 #include <limits>
 
 namespace plainroot::editor {
+namespace {
+
+void report_search_cancel_presented_percentiles(
+    const char* operation, const std::vector<double>& samples) {
+  if (samples.empty()) return;
+  std::vector<double> sorted = samples;
+  std::sort(sorted.begin(), sorted.end());
+  const auto percentile = [&sorted](std::size_t value) {
+    const std::size_t rank =
+        std::max<std::size_t>(1, (sorted.size() * value + 99) / 100);
+    return sorted[rank - 1];
+  };
+  std::fprintf(stderr,
+               "plainroot-editor-large-profile op=%s samples=%zu "
+               "p50_ms=%.3f p95_ms=%.3f p99_ms=%.3f max_ms=%.3f\n",
+               operation, sorted.size(), percentile(50), percentile(95),
+               percentile(99), sorted.back());
+}
+
+}  // namespace
 
 void EditorUi::presentation_feedback_received(
     void* user_data, plainroot_toolkit_window* window,
@@ -90,6 +110,111 @@ void EditorUi::handle_large_document_presentation_feedback(
         }
       }
     }
+  }
+
+  if (opened.profile_search_cancel_waiting_for_presentation &&
+      feedback.frame_sequence >
+          opened.profile_search_cancel_presentation_baseline) {
+    const auto fail_search_cancel_presentation = [&](const char* reason) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=search-cancel-presentation-failed sample=%u "
+                   "frame_sequence=%llu reason=%s\n",
+                   opened.profile_search_cancel_completed,
+                   static_cast<unsigned long long>(feedback.frame_sequence),
+                   reason);
+      opened.profile_search_cancel_waiting_for_presentation = false;
+      opened.profile_search_cancel_target = 0;
+    };
+    if (feedback.outcome != PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=search-cancel-frame-discarded sample=%u "
+                   "frame_sequence=%llu\n",
+                   opened.profile_search_cancel_completed,
+                   static_cast<unsigned long long>(feedback.frame_sequence));
+      return;
+    }
+#if defined(CLOCK_MONOTONIC)
+    if (feedback.clock_id != static_cast<std::uint32_t>(CLOCK_MONOTONIC)) {
+      fail_search_cancel_presentation("clock_domain_mismatch");
+      return;
+    }
+#else
+    fail_search_cancel_presentation("monotonic_clock_unavailable");
+    return;
+#endif
+
+    const std::uint64_t seconds =
+        (static_cast<std::uint64_t>(feedback.seconds_high) << 32) |
+        feedback.seconds_low;
+    constexpr std::uint64_t nanoseconds_per_second = 1'000'000'000ULL;
+    if (feedback.nanoseconds >= nanoseconds_per_second ||
+        seconds > (std::numeric_limits<std::uint64_t>::max() -
+                   feedback.nanoseconds) /
+                      nanoseconds_per_second) {
+      fail_search_cancel_presentation("invalid_timestamp");
+      return;
+    }
+    const std::uint64_t presented_ns =
+        seconds * nanoseconds_per_second + feedback.nanoseconds;
+    if (opened.profile_search_cancel_request_monotonic_ns == 0 ||
+        opened.profile_search_cancel_ui_completion_monotonic_ns == 0 ||
+        presented_ns < opened.profile_search_cancel_request_monotonic_ns ||
+        presented_ns <
+            opened.profile_search_cancel_ui_completion_monotonic_ns) {
+      fail_search_cancel_presentation("presentation_before_cancel_completion");
+      return;
+    }
+
+    constexpr double nanoseconds_per_millisecond = 1'000'000.0;
+    const double request_to_presented_ms = static_cast<double>(
+        presented_ns - opened.profile_search_cancel_request_monotonic_ns) /
+        nanoseconds_per_millisecond;
+    const double completion_to_presented_ms = static_cast<double>(
+        presented_ns -
+        opened.profile_search_cancel_ui_completion_monotonic_ns) /
+        nanoseconds_per_millisecond;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=search-cancel-presented sample=%u "
+                 "request_to_presented_ms=%.3f "
+                 "completion_to_presented_ms=%.3f "
+                 "presented_monotonic_ns=%llu frame_sequence=%llu "
+                 "baseline_frame_sequence=%llu clock_id=%u refresh_ns=%u\n",
+                 opened.profile_search_cancel_completed,
+                 request_to_presented_ms, completion_to_presented_ms,
+                 static_cast<unsigned long long>(presented_ns),
+                 static_cast<unsigned long long>(feedback.frame_sequence),
+                 static_cast<unsigned long long>(
+                     opened.profile_search_cancel_presentation_baseline),
+                 feedback.clock_id, feedback.refresh_nanoseconds);
+    try {
+      opened.profile_search_cancel_presented_ms.push_back(
+          request_to_presented_ms);
+      opened.profile_search_cancel_completion_to_presented_ms.push_back(
+          completion_to_presented_ms);
+    } catch (...) {
+      // Presentation profiling remains optional under memory pressure.
+    }
+    opened.profile_search_cancel_waiting_for_presentation = false;
+    opened.profile_search_cancel_request_monotonic_ns = 0;
+    opened.profile_search_cancel_ui_completion_monotonic_ns = 0;
+    if (opened.profile_search_cancel_completed >=
+        opened.profile_search_cancel_target) {
+      report_search_cancel_presented_percentiles(
+          "search-cancel-request-to-presented-summary",
+          opened.profile_search_cancel_presented_ms);
+      report_search_cancel_presented_percentiles(
+          "search-cancel-completion-to-presented-summary",
+          opened.profile_search_cancel_completion_to_presented_ms);
+      opened.profile_search_cancel_target = 0;
+      return;
+    }
+    if (opened.large_document != nullptr)
+      advance_large_document_search_cancel_profile(
+          opened, *opened.large_document);
+    return;
   }
 
   if (!opened.profile_interaction_waiting_for_presentation ||

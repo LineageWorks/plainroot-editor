@@ -120,11 +120,21 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_search_cancel_dialog_open = false;
   destination->profile_search_cancel_in_flight = false;
   destination->profile_search_cancel_requested = false;
+  destination->profile_search_cancel_waiting_for_presentation = false;
   destination->profile_search_cancel_requested_at.reset();
+  destination->profile_search_cancel_request_monotonic_ns = 0;
+  destination->profile_search_cancel_ui_completion_monotonic_ns = 0;
+  destination->profile_search_cancel_presentation_baseline = 0;
   destination->profile_search_cancel_ui_ms.clear();
+  destination->profile_search_cancel_presented_ms.clear();
+  destination->profile_search_cancel_completion_to_presented_ms.clear();
   if (destination->profile_search_cancel_target != 0) {
     try {
       destination->profile_search_cancel_ui_ms.reserve(
+          destination->profile_search_cancel_target);
+      destination->profile_search_cancel_presented_ms.reserve(
+          destination->profile_search_cancel_target);
+      destination->profile_search_cancel_completion_to_presented_ms.reserve(
           destination->profile_search_cancel_target);
     } catch (...) {
       destination->profile_search_cancel_target = 0;
