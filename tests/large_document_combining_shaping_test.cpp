@@ -2,6 +2,7 @@
 
 #include <plainroot/render/text.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -81,27 +82,33 @@ RenderContext create_render_context(const std::vector<char> &font_bytes) {
   return RenderContext(plainroot_render_text_context_create_v1(&options));
 }
 
-bool write_fixture(const std::filesystem::path &path) {
+bool write_fixture(const std::filesystem::path &path,
+                   std::string_view repeated_text) {
   constexpr std::size_t target_bytes = 320 * 1024;
-  constexpr std::string_view arabic_letter_with_mark = "\xd8\xa8\xd9\x91";
   constexpr std::size_t chunk_bytes = 64 * 1024;
-  static_assert(target_bytes % arabic_letter_with_mark.size() == 0);
-  static_assert(chunk_bytes % arabic_letter_with_mark.size() == 0);
+  if (repeated_text.empty() || repeated_text.size() > chunk_bytes)
+    return false;
 
   std::string chunk;
   try {
     chunk.reserve(chunk_bytes);
-    while (chunk.size() < chunk_bytes)
-      chunk.append(arabic_letter_with_mark);
+    while (repeated_text.size() <= chunk_bytes - chunk.size())
+      chunk.append(repeated_text);
   } catch (...) {
     return false;
   }
+  if (chunk.empty()) return false;
+
+  const std::size_t complete_target_bytes =
+      target_bytes - target_bytes % repeated_text.size();
 
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output) return false;
-  for (std::size_t written = 0; written < target_bytes;
+  for (std::size_t written = 0; written < complete_target_bytes;
        written += chunk.size()) {
-    output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    const std::size_t bytes =
+        std::min(chunk.size(), complete_target_bytes - written);
+    output.write(chunk.data(), static_cast<std::streamsize>(bytes));
     if (!output) return false;
   }
   output.close();
@@ -244,29 +251,21 @@ bool matches_full_paragraph(const std::string &document, const ViewLine &line,
   return true;
 }
 
-}  // namespace
-
-int main(int argc, char **argv) {
-  if (argc != 2) return 2;
-  const std::filesystem::path path =
-      std::filesystem::path(argv[1]) / "large-document-combining-shaping.txt";
+bool run_case(const std::filesystem::path &path,
+              std::string_view repeated_text, bool combining_fixture,
+              const RenderContext &context) {
   const RemoveFixture remove_fixture(path);
-  if (!check(write_fixture(path),
-             "writes continuous Arabic letters with combining marks"))
-    return 1;
-
-  const std::vector<char> font = load_font();
-  if (!check(!font.empty(), "loads a test font with Arabic coverage"))
-    return 1;
-  const RenderContext context = create_render_context(font);
-  if (!check(static_cast<bool>(context), "creates a text render context"))
-    return 1;
+  if (!check(write_fixture(path, repeated_text),
+             combining_fixture
+                 ? "writes continuous Arabic letters with combining marks"
+                 : "writes varied Arabic words with joining boundaries"))
+    return false;
 
   std::string document;
   {
     std::ifstream input(path, std::ios::binary);
     if (!check(static_cast<bool>(input), "opens the fixture for reference layout"))
-      return 1;
+      return false;
     document.assign(std::istreambuf_iterator<char>(input),
                     std::istreambuf_iterator<char>());
   }
@@ -274,8 +273,9 @@ int main(int argc, char **argv) {
   LargeDocumentSource source(path.string());
   if (!check(source.start(), "starts the file-backed source") ||
       !check(source.wait_for_index(15s) && source.progress().index_complete,
-             "indexes the continuous combining paragraph"))
-    return 1;
+             combining_fixture ? "indexes the continuous combining paragraph"
+                               : "indexes the varied Arabic paragraph"))
+    return false;
 
   constexpr std::uint64_t requested_offset = 270 * 1024 + 2;
   std::uint64_t request_id = 0;
@@ -283,8 +283,10 @@ int main(int argc, char **argv) {
                  1, 1, 1, requested_offset,
                  source.progress().document_revision, &request_id) ==
                  RequestStatus::queued,
-             "queues a distant viewport inside a combining grapheme"))
-    return 1;
+                 combining_fixture
+                     ? "queues a distant viewport inside a combining grapheme"
+                     : "queues a distant viewport inside varied Arabic text"))
+    return false;
 
   ViewCompletion completion;
   if (!check(wait_for_completion(source, request_id, &completion),
@@ -292,11 +294,15 @@ int main(int argc, char **argv) {
       !check(completion.error == plainroot::editor::prototype::SourceError::none &&
                  completion.lines.size() == 1,
              "reads the viewport without rejecting the bounded context"))
-    return 1;
+    return false;
   source.stop();
 
   const ViewLine &line = completion.lines.front();
-  if (!check(line.windowed && line.window_offset == requested_offset - 2 &&
+  if (!check(line.windowed &&
+                 (combining_fixture
+                      ? line.window_offset == requested_offset - 2
+                      : line.window_offset <= requested_offset &&
+                            requested_offset - line.window_offset <= 8) &&
                  line.paragraph_summary.kind ==
                      ParagraphSummaryKind::uniform_unicode &&
                  line.utf8.size() <= LargeDocumentSource::kMaximumLineBytes,
@@ -312,10 +318,37 @@ int main(int argc, char **argv) {
                          .substr(line.shaping_context_item_offset,
                                  line.utf8.size()) == line.utf8,
              "maps visible text into the shaping context"))
-    return 1;
+    return false;
 
   if (!check(matches_full_paragraph(document, line, context.get()),
-             "bounded glyphs and interior carets match full Arabic layout"))
+             combining_fixture
+                 ? "bounded glyphs and carets match continuous Arabic layout"
+                 : "bounded glyphs and carets match varied Arabic layout"))
+    return false;
+  return true;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  if (argc != 2) return 2;
+  const std::vector<char> font = load_font();
+  if (!check(!font.empty(), "loads a test font with Arabic coverage"))
     return 1;
-  return 0;
+  const RenderContext context = create_render_context(font);
+  if (!check(static_cast<bool>(context), "creates a text render context"))
+    return 1;
+
+  constexpr std::string_view arabic_letter_with_mark =
+      "\xd8\xa8\xd9\x91";
+  constexpr std::string_view varied_arabic_words =
+      "لا مرحبًا بكم في عالم النص العربي ";
+  const std::filesystem::path directory(argv[1]);
+  const bool combining_ok = run_case(
+      directory / "large-document-combining-shaping.txt",
+      arabic_letter_with_mark, true, context);
+  const bool varied_ok = run_case(
+      directory / "large-document-varied-arabic-shaping.txt",
+      varied_arabic_words, false, context);
+  return combining_ok && varied_ok ? 0 : 1;
 }
