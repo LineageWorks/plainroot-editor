@@ -837,10 +837,11 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     // Large-file atomic saves can finish in well under the probe's default
-    // 250 ms interval. Sample more frequently so the responsiveness gate still
-    // captures multiple event-loop callbacks while those saves are in flight.
+    // 250 ms interval. The save, conflict, and overwrite sequence can also be
+    // shorter than a 25 ms interval on local NVMe storage, so sample every
+    // 5 ms to retain enough event-loop callbacks for a useful profile result.
     if (!large_document_save_profile_->start(
-            application_, std::chrono::milliseconds(25))) {
+            application_, std::chrono::milliseconds(5))) {
       fail("save_responsiveness_probe_start_failed");
       return;
     }
