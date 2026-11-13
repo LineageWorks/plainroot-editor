@@ -159,7 +159,12 @@ int main(int argc, char **argv) {
   if (!check(session.seek_line_window(1, tail_target) ==
                  RequestStatus::queued &&
                  session.viewport_pending(),
-             "queue a seek near the end of the long line") ||
+             "queue a seek near the end of the long line"))
+    return 1;
+  LineWindowSeekInfo pending_info;
+  if (!check(session.line_window_seek_info(&pending_info) &&
+                 pending_info.cursor_offset == tail_target,
+             "report the requested position while its window loads") ||
       !check(wait_for(session, [&] {
                DocumentSelection current;
                return !session.viewport_pending() &&

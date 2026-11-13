@@ -87,7 +87,19 @@ bool LargeDocumentSession::line_window_seek_info(
   info->cursor_offset = seek_line->window_offset;
   info->window_offset = seek_line->windowed ? seek_line->window_offset : 0;
   info->window_length = seek_line->windowed ? seek_line->utf8.size() : 0;
-  if (line_for_view_offset(selection_.cursor) == seek_line->line_number) {
+  // A remote seek updates the document selection as soon as its bounded
+  // window request is queued, while the local viewport selection remains at
+  // the previous window until the read completes. Prefer the document
+  // position for that long line so controls such as the position slider keep
+  // showing the requested target during the asynchronous read.
+  if (document_selection_valid_ &&
+      document_selection_cursor_line_ == seek_line->line_number &&
+      document_selection_.cursor >= seek_line->document_byte_offset) {
+    info->cursor_offset = std::min(
+        document_selection_.cursor - seek_line->document_byte_offset,
+        seek_line->byte_length - 1);
+  } else if (line_for_view_offset(selection_.cursor) ==
+             seek_line->line_number) {
     std::uint64_t document_cursor = 0;
     if (map_view_offset(selection_.cursor, &document_cursor) &&
         document_cursor >= seek_line->document_byte_offset) {
