@@ -9,6 +9,7 @@ EDITOR="${PLAINROOT_EDITOR_BINARY:-$BUILD_ROOT/plainroot-editor/plainroot-editor
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
 fi
+EDITOR_LAUNCHER="${PLAINROOT_EDITOR_PROFILE_LAUNCHER:-$EDITOR}"
 PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
 if [[ "$PROFILE_DIR" != /* ]]; then
   PROFILE_DIR="$WORKSPACE_ROOT/$PROFILE_DIR"
@@ -32,7 +33,16 @@ if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
   exit 2
 fi
+if [[ ! -x "$EDITOR_LAUNCHER" ]]; then
+  printf 'error: profile editor launcher is not executable: %s\n' \
+    "$EDITOR_LAUNCHER" >&2
+  exit 2
+fi
 plainroot_editor_prepare_profile_runtime "$EDITOR" "$WORKSPACE_ROOT" "$PROFILE_DIR"
+if [[ "$EDITOR_LAUNCHER" != "$EDITOR" ]]; then
+  printf 'profile_editor_launcher=%s\n' "$EDITOR_LAUNCHER" \
+    >> "$PROFILE_DIR/runtime-libraries.txt"
+fi
 if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
@@ -144,7 +154,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
-      "$EDITOR" "$working_file" >"$log_file" 2>&1 &
+      "$EDITOR_LAUNCHER" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
     "$editor_pid" "$log_file" "$run_memory" \
