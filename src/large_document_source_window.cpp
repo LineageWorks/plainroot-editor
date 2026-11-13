@@ -212,10 +212,15 @@ SourceError LargeDocumentSource::read_line_window(
          (static_cast<unsigned char>(buffer[prefix_size]) & 0xc0U) == 0x80U)
     --prefix_size;
   std::size_t segment_start_in_buffer = 0;
-  if (context_offset != 0 && !complete_paragraph_context &&
-      !latest_reset_pair(available.substr(0, prefix_size),
-                         &segment_start_in_buffer))
-    return SourceError::result_too_large;
+  if (context_offset != 0 && !complete_paragraph_context) {
+    // Reset pairs let ordinary prose discard irrelevant shaping context. A
+    // continuous joining run (for example, Arabic letters with a combining
+    // mark after every letter) has no such pair. Keep the already bounded
+    // lookback in that case; rejecting it would make a valid distant viewport
+    // unavailable even though the full shaping input still fits the limit.
+    (void)latest_reset_pair(available.substr(0, prefix_size),
+                            &segment_start_in_buffer);
+  }
   std::string bidi_seed;
   const std::size_t maximum_context_bytes =
       complete_paragraph_context ? kMaximumCompleteParagraphBytes

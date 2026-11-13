@@ -223,6 +223,23 @@ if get_option('build_large_document_prototype')
     timeout: 300,
   )
 
+  large_document_combining_window_test = executable(
+    'plainroot-editor-large-document-combining-window-test',
+    large_document_source_files + [
+      'tests/large_document_combining_window_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document bounded windows through continuous combining text',
+    large_document_combining_window_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 60,
+  )
+
   large_document_oversized_line_test = executable(
     'plainroot-editor-large-document-oversized-line-test',
     large_document_source_files + [
