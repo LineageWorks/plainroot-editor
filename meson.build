@@ -209,6 +209,23 @@ if get_option('build_large_document_prototype')
     timeout: 30,
   )
 
+  large_document_utf8_boundary_test = executable(
+    'plainroot-editor-large-document-utf8-boundary-test',
+    large_document_source_files + [
+      'tests/large_document_utf8_boundary_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document UTF-8 scan-boundary and invalid-input handling',
+    large_document_utf8_boundary_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 30,
+  )
+
   large_document_source_bidi_test = executable(
     'plainroot-editor-large-document-source-bidi-test',
     large_document_source_files + [
