@@ -456,6 +456,30 @@ if get_option('build_large_document_prototype')
     timeout: 45,
   )
 
+  large_document_bidi_window_navigation_test = executable(
+    'plainroot-editor-large-document-bidi-window-navigation-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'src/large_document_session_window.cpp',
+      'src/large_document_session_boundary.cpp',
+      'tests/large_document_bidi_window_navigation_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document bidi-aware horizontal window boundaries',
+    large_document_bidi_window_navigation_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 45,
+  )
+
   large_document_bidi_context_test = executable(
     'plainroot-editor-large-document-bidi-context-test',
     large_document_source_files + [

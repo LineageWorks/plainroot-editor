@@ -24,6 +24,21 @@ bool add_u64(std::uint64_t left, std::uint64_t right,
   return true;
 }
 
+bool window_edge_run_level(const ViewLine &line, bool logical_start,
+                           std::uint64_t byte_boundary,
+                           std::uint32_t *level) {
+  if (level == nullptr || !line.source_bidi_window_resolved)
+    return false;
+  for (const auto &run : line.source_bidi_visual_runs) {
+    if ((logical_start && run.byte_start == byte_boundary) ||
+        (!logical_start && run.byte_end == byte_boundary)) {
+      *level = run.resolved_level;
+      return true;
+    }
+  }
+  return false;
+}
+
 }  // namespace
 
 bool LargeDocumentSession::line_window_active_at(
@@ -38,9 +53,46 @@ bool LargeDocumentSession::line_window_active_at(
 RequestStatus LargeDocumentSession::navigate_line_window_horizontal(
     std::size_t view_offset, bool right, bool fallback_rtl,
     bool extend_selection) {
-  const bool rtl = paragraph_is_rtl_at(view_offset, fallback_rtl);
+  const bool rtl = line_window_boundary_is_rtl_at(view_offset, fallback_rtl);
   return navigate_line_window(view_offset, right != rtl ? 1 : -1,
                               extend_selection);
+}
+
+bool LargeDocumentSession::line_window_boundary_is_rtl_at(
+    std::size_t view_offset, bool fallback_rtl) const {
+  const bool paragraph_rtl = paragraph_is_rtl_at(view_offset, fallback_rtl);
+  std::size_t line_view_start = 0;
+  for (const ViewLine &line : lines_) {
+    const std::size_t line_view_end = line_view_start + view_line_bytes(line);
+    if (view_offset < line_view_start || view_offset > line_view_end) {
+      line_view_start = line_view_end + 1;
+      continue;
+    }
+    if (!line.windowed || !line.source_bidi_window_resolved)
+      return paragraph_rtl;
+
+    std::uint64_t window_end = 0;
+    if (!add_u64(line.window_offset, line.utf8.size(), &window_end))
+      return paragraph_rtl;
+
+    std::uint32_t edge_level = 0;
+    if (view_offset == line_view_start && line.window_offset != 0 &&
+        line.source_bidi_has_preceding_level &&
+        window_edge_run_level(line, true, line.window_offset, &edge_level)) {
+      if (((edge_level ^ line.source_bidi_preceding_resolved_level) & 1U) == 0)
+        return (edge_level & 1U) != 0;
+      return paragraph_rtl;
+    }
+    if (view_offset == line_view_end && window_end < line.byte_length &&
+        line.source_bidi_has_following_level &&
+        window_edge_run_level(line, false, window_end, &edge_level)) {
+      if (((edge_level ^ line.source_bidi_following_resolved_level) & 1U) == 0)
+        return (edge_level & 1U) != 0;
+      return paragraph_rtl;
+    }
+    return paragraph_rtl;
+  }
+  return paragraph_rtl;
 }
 
 RequestStatus LargeDocumentSession::navigate_line_window(

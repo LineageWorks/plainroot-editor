@@ -155,6 +155,8 @@ class LargeDocumentSession final {
   RequestStatus request_view();
   bool update_viewport(ViewCompletion &completion, bool append);
   bool rebuild_viewport_text();
+  bool line_window_boundary_is_rtl_at(std::size_t view_offset,
+                                      bool fallback_rtl) const;
   std::uint64_t line_for_view_offset(std::size_t view_offset) const;
   bool map_view_offset(std::size_t view_offset,
                        std::uint64_t *document_offset) const;
