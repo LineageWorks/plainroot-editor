@@ -626,6 +626,44 @@ int main(int argc, char** argv) {
       session.viewport_text().find('\n') + 1;
   const std::size_t second_window_end =
       second_window_start + second_window.size();
+  const auto &window_lines = session.viewport_lines();
+  const auto *active_window_model =
+      window_lines.size() > 1 ? &window_lines[1] : nullptr;
+  std::size_t pointer_local_offset = 0;
+  for (int index = 0; index < 8; ++index)
+    pointer_local_offset +=
+        codepoint_length(second_window, pointer_local_offset);
+  const std::size_t pointer_view_offset =
+      second_window_start + pointer_local_offset;
+  if (!check(active_window_model != nullptr &&
+                 active_window_model->windowed &&
+                 active_window_model->document_byte_offset ==
+                     physical_line_start &&
+                 active_window_model->window_offset > 0 &&
+                 pointer_local_offset < second_window.size(),
+             "pointer target belongs to a nonzero bounded source window"))
+    return 1;
+  session.set_selection(
+      {pointer_view_offset, pointer_view_offset},
+      plainroot::editor::prototype::kCaretAffinityTrailing,
+      plainroot::editor::prototype::kCaretAffinityTrailing);
+  DocumentSelection pointer_selection;
+  const std::uint64_t expected_pointer_document_offset =
+      physical_line_start + active_window_model->window_offset +
+      pointer_local_offset;
+  if (!check(session.document_selection(&pointer_selection) &&
+                 pointer_selection.anchor ==
+                     expected_pointer_document_offset &&
+                 pointer_selection.cursor ==
+                     expected_pointer_document_offset &&
+                 session.selection_anchor_affinity() ==
+                     plainroot::editor::prototype::kCaretAffinityTrailing &&
+                 session.selection_cursor_affinity() ==
+                     plainroot::editor::prototype::kCaretAffinityTrailing,
+             "map an in-window pointer caret and affinity to the document "
+             "byte offset"))
+    return 1;
+
   session.set_selection({second_window_start + 32, second_window_end});
   DocumentSelection selection_before_forward;
   if (!check(session.document_selection(&selection_before_forward),

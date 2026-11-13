@@ -209,20 +209,25 @@ oversized-line placeholder, presses Enter to materialize a 6 KiB window, moves
 forward and backward across window boundaries using the physical arrow that
 matches each edge's resolved bidi direction, then checks that Enter and
 Shift+Enter cannot split the physical line. It exits the editor
-afterward; stop the nested debug session with Ctrl+C. It uses the current
-toolkit content bounds to lay out the UI and explicitly focuses the text area
-before injecting synthetic key events. This measures UI dispatch and window
-refresh, not physical input or compositor presentation latency. Prepare a
-16 MiB line fixture and run it from the workspace root:
+afterward. Close the remaining nested debug session with Alt+Super+Shift+Q.
+The profile uses the current toolkit content bounds and explicitly focuses the
+text area before injecting synthetic key events. It measures UI dispatch, not
+physical keyboard input. To also wait for compositor presentation feedback,
+enable `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS=1`; those timings
+still start from synthetic UI actions. The profile runner creates both the
+oversized-line fixture and the Save As conflict target required by its checks.
+For one 16 MiB mixed-script run that waits for source-bidi analysis and records
+presented frames, run from the workspace root:
 
 ```sh
-python3 ./plainroot-editor/scripts/generate-large-document-workloads.py \
-  --output-dir ./build/large-document-measurements/line-window-profile/fixtures \
-  --large-mib 16 --dense-mib 16
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
-PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
-  just debug-session -- ./build/plainroot-editor/plainroot-editor \
-  ./build/large-document-measurements/line-window-profile/fixtures/oversized-single-line.txt
+profile_dir="build/large-document-measurements/line-window-profile-$(date -u +%Y%m%dT%H%M%SZ)"
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=16 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_DIR="$profile_dir" \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
 ```
 
 For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run

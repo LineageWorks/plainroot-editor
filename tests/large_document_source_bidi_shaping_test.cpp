@@ -64,6 +64,11 @@ struct LayoutSnapshot final {
   std::vector<plainroot_render_text_glyph_v1> glyphs;
   std::vector<plainroot_render_text_caret_stop_v1> carets;
   float advance_x = 0.0F;
+  std::size_t pointer_target_offset = 0;
+  std::uint32_t pointer_target_affinity = 0;
+  std::size_t pointer_hit_offset = 0;
+  std::uint32_t pointer_hit_affinity = 0;
+  bool pointer_event_dispatched = false;
 };
 
 bool check(bool condition, std::string_view message) {
@@ -310,6 +315,7 @@ bool capture_ui_window_layout(const ViewLine &line,
   snapshot->glyphs.clear();
   snapshot->carets.clear();
   snapshot->advance_x = 0.0F;
+  float text_origin_x = 0.0F;
   std::size_t text_layout_count = 0;
   for (std::size_t index = 0;
        index < plainroot_render_command_list_v2_count(commands.get());
@@ -322,6 +328,7 @@ bool capture_ui_window_layout(const ViewLine &line,
         command.layout == nullptr)
       continue;
     ++text_layout_count;
+    text_origin_x = command.base.x;
     plainroot_render_text_metrics_v1 metrics{};
     metrics.struct_size = sizeof(metrics);
     if (!plainroot_render_text_layout_metrics_v1(command.layout, &metrics))
@@ -349,7 +356,74 @@ bool capture_ui_window_layout(const ViewLine &line,
       snapshot->carets.push_back(caret);
     }
   }
-  return text_layout_count == 1 && !snapshot->glyphs.empty();
+  if (text_layout_count != 1 || snapshot->glyphs.empty() ||
+      snapshot->carets.empty())
+    return false;
+
+  plainroot_ui_rect_v1 area_bounds{};
+  area_bounds.struct_size = sizeof(area_bounds);
+  if (plainroot_ui_widget_bounds_v1(area, &area_bounds) !=
+          PLAINROOT_UI_RESULT_OK ||
+      area_bounds.width <= 0.0F || area_bounds.height <= 0.0F)
+    return false;
+
+  const plainroot_render_text_caret_stop_v1 *target = nullptr;
+  float target_x = 0.0F;
+  for (const auto &candidate : snapshot->carets) {
+    if (candidate.utf8_offset == 0 ||
+        candidate.utf8_offset >= line.utf8.size())
+      continue;
+    const float x = text_origin_x + candidate.x;
+    if (x <= area_bounds.x + 2.0F ||
+        x >= area_bounds.x + area_bounds.width - 2.0F)
+      continue;
+    const bool duplicate_x = std::any_of(
+        snapshot->carets.begin(), snapshot->carets.end(),
+        [&candidate](const auto &other) {
+          return (other.utf8_offset != candidate.utf8_offset ||
+                  other.affinity != candidate.affinity) &&
+                 std::abs(other.x - candidate.x) < 0.001F;
+        });
+    if (duplicate_x)
+      continue;
+    target = &candidate;
+    target_x = x;
+    break;
+  }
+  if (target == nullptr)
+    return false;
+
+  snapshot->pointer_target_offset = target->utf8_offset;
+  snapshot->pointer_target_affinity = target->affinity;
+  const float target_y = area_bounds.y + area_bounds.height * 0.5F;
+  const auto dispatch_pointer = [&](std::uint32_t type) {
+    plainroot_ui_event_v1 event{};
+    event.struct_size = sizeof(event);
+    event.type = type;
+    event.x = target_x;
+    event.y = target_y;
+    std::uint8_t handled = 0;
+    return plainroot_ui_context_handle_event_v2(context.get(), &event,
+                                               &handled) ==
+           PLAINROOT_UI_RESULT_OK;
+  };
+  if (!dispatch_pointer(PLAINROOT_UI_EVENT_POINTER_DOWN) ||
+      !dispatch_pointer(PLAINROOT_UI_EVENT_POINTER_UP))
+    return false;
+
+  std::size_t anchor = 0;
+  std::size_t cursor = 0;
+  std::uint32_t anchor_affinity = 0;
+  std::uint32_t cursor_affinity = 0;
+  if (plainroot_ui_text_area_get_selection_v2(
+          area, &anchor, &cursor, &anchor_affinity, &cursor_affinity) !=
+      PLAINROOT_UI_RESULT_OK ||
+      anchor != cursor || anchor_affinity != cursor_affinity)
+    return false;
+  snapshot->pointer_hit_offset = cursor;
+  snapshot->pointer_hit_affinity = cursor_affinity;
+  snapshot->pointer_event_dispatched = true;
+  return true;
 }
 
 float actual_glyph_origin(const plainroot_render_text_layout *layout) {
@@ -454,6 +528,24 @@ bool layout_matches_full_paragraph(const ViewLine &line,
   if (!check(ui.carets.size() ==
                  plainroot_render_text_layout_caret_stop_count_v1(window.get()),
              "UI preserves all source-window caret stops"))
+    return false;
+  if (!check(ui.pointer_event_dispatched &&
+                 ui.pointer_hit_offset == ui.pointer_target_offset &&
+                 ui.pointer_hit_affinity == ui.pointer_target_affinity,
+             "pointer hit-testing selects the clicked caret in a nonzero "
+             "source window"))
+    return false;
+  const std::uint64_t pointer_document_offset =
+      line.document_byte_offset + line.window_offset + ui.pointer_hit_offset;
+  const bool pointer_matches_full_layout = std::any_of(
+      expected_stops.begin(), expected_stops.end(),
+      [pointer_document_offset, &ui](const auto &stop) {
+        return stop.utf8_offset == pointer_document_offset &&
+               stop.affinity == ui.pointer_hit_affinity;
+      });
+  if (!check(pointer_matches_full_layout,
+             "pointer result maps to the same document caret as the complete "
+             "paragraph layout"))
     return false;
   for (std::size_t index = 0; index < ui.carets.size(); ++index) {
     plainroot_render_text_caret_stop_v1 renderer_stop{};
