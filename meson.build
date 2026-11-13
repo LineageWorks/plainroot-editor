@@ -223,6 +223,23 @@ if get_option('build_large_document_prototype')
     timeout: 300,
   )
 
+  large_document_source_bidi_shaping_test = executable(
+    'plainroot-editor-large-document-source-bidi-shaping-test',
+    large_document_source_files + [
+      'tests/large_document_source_bidi_shaping_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies + [large_document_render_dep],
+    install: false,
+  )
+  test(
+    'large-document source-resolved mixed-script shaping matches full layout',
+    large_document_source_bidi_shaping_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 90,
+  )
+
   large_document_combining_window_test = executable(
     'plainroot-editor-large-document-combining-window-test',
     large_document_source_files + [
