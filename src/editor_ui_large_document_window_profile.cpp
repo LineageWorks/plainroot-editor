@@ -390,7 +390,21 @@ void EditorUi::update_large_document_line_window_profile(
     if (!find_placeholder_line(viewport, &line_start)) {
       if (!progress.index_complete)
         return;
-      fail("oversized_placeholder_not_found");
+      const std::uint64_t current_first_line = session.first_line();
+      if (current_first_line != 1 &&
+          session.navigate_to_line(1) ==
+              prototype::RequestStatus::queued) {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=line-window-key-profile "
+                     "action=restore-document-start current_line=%llu "
+                     "target_line=1\n",
+                     static_cast<unsigned long long>(current_first_line));
+        return;
+      }
+      fail(current_first_line == 1
+               ? "oversized_placeholder_not_found_at_document_start"
+               : "oversized_placeholder_not_found_and_reposition_failed");
       return;
     }
     opened.profile_line_window_row_start = line_start;
