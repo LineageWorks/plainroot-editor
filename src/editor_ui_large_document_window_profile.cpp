@@ -123,7 +123,8 @@ void EditorUi::update_large_document_line_window_profile(
                  reason);
     plainroot_toolkit_application_quit(application_);
   };
-  const auto send_key = [this](std::uint32_t key, std::uint32_t modifiers) {
+  const auto send_key = [this, &session](std::uint32_t key,
+                                         std::uint32_t modifiers) {
     const auto dispatch_started = ProfileClock::now();
     if (text_area_ == nullptr || context_ == nullptr || window_ == nullptr) {
       std::fprintf(stderr,
@@ -176,10 +177,16 @@ void EditorUi::update_large_document_line_window_profile(
     event.key = key;
     event.modifiers = modifiers;
     std::uint8_t handled = 0;
+    const auto progress_before = session.progress();
+    const auto event_started_ns =
+        prototype::large_document_profile_monotonic_ns();
     const auto event_started = ProfileClock::now();
     const auto event_result =
         plainroot_ui_context_handle_event_v2(context_, &event, &handled);
     const auto event_finished = ProfileClock::now();
+    const auto event_finished_ns =
+        prototype::large_document_profile_monotonic_ns();
+    const auto progress_after = session.progress();
     const auto milliseconds = [](auto later, auto earlier) {
       return std::chrono::duration<double, std::milli>(later - earlier)
           .count();
@@ -188,13 +195,22 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile input=dispatch key=%u "
                  "modifiers=%u result=%u handled=%u layout_ms=%.3f "
-                 "focus_ms=%.3f event_ms=%.3f dispatch_ms=%.3f\n",
+                 "focus_ms=%.3f event_ms=%.3f dispatch_ms=%.3f "
+                 "event_started_ns=%llu event_finished_ns=%llu "
+                 "index_complete_before=%u bytes_scanned_before=%llu "
+                 "index_complete_after=%u bytes_scanned_after=%llu\n",
                  key, modifiers, static_cast<unsigned>(event_result),
                  static_cast<unsigned>(handled),
                  milliseconds(layout_finished, layout_started),
                  milliseconds(focus_finished, focus_started),
                  milliseconds(event_finished, event_started),
-                 milliseconds(event_finished, dispatch_started));
+                 milliseconds(event_finished, dispatch_started),
+                 static_cast<unsigned long long>(event_started_ns),
+                 static_cast<unsigned long long>(event_finished_ns),
+                 progress_before.index_complete ? 1U : 0U,
+                 static_cast<unsigned long long>(progress_before.bytes_scanned),
+                 progress_after.index_complete ? 1U : 0U,
+                 static_cast<unsigned long long>(progress_after.bytes_scanned));
     return event_result == PLAINROOT_UI_RESULT_OK && handled != 0;
   };
   const auto window_bounds_ready = [this]() {
