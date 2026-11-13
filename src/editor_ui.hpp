@@ -47,6 +47,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_overwrite,
   waiting_for_save_probe_report,
   waiting_for_index_completion,
+  waiting_for_slider_seek,
   complete,
   failed,
 };
@@ -192,6 +193,7 @@ class EditorUi final {
         profile_history_phase_started_at;
     bool profile_pending_view_edit_started = false;
     bool profile_line_window_enabled = false;
+    bool profile_line_window_seek_enabled = false;
     LargeLineWindowProfilePhase profile_line_window_phase =
         LargeLineWindowProfilePhase::waiting_for_placeholder;
     std::size_t profile_line_window_row_start = 0;
@@ -208,6 +210,10 @@ class EditorUi final {
     bool profile_line_window_source_bidi_summary_installed = false;
     bool profile_line_window_visible_reported = false;
     bool profile_line_window_bidi_input_checked = false;
+    std::uint64_t profile_line_window_seek_line = 0;
+    std::uint64_t profile_line_window_seek_document_base = 0;
+    std::uint64_t profile_line_window_seek_requested_offset = 0;
+    std::uint64_t profile_line_window_seek_previous_window_end = 0;
     std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;
@@ -406,6 +412,8 @@ class EditorUi final {
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
   void update_large_document_line_window_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void update_large_document_line_seek_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void advance_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);

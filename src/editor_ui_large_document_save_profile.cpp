@@ -265,13 +265,15 @@ void EditorUi::complete_large_document_save_profile(
     return;
   }
 
-  if (opened->profile_line_window_wait_for_index) {
+  if (opened->profile_line_window_wait_for_index ||
+      opened->profile_line_window_seek_enabled) {
     opened->profile_line_window_phase =
         LargeLineWindowProfilePhase::waiting_for_index_completion;
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
-                 "op=line-window-key-profile "
-                 "wait=index-after-edit started=1\n");
+                 "op=line-window-key-profile wait=index-after-edit "
+                 "started=1 slider_seek=%u\n",
+                 opened->profile_line_window_seek_enabled ? 1U : 0U);
     if (opened->large_document != nullptr)
       update_large_document_line_window_profile(*opened,
                                                 *opened->large_document);

@@ -82,6 +82,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_save_started_at.reset();
   destination->profile_line_window_enabled =
       prototype::large_document_profile_line_windows();
+  destination->profile_line_window_seek_enabled =
+      prototype::large_document_profile_line_windows_seek();
   destination->profile_line_window_phase =
       LargeLineWindowProfilePhase::waiting_for_placeholder;
   destination->profile_line_window_row_start = 0;

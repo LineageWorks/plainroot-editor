@@ -19,6 +19,7 @@ PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
 REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
+PROFILE_SEEK="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK:-0}"
 MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
@@ -40,6 +41,7 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
       ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
+      ! "$PROFILE_SEEK" =~ ^[01]$ ||
       ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
   exit 2
@@ -138,6 +140,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
@@ -206,6 +209,9 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]]; then
       presented_steps=(enter-provisional source-bidi-refined next-window previous-window)
     fi
+    if [[ "$PROFILE_SEEK" == 1 ]]; then
+      presented_steps+=(slider-seek)
+    fi
     for step in "${presented_steps[@]}"; do
       if ! rg -q -F "op=line-window-presented step=$step " "$log_file"; then
         cat -- "$log_file" >&2
@@ -219,6 +225,21 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       'step=index-after-edit success=1' "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete indexing after edits and saves\n' \
+      "$run" >&2
+    exit 1
+  fi
+  if [[ "$PROFILE_SEEK" == 1 ]] && ! rg -q -F \
+      'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1 save_responsiveness=1 index_complete_after_edit=1 line_seek=1' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not complete the accessible slider seek\n' \
+      "$run" >&2
+    exit 1
+  fi
+  if [[ "$PROFILE_SEEK" == 1 && "$WAIT_FOR_INDEX" != 1 ]] && ! rg -q -F \
+      'step=index-after-edit success=1' "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: slider profile process %u did not finish indexing before seeking\n' \
       "$run" >&2
     exit 1
   fi
@@ -268,7 +289,7 @@ done
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
-    "$REQUIRE_PRESENTATIONS" <<'PY'
+    "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" <<'PY'
 import csv
 import re
 import sys
@@ -284,6 +305,7 @@ require_source_bidi = sys.argv[8] == "1"
 wait_for_index = sys.argv[9] == "1"
 require_memory_baseline = sys.argv[10] == "1"
 require_presentations = sys.argv[11] == "1"
+profile_seek = sys.argv[12] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -300,6 +322,10 @@ if require_source_bidi:
     step_names.append("input-during-bidi")
 if wait_for_index:
     step_names.append("index-after-edit")
+if profile_seek:
+    if "index-after-edit" not in step_names:
+        step_names.append("index-after-edit")
+    step_names.append("slider-seek")
 steps = {
     name: [] for name in step_names
 }
@@ -311,9 +337,11 @@ if require_source_bidi:
         "next-window",
         "previous-window",
     ]
+if profile_seek:
+    presentation_step_names.append("slider-seek")
 presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
-    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit) "
+    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
@@ -323,7 +351,7 @@ for run in range(1, run_count + 1):
         steps[step].append(float(duration))
     for step, duration in re.findall(
         r"op=line-window-presented "
-        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window) "
+        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek) "
         r"latency_ms=([0-9.]+)",
         log_text,
     ):
@@ -332,7 +360,8 @@ for run in range(1, run_count + 1):
 print(
     f"profile=large-line-window runs={run_count} "
     f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
-    f"exact_saved_byte_checks={run_count * 2} editor_binary={sys.argv[5]}"
+    f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
+    f"editor_binary={sys.argv[5]}"
 )
 early_requests = sum(
     "op=line-window-key-profile action=enter-request index_complete=0" in
@@ -448,7 +477,7 @@ if require_memory_baseline:
         f"max={private_deltas[-1]} target_kib=65536 "
         f"target_pass={int(private_deltas[-1] <= 65536)}"
     )
-if wait_for_index or require_source_bidi:
+if wait_for_index or require_source_bidi or profile_seek:
     retained_stage = (
         "source-bidi-complete" if require_source_bidi else "index-complete"
     )

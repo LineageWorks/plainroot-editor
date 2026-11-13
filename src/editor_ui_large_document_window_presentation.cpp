@@ -144,7 +144,9 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
   const char* input_kind =
       opened->profile_line_window_presentation_step == "source-bidi-refined"
           ? "source-bidi-ui-sync"
-          : "synthetic-ui-key";
+          : opened->profile_line_window_presentation_step == "slider-seek"
+              ? "synthetic-slider-key"
+              : "synthetic-ui-key";
   std::fprintf(stderr,
                "plainroot-editor-large-profile "
                "op=line-window-presented step=%s "

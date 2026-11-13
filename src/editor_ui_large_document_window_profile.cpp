@@ -962,7 +962,8 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile save-memory "
                  "stage=overwrite event=complete\n");
-    if (opened.profile_line_window_wait_for_index)
+    if (opened.profile_line_window_wait_for_index ||
+        opened.profile_line_window_seek_enabled)
       begin_action();
     opened.profile_line_window_phase = Phase::waiting_for_save_probe_report;
     const auto report = [](void* user_data,
@@ -994,6 +995,10 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("index-after-edit", progress.bytes_scanned);
+    if (opened.profile_line_window_seek_enabled) {
+      update_large_document_line_seek_profile(opened, session);
+      return;
+    }
     opened.profile_line_window_phase = Phase::complete;
     opened.profile_line_window_started_at.reset();
     std::fprintf(stderr,
@@ -1009,6 +1014,10 @@ void EditorUi::update_large_document_line_window_profile(
     plainroot_toolkit_application_quit(application_);
     return;
   }
+
+  case Phase::waiting_for_slider_seek:
+    update_large_document_line_seek_profile(opened, session);
+    return;
 
   case Phase::complete:
   case Phase::failed:

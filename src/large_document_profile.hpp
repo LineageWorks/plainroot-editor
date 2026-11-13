@@ -114,6 +114,17 @@ inline bool large_document_profile_line_windows_wait_for_index() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_line_windows_seek() {
+  if (!large_document_profile_line_windows())
+    return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK");
+  if (value == nullptr)
+    return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
 inline bool large_document_profile_memory_baseline() {
   if (!large_document_profile_enabled()) return false;
   const char *value = std::getenv(
