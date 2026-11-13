@@ -240,6 +240,23 @@ if get_option('build_large_document_prototype')
     timeout: 60,
   )
 
+  large_document_combining_shaping_test = executable(
+    'plainroot-editor-large-document-combining-shaping-test',
+    large_document_source_files + [
+      'tests/large_document_combining_shaping_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies + [large_document_render_dep],
+    install: false,
+  )
+  test(
+    'large-document continuous combining Arabic matches full layout',
+    large_document_combining_shaping_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 90,
+  )
+
   large_document_oversized_line_test = executable(
     'plainroot-editor-large-document-oversized-line-test',
     large_document_source_files + [
