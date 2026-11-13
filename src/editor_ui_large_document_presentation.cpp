@@ -38,6 +38,8 @@ void EditorUi::presentation_feedback_received(
 
 void EditorUi::handle_large_document_presentation_feedback(
     const plainroot_toolkit_presentation_feedback_v1& feedback) {
+  if (handle_large_document_line_window_presentation_feedback(feedback))
+    return;
   if (!prototype::large_document_profile_presentations_enabled() ||
       active_open_document_ == nullptr ||
       !active_open_document_->large_document)

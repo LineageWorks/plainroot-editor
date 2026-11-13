@@ -338,8 +338,16 @@ void EditorUi::update_large_document_line_window_profile(
     }
     return result == PLAINROOT_UI_RESULT_OK;
   };
-  const auto begin_action = [&opened, now]() {
+  const auto begin_action = [this, &opened, now]() {
     opened.profile_line_window_action_started_at = now;
+    opened.profile_line_window_action_started_monotonic_ns =
+        opened.profile_line_window_require_presentations
+            ? prototype::large_document_profile_monotonic_ns()
+            : 0;
+    opened.profile_line_window_presentation_baseline =
+        opened.profile_line_window_require_presentations && window_ != nullptr
+            ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
+            : 0;
   };
   const auto log_step = [&opened, &session, now](const char *step,
                                                  std::size_t text_bytes) {
@@ -441,6 +449,11 @@ void EditorUi::update_large_document_line_window_profile(
                        elapsed.count(), line.size());
           opened.profile_line_window_visible_reported = true;
         }
+        if (opened.profile_line_window_require_presentations &&
+            !opened.profile_line_window_provisional_presented &&
+            begin_large_document_line_window_presentation(
+                opened, "enter-provisional"))
+          return;
         if (!opened.profile_line_window_bidi_input_checked) {
           if (!session.source_bidi_refinement_pending()) {
             fail("source_bidi_refinement_not_pending_for_input_profile");
@@ -517,6 +530,14 @@ void EditorUi::update_large_document_line_window_profile(
                    "index_complete=1 visual_runs=%zu summary_installed=1\n",
                    view_line->source_bidi_visual_runs.size());
     }
+    if (opened.profile_line_window_require_presentations)
+      opened.profile_line_window_action_started_monotonic_ns =
+          prototype::large_document_profile_monotonic_ns();
+    if (begin_large_document_line_window_presentation(
+            opened, opened.profile_line_window_require_source_bidi
+                        ? "source-bidi-refined"
+                        : "enter"))
+      return;
     log_step("enter", line.size());
     if (!set_selection(opened.profile_line_window_row_start + line.size())) {
       fail("window_end_selection_failed");
@@ -566,6 +587,8 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("next-window", line.size());
+    if (begin_large_document_line_window_presentation(opened, "next-window"))
+      return;
     if (!set_selection(opened.profile_line_window_row_start)) {
       fail("window_start_selection_failed");
       return;
@@ -611,6 +634,9 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     log_step("previous-window", line.size());
+    if (begin_large_document_line_window_presentation(opened,
+                                                      "previous-window"))
+      return;
     if (!set_selection(opened.profile_line_window_row_start +
                        line.size() / 2)) {
       fail("in_window_selection_failed");

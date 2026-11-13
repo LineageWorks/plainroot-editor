@@ -190,12 +190,19 @@ class EditorUi final {
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
     bool profile_line_window_wait_for_index = false;
+    bool profile_line_window_require_presentations = false;
+    bool profile_line_window_presentation_waiting = false;
+    bool profile_line_window_presentation_complete = false;
+    bool profile_line_window_provisional_presented = false;
+    std::uint64_t profile_line_window_presentation_baseline = 0;
+    std::uint64_t profile_line_window_action_started_monotonic_ns = 0;
     bool profile_line_window_source_bidi_summary_installed = false;
     bool profile_line_window_visible_reported = false;
     bool profile_line_window_bidi_input_checked = false;
     std::string profile_line_window_original_view;
     std::string profile_line_window_expected_view;
     std::string profile_line_window_save_as_path;
+    std::string profile_line_window_presentation_step;
     std::optional<std::chrono::steady_clock::time_point>
         profile_line_window_started_at;
     std::optional<std::chrono::steady_clock::time_point>
@@ -385,6 +392,10 @@ class EditorUi final {
   void advance_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void handle_large_document_presentation_feedback(
+      const plainroot_toolkit_presentation_feedback_v1& feedback);
+  bool begin_large_document_line_window_presentation(OpenDocument& opened,
+                                                     const char* step);
+  bool handle_large_document_line_window_presentation_feedback(
       const plainroot_toolkit_presentation_feedback_v1& feedback);
   void update_large_document_search_cancel_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,

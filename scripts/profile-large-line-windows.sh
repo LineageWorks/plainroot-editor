@@ -17,6 +17,7 @@ PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
+REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
@@ -37,6 +38,7 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
+      ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
       ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
@@ -131,8 +133,10 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   printf 'external save target\n' >"$save_as_target"
   env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
@@ -197,6 +201,20 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
+  if [[ "$REQUIRE_PRESENTATIONS" == 1 ]]; then
+    presented_steps=(enter next-window previous-window)
+    if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]]; then
+      presented_steps=(enter-provisional source-bidi-refined next-window previous-window)
+    fi
+    for step in "${presented_steps[@]}"; do
+      if ! rg -q -F "op=line-window-presented step=$step " "$log_file"; then
+        cat -- "$log_file" >&2
+        printf 'error: editor profile process %u did not present the %s long-line window\n' \
+          "$run" "$step" >&2
+        exit 1
+      fi
+    done
+  fi
   if [[ "$WAIT_FOR_INDEX" == 1 ]] && ! rg -q -F \
       'step=index-after-edit success=1' "$log_file"; then
     cat -- "$log_file" >&2
@@ -249,7 +267,8 @@ done
 
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
-    "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" <<'PY'
+    "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
+    "$REQUIRE_PRESENTATIONS" <<'PY'
 import csv
 import re
 import sys
@@ -264,6 +283,7 @@ process_memory_summary_path = Path(sys.argv[7])
 require_source_bidi = sys.argv[8] == "1"
 wait_for_index = sys.argv[9] == "1"
 require_memory_baseline = sys.argv[10] == "1"
+require_presentations = sys.argv[11] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -283,6 +303,15 @@ if wait_for_index:
 steps = {
     name: [] for name in step_names
 }
+presentation_step_names = ["enter", "next-window", "previous-window"]
+if require_source_bidi:
+    presentation_step_names = [
+        "enter-provisional",
+        "source-bidi-refined",
+        "next-window",
+        "previous-window",
+    ]
+presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
     r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
@@ -292,6 +321,13 @@ for run in range(1, run_count + 1):
     log_text = log_path.read_text()
     for step, duration in pattern.findall(log_text):
         steps[step].append(float(duration))
+    for step, duration in re.findall(
+        r"op=line-window-presented "
+        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window) "
+        r"latency_ms=([0-9.]+)",
+        log_text,
+    ):
+        presented_steps[step].append(float(duration))
 
 print(
     f"profile=large-line-window runs={run_count} "
@@ -306,6 +342,32 @@ early_requests = sum(
 print(
     f"first_window_requests_during_indexing={early_requests}/{run_count}"
 )
+if require_presentations:
+    for step, values in presented_steps.items():
+        values.sort()
+        if len(values) != run_count:
+            print(
+                f"error: presented {step} samples expected={run_count} "
+                f"actual={len(values)}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+
+        def presented_percentile(percentile: int) -> float:
+            index = max(0, (len(values) * percentile + 99) // 100 - 1)
+            return values[index]
+
+        metric = (
+            "source_bidi_refinement_sync_to_presented"
+            if step == "source-bidi-refined"
+            else f"synthetic_action_to_presented_{step}"
+        )
+        print(
+            f"{metric}_ms samples={len(values)} "
+            f"p50={presented_percentile(50):.3f} "
+            f"p95={presented_percentile(95):.3f} "
+            f"p99={presented_percentile(99):.3f} max={values[-1]:.3f}"
+        )
 with process_memory_summary_path.open(newline="") as stream:
     process_summaries = list(csv.DictReader(stream, delimiter="\t"))
 if len(process_summaries) != run_count:

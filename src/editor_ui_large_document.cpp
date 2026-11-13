@@ -576,8 +576,16 @@ void EditorUi::dispatch_large_document_completions() {
           opened->profile_open_started_monotonic_ns != 0 &&
           opened->profile_first_view_started_at.has_value() &&
           window_ != nullptr;
+      const bool profile_line_window_presentation =
+          sync_viewport && opened->profile_line_window_require_presentations &&
+          opened->profile_line_window_action_started_monotonic_ns != 0 &&
+          window_ != nullptr;
       const std::uint64_t frame_baseline =
           profile_first_view
+              ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
+              : 0;
+      const std::uint64_t line_window_frame_baseline =
+          profile_line_window_presentation
               ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
               : 0;
       const bool initial_view =
@@ -615,6 +623,9 @@ void EditorUi::dispatch_large_document_completions() {
         opened->profile_first_view_line = session->first_line();
         opened->profile_first_view_waiting_for_presentation = true;
       }
+      if (profile_line_window_presentation)
+        opened->profile_line_window_presentation_baseline =
+            line_window_frame_baseline;
       if (opened->profile_first_view_started_at.has_value()) {
         prototype::log_large_document_profile(
             "open-to-first-viewport-sync",

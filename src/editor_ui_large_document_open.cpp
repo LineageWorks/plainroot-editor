@@ -91,10 +91,18 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
       prototype::large_document_profile_line_windows_require_source_bidi();
   destination->profile_line_window_wait_for_index =
       prototype::large_document_profile_line_windows_wait_for_index();
+  destination->profile_line_window_require_presentations =
+      prototype::large_document_profile_line_windows_presentations();
+  destination->profile_line_window_presentation_waiting = false;
+  destination->profile_line_window_presentation_complete = false;
+  destination->profile_line_window_provisional_presented = false;
+  destination->profile_line_window_presentation_baseline = 0;
+  destination->profile_line_window_action_started_monotonic_ns = 0;
   destination->profile_line_window_source_bidi_summary_installed = false;
   destination->profile_line_window_original_view.clear();
   destination->profile_line_window_expected_view.clear();
   destination->profile_line_window_save_as_path.clear();
+  destination->profile_line_window_presentation_step.clear();
   destination->profile_line_window_started_at =
       destination->profile_line_window_enabled
           ? std::optional<prototype::LargeDocumentProfileClock::time_point>(
