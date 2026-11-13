@@ -1,4 +1,5 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_grapheme.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -14,6 +15,7 @@
 namespace {
 
 using namespace std::chrono_literals;
+using plainroot::editor::prototype::DocumentSelection;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
@@ -135,14 +137,53 @@ bool run_case(const std::filesystem::path &directory, std::string_view name,
     ok = check(same_parity == expected_same_parity_at_forward_edge,
                "fixture has the expected direction relation at its end");
   }
+  if (!ok) {
+    session.stop();
+    return false;
+  }
 
   const std::size_t first_window_end = session.viewport_text().size();
   const std::uint64_t first_offset = first.window_offset;
+  const std::uint64_t boundary_document_offset =
+      first.document_byte_offset + first.window_offset + first.utf8.size();
   session.set_selection({first_window_end, first_window_end});
+  DocumentSelection selection_before_crossing{};
+  ok = check(session.document_selection(&selection_before_crossing) &&
+                 selection_before_crossing.anchor ==
+                     boundary_document_offset &&
+                 selection_before_crossing.cursor ==
+                     boundary_document_offset,
+             "maps the long-line window edge to its document byte offset") &&
+       ok;
+  if (!ok) {
+    session.stop();
+    return false;
+  }
+  if (boundary_document_offset >= contents.size()) {
+    session.stop();
+    (void)check(false, "the bidi window edge has a following grapheme");
+    return false;
+  }
+  const bool edge_rtl = expected_same_parity_at_forward_edge
+      ? (first_last_run->resolved_level & 1U) != 0
+      : paragraph_rtl;
+  const int logical_step = expected_forward_key_right != edge_rtl ? 1 : -1;
+  ok = check(logical_step == 1,
+             "fixture crosses the forward window edge in logical order") &&
+       ok;
+  std::size_t expected_cursor_offset = 0;
+  ok = check(plainroot::editor::prototype::detail::adjacent_grapheme_boundary(
+                 contents, static_cast<std::size_t>(boundary_document_offset),
+                 logical_step, &expected_cursor_offset),
+             "finds the next complete grapheme in the full fixture") && ok;
+  if (!ok) {
+    session.stop();
+    return false;
+  }
   if (!check(session.navigate_line_window_horizontal(
-                 first_window_end, expected_forward_key_right, paragraph_rtl) ==
-                 RequestStatus::queued,
-             "physical key at the end requests the next logical window") ||
+                 first_window_end, expected_forward_key_right, paragraph_rtl,
+                 true) == RequestStatus::queued,
+             "Shift plus horizontal navigation requests the next window") ||
       !check(wait_for(session,
                       [&] {
                         const auto &lines = session.viewport_lines();
@@ -155,6 +196,16 @@ bool run_case(const std::filesystem::path &directory, std::string_view name,
     session.stop();
     return false;
   }
+
+  DocumentSelection selection_after_crossing{};
+  ok = check(session.document_selection(&selection_after_crossing) &&
+                 selection_after_crossing.anchor ==
+                     boundary_document_offset &&
+                 selection_after_crossing.cursor ==
+                     expected_cursor_offset,
+             "extends the document selection by one grapheme across the "
+             "bidi window boundary") &&
+       ok;
 
   const ViewLine second = session.viewport_lines()[0];
   const auto second_first_run =
