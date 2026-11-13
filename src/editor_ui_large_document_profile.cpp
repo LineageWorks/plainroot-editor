@@ -47,6 +47,8 @@ void EditorUi::advance_large_document_interaction_profile(
 
   if (opened.profile_interaction_completed >=
       opened.profile_interaction_target) {
+    prototype::log_large_document_memory_profile(
+        "interaction-complete", session.memory_profile());
     std::fprintf(
         stderr,
         "plainroot-editor-large-profile op=interaction-summary "

@@ -187,6 +187,18 @@ By default each profile edit inserts one byte. Set
 to measure larger edit payloads. For payloads larger than one byte, the driver
 uses distinct rows spaced across the head, middle, and tail regions, keeping
 each edited row within the prototype's 6 KiB per-line limit.
+For a complete real-window run with an empty-editor memory baseline, use
+`just measure-large-document-interactions OUTPUT_DIR FIXTURE [ACTIONS [EDIT_BYTES]]`
+from `plainroot-desktop`. The recipe uses workspace-built Plainroot libraries
+and launches one nested debug session. It samples the empty editor and the
+profiled editor process, checks all requested navigation and edit actions, logs
+retained editor capacities after the actions, verifies that the source fixture
+is unchanged, then exits the nested session it started. It reports private
+memory growth against a 64 MiB budget; one run is diagnostic and does not
+replace the repeated release-acceptance matrix. The defaults are 1,000 actions
+and 4,096-byte edits. Set
+`PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS` or
+`PLAINROOT_EDITOR_MEMORY_BASELINE_SECONDS` to adjust memory sampling.
 To profile an edit while an appended viewport is pending, also set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT=1`. The real-window
 driver edits a visible row as soon as the page is editable and indexing is
