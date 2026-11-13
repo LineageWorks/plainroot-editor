@@ -29,6 +29,10 @@ bool line_seek_slider_state(plainroot_ui_widget *slider, uint8_t *visible,
     return false;
   if (failure != nullptr) *failure = "accessibility_value_missing";
   if (accessibility.has_value == 0) return false;
+  if (failure != nullptr) *failure = "accessibility_value_mismatch";
+  if (!std::isfinite(accessibility.value) ||
+      std::abs(static_cast<double>(accessibility.value) - *value) > 1e-6)
+    return false;
   if (failure != nullptr) *failure = nullptr;
   return true;
 }
