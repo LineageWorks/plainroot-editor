@@ -135,13 +135,6 @@ int main(int argc, char** argv) {
   }
 
   plainroot::editor::EditorUi ui;
-  std::string error;
-  if (!ui.initialize(font_path, plainroot_i18n_language_tag_v1(), &error)) {
-    std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());
-    plainroot_toolkit_application_destroy(application);
-    return 1;
-  }
-
   plainroot_toolkit_window_options_v1 window_options{};
   window_options.struct_size = sizeof(window_options);
   window_options.title = _("Plainroot Editor");
@@ -150,14 +143,7 @@ int main(int argc, char** argv) {
   window_options.initial_height = 760;
   window_options.minimum_width = 390;
   window_options.minimum_height = 440;
-  window_options.ui_context = ui.context();
-  if (plainroot_ui_context_theme_color_v5(
-          ui.context(), PLAINROOT_UI_COLOR_SURFACE_V3,
-          window_options.clear_color) != PLAINROOT_UI_RESULT_OK) {
-    std::fprintf(stderr, "%s\n", _("Unable to read the active theme."));
-    plainroot_toolkit_application_destroy(application);
-    return 1;
-  }
+  window_options.ui_context = nullptr;
   window_options.clear_color[3] = 1.0F;
 
   plainroot_toolkit_window* window = nullptr;
@@ -167,6 +153,21 @@ int main(int argc, char** argv) {
           error_buffer.data(), error_buffer.size()) !=
       PLAINROOT_TOOLKIT_RESULT_OK) {
     std::fprintf(stderr, "plainroot-editor: %s\n", error_buffer.data());
+    plainroot_toolkit_application_destroy(application);
+    return 1;
+  }
+  std::string error;
+  if (!ui.initialize(font_path, plainroot_i18n_language_tag_v1(), &error)) {
+    std::fprintf(stderr, "plainroot-editor: %s\n", error.c_str());
+    (void)plainroot_toolkit_window_destroy(window);
+    plainroot_toolkit_application_destroy(application);
+    return 1;
+  }
+  if (plainroot_toolkit_window_set_ui_context_v1(
+          window, ui.context(), error_buffer.data(), error_buffer.size()) !=
+      PLAINROOT_TOOLKIT_RESULT_OK) {
+    std::fprintf(stderr, "plainroot-editor: %s\n", error_buffer.data());
+    (void)plainroot_toolkit_window_destroy(window);
     plainroot_toolkit_application_destroy(application);
     return 1;
   }
