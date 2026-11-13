@@ -3,6 +3,7 @@ set -Eeuo pipefail
 
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
+source "$EDITOR_ROOT/scripts/profile-runtime-env.sh"
 EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
@@ -66,6 +67,7 @@ if [[ "$PROFILE_DIR" != /* ]]; then
 fi
 
 mkdir -p -- "$PROFILE_DIR/runs"
+plainroot_editor_prepare_profile_runtime "$EDITOR" "$WORKSPACE_ROOT" "$PROFILE_DIR"
 SAMPLES="$PROFILE_DIR/samples.tsv"
 printf 'run\tcache_mode\topen_mode\tresident_bytes_before_open\topen_to_presented_ms\tlaunch_to_presented_ms\tprocess_to_window_ready_ms\tprocess_to_open_request_ms\tready_to_open_request_ms\tprocess_to_first_window_frame_ms\tprocess_to_first_content_ms\topen_request_precedes_first_frame_submission\tsync_to_presented_ms\tfile_bytes\tfirst_line\teditor_binary\n' \
   > "$SAMPLES"

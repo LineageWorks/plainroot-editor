@@ -161,9 +161,14 @@ output directories are used for each cache and open-mode profile. Set
 `PLAINROOT_FIRST_VIEW_CACHE_MODE=alternating` with an even sample count to
 interleave warm and cold runs in balanced order.
 To profile the staged install instead of the workspace build, set
-`PLAINROOT_EDITOR_BINARY=.stage/usr/bin/plainroot-editor` and put
-`$PWD/.stage/usr/lib` first in `LD_LIBRARY_PATH`. The selected binary path is
-recorded in `samples.tsv`.
+`PLAINROOT_EDITOR_BINARY=.stage/usr/bin/plainroot-editor`. The selected binary
+path is recorded in `samples.tsv`. Both first-view and long-line profile
+scripts inspect the selected editor's `libplainroot-*` dependencies and write
+their resolved paths to `runtime-libraries.txt`. Workspace-binary profiles
+prepend the needed workspace build directories, so a shell inherited from the
+staged session does not silently substitute staged copies of libraries that
+were just rebuilt. Staged-binary profiles prepend `.stage/usr/lib` and verify
+that all Plainroot libraries resolve from the staged prefix.
 `PLAINROOT_PROFILE_RENDER=1` adds
 per-frame renderer-worker queue and render-duration fields. This development
 driver invokes editor actions programmatically; it does not measure physical

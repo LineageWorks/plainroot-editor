@@ -4,11 +4,15 @@ set -Eeuo pipefail
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 BUILD_ROOT="$WORKSPACE_ROOT/build"
+source "$EDITOR_ROOT/scripts/profile-runtime-env.sh"
 EDITOR="${PLAINROOT_EDITOR_BINARY:-$BUILD_ROOT/plainroot-editor/plainroot-editor}"
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
 fi
 PROFILE_DIR="${PLAINROOT_LINE_WINDOW_PROFILE_DIR:-$BUILD_ROOT/large-document-measurements/line-window-profile}"
+if [[ "$PROFILE_DIR" != /* ]]; then
+  PROFILE_DIR="$WORKSPACE_ROOT/$PROFILE_DIR"
+fi
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
@@ -26,6 +30,7 @@ if [[ ! -x "$EDITOR" ]]; then
   printf 'error: editor is not built: %s\n' "$EDITOR" >&2
   exit 2
 fi
+plainroot_editor_prepare_profile_runtime "$EDITOR" "$WORKSPACE_ROOT" "$PROFILE_DIR"
 if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIB" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
