@@ -1,7 +1,9 @@
 #include "large_document_source_prototype.hpp"
 
+#include <plainroot/render/render.h>
 #include <plainroot/render/text.h>
 #include <plainroot/render/text_bidi_source_prototype.h>
+#include <plainroot/ui/widgets.h>
 
 #include <algorithm>
 #include <chrono>
@@ -38,13 +40,35 @@ struct RenderLayoutDeleter final {
   }
 };
 
+struct UiContextDeleter final {
+  void operator()(plainroot_ui_context *context) const {
+    plainroot_ui_context_destroy(context);
+  }
+};
+
+struct CommandListDeleter final {
+  void operator()(plainroot_render_command_list_v2 *commands) const {
+    plainroot_render_command_list_v2_destroy(commands);
+  }
+};
+
 using RenderContext =
     std::unique_ptr<plainroot_render_text_context, RenderContextDeleter>;
 using RenderLayout =
     std::unique_ptr<plainroot_render_text_layout, RenderLayoutDeleter>;
+using UiContext = std::unique_ptr<plainroot_ui_context, UiContextDeleter>;
+using CommandList =
+    std::unique_ptr<plainroot_render_command_list_v2, CommandListDeleter>;
+
+struct LayoutSnapshot final {
+  std::vector<plainroot_render_text_glyph_v1> glyphs;
+  std::vector<plainroot_render_text_caret_stop_v1> carets;
+  float advance_x = 0.0F;
+};
 
 bool check(bool condition, std::string_view message) {
-  if (!condition) std::cerr << "FAIL: " << message << '\n';
+  if (!condition)
+    std::cerr << "FAIL: " << message << '\n';
   return condition;
 }
 
@@ -67,10 +91,12 @@ std::vector<char> load_font() {
   paths.emplace_back("/usr/share/fonts/TTF/DejaVuSans.ttf");
   for (const auto &path : paths) {
     std::ifstream input(path, std::ios::binary);
-    if (!input) continue;
+    if (!input)
+      continue;
     std::vector<char> bytes{std::istreambuf_iterator<char>(input),
                             std::istreambuf_iterator<char>()};
-    if (!bytes.empty()) return bytes;
+    if (!bytes.empty())
+      return bytes;
   }
   return {};
 }
@@ -100,12 +126,14 @@ bool write_fixture(const std::filesystem::path &path) {
   }
 
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
-  if (!output) return false;
+  if (!output)
+    return false;
   output.write("abc ", 4);
   for (std::size_t written = 0; written < arabic_bytes;
        written += chunk.size()) {
     output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
-    if (!output) return false;
+    if (!output)
+      return false;
   }
   output.write(" xyz 123", 8);
   output.close();
@@ -114,7 +142,8 @@ bool write_fixture(const std::filesystem::path &path) {
 
 bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
                          ViewLine *line) {
-  if (line == nullptr) return false;
+  if (line == nullptr)
+    return false;
   std::uint64_t request_id = 0;
   if (source.request_line_window(1, 1, 1, offset,
                                  source.progress().document_revision,
@@ -129,8 +158,7 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
       if (completion.request_id != request_id ||
           completion.kind != CompletionKind::source_bidi_refinement)
         continue;
-      if (completion.error !=
-              plainroot::editor::prototype::SourceError::none ||
+      if (completion.error != plainroot::editor::prototype::SourceError::none ||
           completion.lines.size() != 1 ||
           !completion.lines[0].source_bidi_window_resolved)
         return false;
@@ -144,13 +172,14 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
 bool create_full_layout(const std::string &document,
                         const plainroot_render_text_context *context,
                         RenderLayout *layout) {
-  if (layout == nullptr || document.size() > UINT32_MAX) return false;
+  if (layout == nullptr || document.size() > UINT32_MAX)
+    return false;
   plainroot_render_text_layout_options_v2 options{};
   options.struct_size = sizeof(options);
   options.base.struct_size = sizeof(options.base);
   options.base.utf8 = document.data();
   options.base.utf8_length = static_cast<std::uint32_t>(document.size());
-  options.base.font_size = 18.0F;
+  options.base.font_size = 16.0F;
   options.base.direction = PLAINROOT_RENDER_TEXT_LTR;
   options.base.script_tag = 0;
   options.base.language = "ar";
@@ -159,8 +188,9 @@ bool create_full_layout(const std::string &document,
   return static_cast<bool>(*layout);
 }
 
-RenderLayout create_source_window_layout(
-    const ViewLine &line, const plainroot_render_text_context *context) {
+RenderLayout
+create_source_window_layout(const ViewLine &line,
+                            const plainroot_render_text_context *context) {
   if (line.utf8.empty() || line.utf8.size() > UINT32_MAX ||
       line.shaping_context_utf8.size() > UINT32_MAX ||
       line.source_bidi_visual_runs.empty())
@@ -173,9 +203,8 @@ RenderLayout create_source_window_layout(
   source.base.struct_size = sizeof(source.base);
   source.base.base.struct_size = sizeof(source.base.base);
   source.base.base.utf8 = line.utf8.data();
-  source.base.base.utf8_length =
-      static_cast<std::uint32_t>(line.utf8.size());
-  source.base.base.font_size = 18.0F;
+  source.base.base.utf8_length = static_cast<std::uint32_t>(line.utf8.size());
+  source.base.base.font_size = 16.0F;
   source.base.base.direction = line.source_bidi_paragraph_level % 2 == 0
                                    ? PLAINROOT_RENDER_TEXT_LTR
                                    : PLAINROOT_RENDER_TEXT_RTL;
@@ -191,14 +220,136 @@ RenderLayout create_source_window_layout(
   source.shaping_context_item_offset = line.shaping_context_item_offset;
   source.output_budget_bytes = 8 * 1024 * 1024;
   options.has_preceding_level = line.source_bidi_has_preceding_level ? 1U : 0U;
-  options.preceding_resolved_level =
-      line.source_bidi_preceding_resolved_level;
+  options.preceding_resolved_level = line.source_bidi_preceding_resolved_level;
   options.has_following_level = line.source_bidi_has_following_level ? 1U : 0U;
-  options.following_resolved_level =
-      line.source_bidi_following_resolved_level;
-  return RenderLayout(
-      plainroot_render_text_layout_create_bidi_source_window_v2(context,
-                                                                 &options));
+  options.following_resolved_level = line.source_bidi_following_resolved_level;
+  return RenderLayout(plainroot_render_text_layout_create_bidi_source_window_v2(
+      context, &options));
+}
+
+bool capture_ui_window_layout(const ViewLine &line,
+                              const std::vector<char> &font_bytes,
+                              LayoutSnapshot *snapshot) {
+  if (snapshot == nullptr || line.utf8.empty() ||
+      line.utf8.size() > UINT32_MAX ||
+      line.shaping_context_utf8.size() > UINT32_MAX ||
+      line.source_bidi_visual_runs.empty())
+    return false;
+
+  plainroot_ui_context_options_v1 context_options{};
+  context_options.struct_size = sizeof(context_options);
+  context_options.font_data = font_bytes.data();
+  context_options.font_data_size = font_bytes.size();
+  context_options.text_direction = PLAINROOT_UI_TEXT_LTR;
+  context_options.language = "ar";
+  UiContext context(plainroot_ui_context_create_v1(&context_options));
+  if (context == nullptr)
+    return false;
+
+  auto *root = plainroot_ui_box_create_v1(
+      context.get(), PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 0.0F);
+  auto *area = plainroot_ui_text_area_create_v1(context.get(), "", 0, "", 0, 0,
+                                                1, 1.0F, nullptr, nullptr);
+  if (root == nullptr || area == nullptr ||
+      plainroot_ui_widget_add_child_v1(root, area) != PLAINROOT_UI_RESULT_OK ||
+      plainroot_ui_context_set_root_v1(context.get(), root) !=
+          PLAINROOT_UI_RESULT_OK)
+    return false;
+
+  plainroot_ui_text_area_paragraph_summary_v5 summary{};
+  summary.struct_size = sizeof(summary);
+  summary.base.struct_size = sizeof(summary.base);
+  summary.base.base.struct_size = sizeof(summary.base.base);
+  summary.base.base.base.struct_size = sizeof(summary.base.base.base);
+  auto &paragraph = summary.base.base.base;
+  paragraph.summary.struct_size = sizeof(paragraph.summary);
+  paragraph.summary.kind =
+      PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_BIDI_SOURCE_WINDOW_V1;
+  auto &direction = paragraph.summary.paragraph.direction;
+  direction.struct_size = sizeof(direction);
+  direction.direction = line.source_bidi_paragraph_level % 2 == 0
+                            ? PLAINROOT_UI_TEXT_LTR
+                            : PLAINROOT_UI_TEXT_RTL;
+  direction.paragraph_byte_length = line.byte_length;
+  direction.source_slice_byte_offset = line.window_offset;
+  paragraph.shaping_context_utf8 = line.shaping_context_utf8.data();
+  paragraph.shaping_context_utf8_length =
+      static_cast<std::uint32_t>(line.shaping_context_utf8.size());
+  paragraph.shaping_context_item_offset = line.shaping_context_item_offset;
+  auto &identity = summary.base.base;
+  identity.document_id = 1;
+  identity.document_revision = 1;
+  identity.paragraph_document_byte_base = line.document_byte_offset;
+  summary.base.source_window_byte_offset = line.window_offset;
+  summary.base.visual_runs = line.source_bidi_visual_runs.data();
+  summary.base.visual_run_count = line.source_bidi_visual_runs.size();
+  summary.base.output_budget_bytes = 8 * 1024 * 1024;
+  summary.has_preceding_level = line.source_bidi_has_preceding_level ? 1U : 0U;
+  summary.preceding_resolved_level = line.source_bidi_preceding_resolved_level;
+  summary.has_following_level = line.source_bidi_has_following_level ? 1U : 0U;
+  summary.following_resolved_level = line.source_bidi_following_resolved_level;
+  if (plainroot_ui_text_area_set_text_with_paragraph_summaries_v5(
+          area, line.utf8.data(), static_cast<std::uint32_t>(line.utf8.size()),
+          &summary, 1) != PLAINROOT_UI_RESULT_OK)
+    return false;
+
+  plainroot_ui_rect_v1 bounds{};
+  bounds.struct_size = sizeof(bounds);
+  bounds.width = 800.0F;
+  bounds.height = 64.0F;
+  if (plainroot_ui_context_layout_v1(context.get(), &bounds) !=
+      PLAINROOT_UI_RESULT_OK)
+    return false;
+
+  CommandList commands(plainroot_render_command_list_v2_create());
+  if (commands == nullptr ||
+      plainroot_ui_context_emit_v1(context.get(), commands.get()) !=
+          PLAINROOT_UI_RESULT_OK)
+    return false;
+
+  snapshot->glyphs.clear();
+  snapshot->carets.clear();
+  snapshot->advance_x = 0.0F;
+  std::size_t text_layout_count = 0;
+  for (std::size_t index = 0;
+       index < plainroot_render_command_list_v2_count(commands.get());
+       ++index) {
+    plainroot_render_command_v2 command{};
+    command.struct_size = sizeof(command);
+    if (!plainroot_render_command_list_v2_get(commands.get(), index, &command))
+      return false;
+    if (command.base.type != PLAINROOT_RENDER_COMMAND_TEXT_LAYOUT ||
+        command.layout == nullptr)
+      continue;
+    ++text_layout_count;
+    plainroot_render_text_metrics_v1 metrics{};
+    metrics.struct_size = sizeof(metrics);
+    if (!plainroot_render_text_layout_metrics_v1(command.layout, &metrics))
+      return false;
+    snapshot->advance_x = metrics.advance_x;
+    for (std::size_t glyph_index = 0;
+         glyph_index < plainroot_render_text_layout_glyph_count(command.layout);
+         ++glyph_index) {
+      plainroot_render_text_glyph_v1 glyph{};
+      glyph.struct_size = sizeof(glyph);
+      if (!plainroot_render_text_layout_glyph_v1(command.layout, glyph_index,
+                                                 &glyph))
+        return false;
+      snapshot->glyphs.push_back(glyph);
+    }
+    for (std::size_t caret_index = 0;
+         caret_index <
+         plainroot_render_text_layout_caret_stop_count_v1(command.layout);
+         ++caret_index) {
+      plainroot_render_text_caret_stop_v1 caret{};
+      caret.struct_size = sizeof(caret);
+      if (!plainroot_render_text_layout_caret_stop_v1(command.layout,
+                                                      caret_index, &caret))
+        return false;
+      snapshot->carets.push_back(caret);
+    }
+  }
+  return text_layout_count == 1 && !snapshot->glyphs.empty();
 }
 
 float actual_glyph_origin(const plainroot_render_text_layout *layout) {
@@ -210,13 +361,18 @@ float actual_glyph_origin(const plainroot_render_text_layout *layout) {
   return glyph.x;
 }
 
-bool layout_matches_full_paragraph(
-    const ViewLine &line,
-    const plainroot_render_text_context *context,
-    const plainroot_render_text_layout *full) {
+bool layout_matches_full_paragraph(const ViewLine &line,
+                                   const plainroot_render_text_context *context,
+                                   const plainroot_render_text_layout *full,
+                                   const std::vector<char> &font_bytes) {
   RenderLayout window = create_source_window_layout(line, context);
   if (!check(static_cast<bool>(window),
              "shapes the source-resolved mixed-direction window"))
+    return false;
+
+  LayoutSnapshot ui;
+  if (!check(capture_ui_window_layout(line, font_bytes, &ui),
+             "passes the editor source window through plainroot-ui"))
     return false;
 
   const std::uint64_t window_end = line.window_offset + line.utf8.size();
@@ -238,16 +394,26 @@ bool layout_matches_full_paragraph(
              "full and source-window layouts contain the same visible glyphs"))
     return false;
   const float actual_origin = actual_glyph_origin(window.get());
+  plainroot_render_text_metrics_v1 window_metrics{};
+  window_metrics.struct_size = sizeof(window_metrics);
+  if (!plainroot_render_text_layout_metrics_v1(window.get(), &window_metrics))
+    return false;
+  if (!check(
+          ui.glyphs.size() == actual_glyph_count &&
+              std::abs(ui.advance_x - window_metrics.advance_x) < 0.1F,
+          "UI and renderer keep the same source-window glyph count and width"))
+    return false;
   for (std::size_t index = 0; index < actual_glyph_count; ++index) {
     plainroot_render_text_glyph_v1 actual{};
     actual.struct_size = sizeof(actual);
     if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &actual) ||
+        ui.glyphs[index].glyph_id != actual.glyph_id ||
+        ui.glyphs[index].cluster != actual.cluster ||
+        std::abs(ui.glyphs[index].x - actual.x) >= 0.1F ||
         actual.glyph_id != expected_glyphs[index].glyph_id ||
         actual.cluster != expected_glyphs[index].cluster - line.window_offset ||
-        std::abs(actual.advance_x - expected_glyphs[index].advance_x) >=
-            0.1F ||
-        std::abs(actual.advance_y - expected_glyphs[index].advance_y) >=
-            0.1F ||
+        std::abs(actual.advance_x - expected_glyphs[index].advance_x) >= 0.1F ||
+        std::abs(actual.advance_y - expected_glyphs[index].advance_y) >= 0.1F ||
         std::abs((actual.x - actual_origin) -
                  (expected_glyphs[index].x - expected_glyphs.front().x)) >=
             0.5F) {
@@ -260,13 +426,13 @@ bool layout_matches_full_paragraph(
 
   std::vector<plainroot_render_text_caret_stop_v1> expected_stops;
   for (std::size_t index = 0;
-       index < plainroot_render_text_layout_caret_stop_count_v1(full); ++index) {
+       index < plainroot_render_text_layout_caret_stop_count_v1(full);
+       ++index) {
     plainroot_render_text_caret_stop_v1 stop{};
     stop.struct_size = sizeof(stop);
     if (!plainroot_render_text_layout_caret_stop_v1(full, index, &stop))
       return false;
-    if (stop.utf8_offset > line.window_offset &&
-        stop.utf8_offset < window_end)
+    if (stop.utf8_offset > line.window_offset && stop.utf8_offset < window_end)
       expected_stops.push_back(stop);
   }
 
@@ -276,8 +442,7 @@ bool layout_matches_full_paragraph(
        ++index) {
     plainroot_render_text_caret_stop_v1 stop{};
     stop.struct_size = sizeof(stop);
-    if (!plainroot_render_text_layout_caret_stop_v1(window.get(), index,
-                                                   &stop))
+    if (!plainroot_render_text_layout_caret_stop_v1(window.get(), index, &stop))
       return false;
     if (stop.utf8_offset > 0 && stop.utf8_offset < line.utf8.size())
       actual_stops.push_back(stop);
@@ -286,6 +451,22 @@ bool layout_matches_full_paragraph(
                  expected_stops.size() == actual_stops.size(),
              "full and source-window layouts contain the same interior carets"))
     return false;
+  if (!check(ui.carets.size() ==
+                 plainroot_render_text_layout_caret_stop_count_v1(window.get()),
+             "UI preserves all source-window caret stops"))
+    return false;
+  for (std::size_t index = 0; index < ui.carets.size(); ++index) {
+    plainroot_render_text_caret_stop_v1 renderer_stop{};
+    renderer_stop.struct_size = sizeof(renderer_stop);
+    if (!plainroot_render_text_layout_caret_stop_v1(window.get(), index,
+                                                    &renderer_stop) ||
+        ui.carets[index].utf8_offset != renderer_stop.utf8_offset ||
+        ui.carets[index].affinity != renderer_stop.affinity ||
+        std::abs(ui.carets[index].x - renderer_stop.x) >= 0.1F) {
+      std::cerr << "FAIL: UI caret differs from renderer at " << index << '\n';
+      return false;
+    }
+  }
 
   for (std::size_t index = 0; index < actual_stops.size(); ++index) {
     if (actual_stops[index].utf8_offset !=
@@ -295,22 +476,24 @@ bool layout_matches_full_paragraph(
                  (expected_stops[index].x - expected_stops.front().x)) >=
             0.5F) {
       std::cerr << "FAIL: source-window caret differs from full layout at "
-                << index << " (local byte "
-                << actual_stops[index].utf8_offset << ")\n";
+                << index << " (local byte " << actual_stops[index].utf8_offset
+                << ")\n";
       return false;
     }
   }
   return true;
 }
 
-}  // namespace
+} // namespace
 
 int main(int argc, char **argv) {
-  if (argc != 2) return 2;
+  if (argc != 2)
+    return 2;
   const std::filesystem::path directory(argv[1]);
   std::error_code error;
   std::filesystem::create_directories(directory, error);
-  if (!check(!error, "creates the build-local fixture directory")) return 1;
+  if (!check(!error, "creates the build-local fixture directory"))
+    return 1;
 
   const std::filesystem::path path =
       directory / "large-document-source-bidi-shaping.txt";
@@ -320,7 +503,8 @@ int main(int argc, char **argv) {
     return 1;
 
   const std::vector<char> font = load_font();
-  if (!check(!font.empty(), "loads a font with Arabic coverage")) return 1;
+  if (!check(!font.empty(), "loads a font with Arabic coverage"))
+    return 1;
   const RenderContext context = create_render_context(font);
   if (!check(static_cast<bool>(context), "creates the text render context"))
     return 1;
@@ -356,32 +540,39 @@ int main(int argc, char **argv) {
     return 1;
 
   for (const ViewLine *line : {&first, &second}) {
-    const bool contains_rtl_run = std::any_of(
-        line->source_bidi_visual_runs.begin(), line->source_bidi_visual_runs.end(),
-        [](const auto &run) { return run.direction == PLAINROOT_RENDER_TEXT_RTL; });
+    const bool contains_rtl_run =
+        std::any_of(line->source_bidi_visual_runs.begin(),
+                    line->source_bidi_visual_runs.end(), [](const auto &run) {
+                      return run.direction == PLAINROOT_RENDER_TEXT_RTL;
+                    });
     if (!check(line->windowed && line->byte_length == document.size() &&
                    line->window_offset > 0 &&
                    line->utf8.size() <= LargeDocumentSource::kMaximumLineBytes,
                "keeps each viewport within its bounded byte budget") ||
-        !check(line->paragraph_summary.kind ==
-                   plainroot::editor::prototype::ParagraphSummaryKind::unsupported,
-               "uses source bidi for the mixed-script paragraph") ||
+        !check(
+            line->paragraph_summary.kind ==
+                plainroot::editor::prototype::ParagraphSummaryKind::unsupported,
+            "uses source bidi for the mixed-script paragraph") ||
         !check(line->source_bidi_window_resolved &&
                    !line->source_bidi_visual_runs.empty(),
                "returns paragraph-resolved visual runs") ||
         !check(line->source_bidi_paragraph_level == 0 && contains_rtl_run,
-               "retains the LTR base while resolving the visible Arabic run as RTL") ||
+               "retains the LTR base while resolving the visible Arabic run as "
+               "RTL") ||
         !check(line->shaping_context_utf8.size() >= line->utf8.size() &&
                    line->shaping_context_item_offset <=
                        line->shaping_context_utf8.size() - line->utf8.size() &&
                    std::string_view(line->shaping_context_utf8)
                            .substr(line->shaping_context_item_offset,
                                    line->utf8.size()) == line->utf8,
-               "keeps the visible bytes inside their same-revision shaping context"))
+               "keeps the visible bytes inside their same-revision shaping "
+               "context"))
       return 1;
 
-    if (!check(layout_matches_full_paragraph(*line, context.get(), full.get()),
-               "source-resolved shaping matches full-paragraph glyphs and carets"))
+    if (!check(
+            layout_matches_full_paragraph(*line, context.get(), full.get(),
+                                          font),
+            "editor UI source windows match full-paragraph glyphs and carets"))
       return 1;
   }
   return 0;
