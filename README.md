@@ -176,6 +176,12 @@ keyboard dispatch. Compositors without presentation feedback continue to
 report model/viewport timings only.
 Add `PLAINROOT_PROFILE_RENDER_STAGES=1` to record the Vulkan device and detailed
 per-frame render stages, including `vkQueuePresentKHR` call time.
+Toolkit profiles use FIFO by default. To compare low-latency presentation, set
+`PLAINROOT_PROFILE_RENDER_PRESENT_MODE=mailbox` alongside
+`PLAINROOT_PROFILE_RENDER_STAGES=1`; the renderer logs the selected mode and
+swapchain image count. Compare against a FIFO run on the same compositor and
+fixture. The MAILBOX policy remains a profile option until presented-frame
+measurements show a benefit.
 By default each profile edit inserts one byte. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES` to a value from 1 to 4096
 to measure larger edit payloads. For payloads larger than one byte, the driver
