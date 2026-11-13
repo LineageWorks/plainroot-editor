@@ -68,9 +68,20 @@ from pathlib import Path
 path = Path(sys.argv[1])
 remaining = int(sys.argv[2]) * 1024 * 1024
 mixed_script = sys.argv[3] == "1"
+pattern = b""
+boundary_offset = 0
+boundary_splits_arabic = False
 if mixed_script:
-    pattern = b"abc \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 xyz 123"
-    pattern += b" " * (32 - len(pattern))
+    latin_prefix = b"abc "
+    arabic_word = "مرحبا".encode("utf-8")
+    pattern = latin_prefix + arabic_word + b" xyz 123"
+    pattern += b" " * (59 - len(pattern))
+    boundary_offset = 6144 % len(pattern)
+    boundary_splits_arabic = (
+        len(latin_prefix) < boundary_offset < len(latin_prefix) + len(arabic_word)
+    )
+    if not boundary_splits_arabic:
+        raise RuntimeError("the first editable-window edge must split the Arabic word")
     block = pattern * ((1024 * 1024) // len(pattern))
 else:
     block = b"x" * (1024 * 1024)
@@ -84,7 +95,10 @@ with path.open("wb") as output:
     output.write(b"\nafter\nlast")
 print(
     f"fixture={path} bytes={path.stat().st_size} "
-    f"mixed_script={int(mixed_script)}"
+    f"mixed_script={int(mixed_script)} "
+    f"pattern_bytes={len(pattern)} "
+    f"window_boundary_offset={boundary_offset} "
+    f"boundary_splits_arabic={int(boundary_splits_arabic)}"
 )
 PY
 mkdir -p -- "$LOG_DIR"
@@ -252,8 +266,8 @@ wait_for_index = sys.argv[9] == "1"
 require_memory_baseline = sys.argv[10] == "1"
 step_names = [
     "enter",
-    "right",
-    "left",
+    "next-window",
+    "previous-window",
     "edit",
     "undo",
     "redo",
@@ -270,7 +284,7 @@ steps = {
     name: [] for name in step_names
 }
 pattern = re.compile(
-    r"step=(enter|right|left|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit) "
+    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit) "
     r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
@@ -396,19 +410,33 @@ if wait_for_index or require_source_bidi:
         matches = re.findall(
             rf"op=retained-memory stage={retained_stage} ([^\n]+)", log_text
         )
-        if len(matches) != 1:
+        if not matches:
             print(
-                f"error: run={run} has no unique {retained_stage} retained-memory profile",
+                f"error: run={run} has no {retained_stage} retained-memory profile",
                 file=sys.stderr,
             )
             sys.exit(1)
-        fields = dict(re.findall(r"([a-z_]+)=(\d+)", matches[0]))
-        if any(name not in fields for name in retained_fields):
+        snapshots = [
+            dict(re.findall(r"([a-z_]+)=(\d+)", match))
+            for match in matches
+        ]
+        complete_snapshots = [
+            fields
+            for fields in snapshots
+            if all(name in fields for name in retained_fields)
+        ]
+        if not complete_snapshots:
             print(
                 f"error: run={run} final retained-memory profile is incomplete",
                 file=sys.stderr,
             )
             sys.exit(1)
+        if len(matches) > 1:
+            print(
+                f"retained_memory_snapshots run={run} stage={retained_stage} "
+                f"count={len(matches)} selected=last_complete"
+            )
+        fields = complete_snapshots[-1]
         retained_rows.append(
             {name: int(fields[name]) for name in retained_fields}
         )

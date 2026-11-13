@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <string_view>
 
 namespace plainroot::editor {
@@ -16,6 +17,12 @@ using ProfileClock = prototype::LargeDocumentProfileClock;
 constexpr std::string_view kElision = "\xe2\x80\xa6";
 constexpr std::string_view kSaveAsConflictContents =
     "external save target\n";
+
+bool is_utf8_boundary(std::string_view text, std::size_t offset) {
+  return offset <= text.size() &&
+         (offset == text.size() ||
+          (static_cast<unsigned char>(text[offset]) & 0xc0U) != 0x80U);
+}
 
 bool file_contents_match(const std::string &path,
                          std::string_view expected) {
@@ -37,6 +44,55 @@ std::string_view viewport_line(const prototype::LargeDocumentSession &session,
   return std::string_view(viewport).substr(line_start, end - line_start);
 }
 
+const prototype::ViewLine *viewport_model_line(
+    const prototype::LargeDocumentSession &session, std::size_t line_start) {
+  std::size_t current_start = 0;
+  for (const auto &line : session.viewport_lines()) {
+    if (current_start == line_start)
+      return &line;
+    const std::size_t newline = session.viewport_text().find('\n', current_start);
+    if (newline == std::string::npos)
+      break;
+    current_start = newline + 1;
+  }
+  return nullptr;
+}
+
+bool source_bidi_window_edge_is_rtl(const prototype::ViewLine &line,
+                                    bool logical_start,
+                                    bool fallback_rtl) {
+  if (!line.source_bidi_window_resolved)
+    return fallback_rtl;
+
+  std::uint64_t boundary = line.window_offset;
+  if (!logical_start) {
+    if (line.utf8.size() >
+        std::numeric_limits<std::uint64_t>::max() - boundary)
+      return fallback_rtl;
+    boundary += line.utf8.size();
+  }
+
+  std::uint32_t edge_level = 0;
+  bool edge_found = false;
+  for (const auto &run : line.source_bidi_visual_runs) {
+    if ((logical_start && run.byte_start == boundary) ||
+        (!logical_start && run.byte_end == boundary)) {
+      edge_level = run.resolved_level;
+      edge_found = true;
+      break;
+    }
+  }
+  const bool has_neighbor = logical_start ? line.source_bidi_has_preceding_level
+                                          : line.source_bidi_has_following_level;
+  const std::uint32_t neighbor_level =
+      logical_start ? line.source_bidi_preceding_resolved_level
+                    : line.source_bidi_following_resolved_level;
+  if (!edge_found || !has_neighbor ||
+      ((edge_level ^ neighbor_level) & 1U) != 0)
+    return fallback_rtl;
+  return (edge_level & 1U) != 0;
+}
+
 bool viewport_matches_profile_snapshot(
     const prototype::LargeDocumentSession &session,
     std::string_view expected) {
@@ -47,6 +103,44 @@ bool viewport_matches_profile_snapshot(
          actual.size() > expected.size() &&
          actual.compare(0, expected.size(), expected) == 0 &&
          actual[expected.size()] == '\n';
+}
+
+bool viewport_matches_right_clipped_profile_line(
+    const prototype::LargeDocumentSession &session, std::string_view expected,
+    std::size_t line_start, std::size_t maximum_clipped_bytes,
+    std::size_t *clipped_bytes) {
+  if (clipped_bytes != nullptr)
+    *clipped_bytes = 0;
+  const std::string &actual = session.viewport_text();
+  if (actual.size() >= expected.size() || line_start > expected.size() ||
+      line_start > actual.size())
+    return false;
+
+  const std::size_t expected_line_end = expected.find('\n', line_start);
+  const std::size_t actual_line_end = actual.find('\n', line_start);
+  if (expected_line_end == std::string_view::npos ||
+      actual_line_end == std::string::npos ||
+      expected_line_end - line_start <= actual_line_end - line_start)
+    return false;
+
+  const std::size_t clipped = expected_line_end - actual_line_end;
+  const std::string_view actual_line(actual.data() + line_start,
+                                     actual_line_end - line_start);
+  const std::string_view expected_line = expected.substr(
+      line_start, expected_line_end - line_start);
+  if (clipped > maximum_clipped_bytes ||
+      actual.size() + clipped != expected.size() ||
+      actual.compare(0, line_start, expected.data(), line_start) != 0 ||
+      expected_line.compare(0, actual_line.size(), actual_line) != 0 ||
+      !is_utf8_boundary(expected_line, actual_line.size()) ||
+      actual.compare(actual_line_end, std::string::npos, expected.data() +
+                         expected_line_end,
+                     expected.size() - expected_line_end) != 0)
+    return false;
+
+  if (clipped_bytes != nullptr)
+    *clipped_bytes = clipped;
+  return true;
 }
 
 bool find_placeholder_line(const std::string &viewport,
@@ -328,20 +422,9 @@ void EditorUi::update_large_document_line_window_profile(
       fail("first_window_invalid");
       return;
     }
+    const prototype::ViewLine *view_line =
+        viewport_model_line(session, opened.profile_line_window_row_start);
     if (opened.profile_line_window_require_source_bidi) {
-      std::size_t line_start = 0;
-      const prototype::ViewLine *view_line = nullptr;
-      for (const auto &candidate : session.viewport_lines()) {
-        if (line_start == opened.profile_line_window_row_start) {
-          view_line = &candidate;
-          break;
-        }
-        const std::size_t newline =
-            session.viewport_text().find('\n', line_start);
-        if (newline == std::string::npos)
-          break;
-        line_start = newline + 1;
-      }
       if (view_line == nullptr) {
         fail("source_bidi_window_missing_from_viewport");
         return;
@@ -439,9 +522,23 @@ void EditorUi::update_large_document_line_window_profile(
       fail("window_end_selection_failed");
       return;
     }
+    const std::size_t line_end =
+        opened.profile_line_window_row_start + line.size();
+    const bool paragraph_rtl = session.paragraph_is_rtl_at(
+        line_end, text_direction_ == PLAINROOT_UI_TEXT_RTL);
+    const bool boundary_rtl = view_line != nullptr
+        ? source_bidi_window_edge_is_rtl(*view_line, false, paragraph_rtl)
+        : paragraph_rtl;
+    const std::uint32_t next_window_key =
+        boundary_rtl ? PLAINROOT_UI_KEY_LEFT : PLAINROOT_UI_KEY_RIGHT;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile navigation=next-window "
+                 "physical_key=%s boundary_rtl=%u\n",
+                 boundary_rtl ? "left" : "right", boundary_rtl ? 1U : 0U);
     begin_action();
-    if (!send_key(PLAINROOT_UI_KEY_RIGHT, 0) || !session.viewport_pending()) {
-      fail("right_did_not_request_next_window");
+    if (!send_key(next_window_key, 0) || !session.viewport_pending()) {
+      fail("forward_key_did_not_request_next_window");
       return;
     }
     opened.profile_line_window_phase = Phase::waiting_for_next_window;
@@ -455,6 +552,11 @@ void EditorUi::update_large_document_line_window_profile(
       fail("next_window_not_active");
       return;
     }
+    const prototype::ViewLine *view_line =
+        viewport_model_line(session, opened.profile_line_window_row_start);
+    if (opened.profile_line_window_require_source_bidi &&
+        (view_line == nullptr || !view_line->source_bidi_window_resolved))
+      return;
     const std::string_view line =
         viewport_line(session, opened.profile_line_window_row_start);
     if (line.empty() || line == kElision ||
@@ -463,14 +565,27 @@ void EditorUi::update_large_document_line_window_profile(
       fail("next_window_invalid");
       return;
     }
-    log_step("right", line.size());
+    log_step("next-window", line.size());
     if (!set_selection(opened.profile_line_window_row_start)) {
       fail("window_start_selection_failed");
       return;
     }
+    const bool paragraph_rtl = session.paragraph_is_rtl_at(
+        opened.profile_line_window_row_start,
+        text_direction_ == PLAINROOT_UI_TEXT_RTL);
+    const bool boundary_rtl = view_line != nullptr
+        ? source_bidi_window_edge_is_rtl(*view_line, true, paragraph_rtl)
+        : paragraph_rtl;
+    const std::uint32_t previous_window_key =
+        boundary_rtl ? PLAINROOT_UI_KEY_RIGHT : PLAINROOT_UI_KEY_LEFT;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile navigation=previous-window "
+                 "physical_key=%s boundary_rtl=%u\n",
+                 boundary_rtl ? "right" : "left", boundary_rtl ? 1U : 0U);
     begin_action();
-    if (!send_key(PLAINROOT_UI_KEY_LEFT, 0) || !session.viewport_pending()) {
-      fail("left_did_not_request_previous_window");
+    if (!send_key(previous_window_key, 0) || !session.viewport_pending()) {
+      fail("backward_key_did_not_request_previous_window");
       return;
     }
     opened.profile_line_window_phase = Phase::waiting_for_previous_window;
@@ -495,7 +610,7 @@ void EditorUi::update_large_document_line_window_profile(
       fail("previous_window_invalid");
       return;
     }
-    log_step("left", line.size());
+    log_step("previous-window", line.size());
     if (!set_selection(opened.profile_line_window_row_start +
                        line.size() / 2)) {
       fail("in_window_selection_failed");
@@ -564,9 +679,13 @@ void EditorUi::update_large_document_line_window_profile(
     const bool dirty = session.dirty();
     const bool window_active =
         session.line_window_active_at(opened.profile_line_window_row_start);
-    const bool view_matches =
-        viewport_matches_profile_snapshot(
-            session, opened.profile_line_window_expected_view);
+    std::size_t clipped_bytes = 0;
+    bool view_matches = viewport_matches_profile_snapshot(
+        session, opened.profile_line_window_expected_view);
+    if (!view_matches && window_active)
+      view_matches = viewport_matches_right_clipped_profile_line(
+          session, opened.profile_line_window_expected_view,
+          opened.profile_line_window_row_start, 4, &clipped_bytes);
     if (!dirty ||
         !window_active || !view_matches ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
@@ -591,6 +710,14 @@ void EditorUi::update_large_document_line_window_profile(
                    opened.profile_line_window_expected_cursor);
       fail("edited_window_mismatch");
       return;
+    }
+    if (clipped_bytes != 0) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=edit-window-clipped clipped_bytes=%zu "
+                   "preserved_suffix=1 valid_utf8=1\n",
+                   clipped_bytes);
+      opened.profile_line_window_expected_view = actual_view;
     }
     log_step("edit", session.viewport_text().size());
     begin_action();

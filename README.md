@@ -206,8 +206,9 @@ To exercise navigation across a long line through the text area's key-event
 dispatcher in an isolated nested Hyprland session, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1`. This profile opens an
 oversized-line placeholder, presses Enter to materialize a 6 KiB window, moves
-forward and backward across window boundaries with Right and Left, then checks
-that Enter and Shift+Enter cannot split the physical line. It exits the editor
+forward and backward across window boundaries using the physical arrow that
+matches each edge's resolved bidi direction, then checks that Enter and
+Shift+Enter cannot split the physical line. It exits the editor
 afterward; stop the nested debug session with Ctrl+C. It uses the current
 toolkit content bounds to lay out the UI and explicitly focuses the text area
 before injecting synthetic key events. This measures UI dispatch and window
@@ -237,7 +238,9 @@ fixture size, output directory, and save-memory sampling interval with
 Set `PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1` to generate the long line
 from a repeated valid UTF-8 Latin/Arabic pattern. This exercises mixed-script
 display and bounded viewport behavior in the actual editor window while
-keeping ASCII as the default profile content. The separate source-bidi
+keeping ASCII as the default profile content. Its first 6 KiB window edge now
+falls between Arabic letters, so the profile chooses Left or Right from the
+resolved local bidi level when traversing that edge. The separate source-bidi
 regression waits for a complete line index before checking source-resolved RTL
 runs. To require the real-window profile to wait for indexing and assert that
 the active line's source-resolved runs reached the text-area V4 summary, also
