@@ -628,6 +628,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       } else if (completion.error == SourceError::out_of_range &&
                  completion.index_complete &&
                  completion.known_line_starts != 0) {
+        pending_line_window_seek_ = false;
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;
         if (deferred_edit_view_pending_) {
@@ -642,6 +643,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         (void)request_view();
       } else if (pending_edit_view_match_ && completion.error !=
                                                 SourceError::stale_revision) {
+        pending_line_window_seek_ = false;
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;
         if (deferred_edit_view_pending_) {
@@ -651,6 +653,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         }
         update->viewport_failed = true;
       } else if (completion.error != SourceError::stale_revision) {
+        pending_line_window_seek_ = false;
         if (pending_find_view_) {
           update->find_finished = true;
           pending_find_view_ = false;

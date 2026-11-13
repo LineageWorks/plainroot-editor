@@ -234,6 +234,36 @@ bool LargeDocumentSession::update_viewport(ViewCompletion &completion,
         break;
       }
     }
+    if (pending_line_window_seek_) {
+      const auto target = std::find_if(
+          lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+            return line.line_number == line_window_line_ && line.windowed;
+          });
+      if (target == lines_.end() ||
+          pending_document_cursor_ < target->document_byte_offset)
+        return false;
+      const std::uint64_t line_relative =
+          pending_document_cursor_ - target->document_byte_offset;
+      if (line_relative < target->window_offset ||
+          line_relative - target->window_offset > target->utf8.size())
+        return false;
+      std::size_t local_offset = static_cast<std::size_t>(
+          line_relative - target->window_offset);
+      if (!detail::nearest_grapheme_boundary(target->utf8, local_offset,
+                                             &local_offset))
+        return false;
+      std::uint64_t selected_offset = target->document_byte_offset;
+      if (!add_document_offset_u64(selected_offset, target->window_offset,
+                                   &selected_offset) ||
+          !add_document_offset(selected_offset, local_offset,
+                               &selected_offset))
+        return false;
+      pending_document_anchor_ = selected_offset;
+      pending_document_cursor_ = selected_offset;
+      pending_document_anchor_line_ = target->line_number;
+      pending_document_cursor_line_ = target->line_number;
+      pending_line_window_seek_ = false;
+    }
     if (pending_document_selection_valid_ && !pending_find_view_) {
       const auto map_or_clamp = [this](std::uint64_t document_offset) {
         std::size_t view_offset = 0;

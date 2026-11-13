@@ -81,6 +81,11 @@ class EditorUi final {
 
  private:
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  struct LargeDocumentSelectionSyncLifetime final {
+    EditorUi *owner = nullptr;
+    bool posted = false;
+  };
+
   enum class LargeReplaceState {
     none,
     finding,
@@ -119,6 +124,10 @@ class EditorUi final {
     bool pending_large_clipboard_cut = false;
     bool pending_large_clipboard_cancel_requested = false;
     bool pending_large_clipboard_cut_edit = false;
+    bool large_document_line_seek_in_flight = false;
+    bool pending_large_document_line_seek = false;
+    std::uint64_t pending_large_document_line_seek_line = 0;
+    std::uint64_t pending_large_document_line_seek_offset = 0;
     std::optional<std::chrono::steady_clock::time_point>
         profile_first_view_started_at;
     std::uint64_t profile_open_started_monotonic_ns = 0;
@@ -368,6 +377,15 @@ class EditorUi final {
   static plainroot_ui_result_v1 large_document_scroll(
       void *user_data, plainroot_ui_widget *widget, float delta_x,
       float delta_y, uint8_t *handled);
+  static void large_document_line_seek_changed(
+      void *user_data, plainroot_ui_widget *widget);
+  static void dispatch_large_document_selection_sync(void *user_data);
+  static void destroy_large_document_selection_sync(void *user_data);
+  void schedule_large_document_selection_sync();
+  void sync_large_document_selection_from_widget();
+  void sync_large_document_line_seek();
+  void flush_large_document_line_seek(OpenDocument &opened);
+  void request_large_document_line_seek(double position);
   bool start_large_document(std::string path, bool replace_active);
   void finish_initial_large_document_open();
   void dispatch_large_document_completions();
@@ -500,6 +518,12 @@ class EditorUi final {
   plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  plainroot_ui_widget* large_document_line_seek_slider_ = nullptr;
+  bool syncing_large_document_line_seek_slider_ = false;
+  std::shared_ptr<LargeDocumentSelectionSyncLifetime>
+      large_document_selection_sync_lifetime_;
+#endif
   plainroot_ui_widget* welcome_view_ = nullptr;
   plainroot_ui_widget* file_navigation_toolbar_ = nullptr;
   plainroot_ui_widget* file_navigation_button_ = nullptr;

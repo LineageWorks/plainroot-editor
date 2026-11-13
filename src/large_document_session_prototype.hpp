@@ -46,6 +46,14 @@ struct DocumentSelection final {
   std::uint64_t cursor = 0;
 };
 
+struct LineWindowSeekInfo final {
+  std::uint64_t line_number = 0;
+  std::uint64_t byte_length = 0;
+  std::uint64_t cursor_offset = 0;
+  std::uint64_t window_offset = 0;
+  std::uint64_t window_length = 0;
+};
+
 /* UI-thread adapter for a bounded text-area viewport over the worker-owned
  * large-document source. It maps UTF-8 edits in the visible text back to
  * 64-bit document byte ranges and serializes edits with source revisions. */
@@ -97,6 +105,9 @@ class LargeDocumentSession final {
       bool extend_selection = false);
   RequestStatus navigate_line_window_edge(int direction,
                                           bool extend_selection = false);
+  bool line_window_seek_info(LineWindowSeekInfo *info) const;
+  RequestStatus seek_line_window(std::uint64_t line_number,
+                                 std::uint64_t byte_offset);
   RequestStatus navigate_line_window_boundary(std::size_t view_offset,
                                               bool to_end,
                                               bool extend_selection = false);
@@ -155,6 +166,13 @@ class LargeDocumentSession final {
   RequestStatus request_view();
   bool update_viewport(ViewCompletion &completion, bool append);
   bool rebuild_viewport_text();
+  RequestStatus request_line_window(const ViewLine &line,
+                                    std::uint64_t requested_offset,
+                                    std::uint64_t selected_document_offset,
+                                    bool extend_selection, int direction,
+                                    std::size_t view_offset,
+                                    bool waiting_for_append,
+                                    bool line_window_seek = false);
   bool line_window_boundary_is_rtl_at(std::size_t view_offset,
                                       bool fallback_rtl) const;
   std::uint64_t line_for_view_offset(std::size_t view_offset) const;
@@ -220,6 +238,7 @@ class LargeDocumentSession final {
   bool pending_document_range_edit_ = false;
   bool pending_selection_target_valid_ = false;
   int pending_window_selection_step_ = 0;
+  bool pending_line_window_seek_ = false;
   std::uint64_t pending_document_anchor_ = 0;
   std::uint64_t pending_document_cursor_ = 0;
   std::uint64_t document_selection_anchor_line_ = 0;

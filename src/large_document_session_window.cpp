@@ -1,5 +1,6 @@
 #include "large_document_session_prototype.hpp"
 #include "large_document_profile.hpp"
+#include "large_document_grapheme.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -48,6 +49,105 @@ bool LargeDocumentSession::line_window_active_at(
                      [line_number](const ViewLine &line) {
                        return line.line_number == line_number && line.windowed;
                      });
+}
+
+bool LargeDocumentSession::line_window_seek_info(
+    LineWindowSeekInfo *info) const {
+  if (info == nullptr || lines_.empty()) return false;
+  *info = {};
+  const SourceProgress source_progress = source_.progress();
+  if (!source_progress.index_complete || !source_progress.line_count_exact)
+    return false;
+
+  const std::uint64_t selected_line = line_for_view_offset(selection_.cursor);
+  const ViewLine *seek_line = nullptr;
+  for (const ViewLine &line : lines_) {
+    if (line.line_number == selected_line &&
+        (line.windowed || line.oversized) &&
+        line.byte_length > kMaximumEditableLineBytes) {
+      seek_line = &line;
+      break;
+    }
+  }
+  // Keep the position control available while the caret is on another row in
+  // the same viewport. There can be at most one actively windowed long line.
+  if (seek_line == nullptr) {
+    for (const ViewLine &line : lines_) {
+      if (line.windowed &&
+          line.byte_length > kMaximumEditableLineBytes) {
+        seek_line = &line;
+        break;
+      }
+    }
+  }
+  if (seek_line == nullptr) return false;
+
+  info->line_number = seek_line->line_number;
+  info->byte_length = seek_line->byte_length;
+  info->cursor_offset = seek_line->window_offset;
+  info->window_offset = seek_line->windowed ? seek_line->window_offset : 0;
+  info->window_length = seek_line->windowed ? seek_line->utf8.size() : 0;
+  if (line_for_view_offset(selection_.cursor) == seek_line->line_number) {
+    std::uint64_t document_cursor = 0;
+    if (map_view_offset(selection_.cursor, &document_cursor) &&
+        document_cursor >= seek_line->document_byte_offset) {
+      info->cursor_offset = std::min(
+          document_cursor - seek_line->document_byte_offset,
+          seek_line->byte_length - 1);
+    }
+  }
+  return true;
+}
+
+RequestStatus LargeDocumentSession::seek_line_window(
+    std::uint64_t line_number, std::uint64_t byte_offset) {
+  if (line_number == 0 || lines_.empty() || pending_view_id_ != 0 ||
+      pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
+      deferred_edit_view_pending_)
+    return RequestStatus::invalid_argument;
+
+  const SourceProgress source_progress = source_.progress();
+  if (!source_progress.index_complete || !source_progress.line_count_exact)
+    return RequestStatus::index_pending;
+
+  std::size_t line_view_start = 0;
+  const ViewLine *selected_line = nullptr;
+  for (const ViewLine &line : lines_) {
+    if (line.line_number == line_number) {
+      selected_line = &line;
+      break;
+    }
+    line_view_start += view_line_bytes(line) + 1;
+  }
+  if (selected_line == nullptr ||
+      (!selected_line->windowed && !selected_line->oversized) ||
+      selected_line->byte_length <= kMaximumEditableLineBytes ||
+      byte_offset >= selected_line->byte_length)
+    return RequestStatus::invalid_argument;
+
+  std::uint64_t selected_document_offset = 0;
+  if (!add_u64(selected_line->document_byte_offset, byte_offset,
+               &selected_document_offset))
+    return RequestStatus::invalid_argument;
+
+  if (selected_line->windowed &&
+      byte_offset >= selected_line->window_offset &&
+      byte_offset - selected_line->window_offset <= selected_line->utf8.size()) {
+    std::size_t line_offset = static_cast<std::size_t>(
+        byte_offset - selected_line->window_offset);
+    if (!detail::nearest_grapheme_boundary(selected_line->utf8, line_offset,
+                                           &line_offset))
+      return RequestStatus::invalid_argument;
+    const std::size_t view_offset = line_view_start + line_offset;
+    set_selection({view_offset, view_offset}, kCaretAffinityLeading,
+                  kCaretAffinityLeading);
+    return RequestStatus::queued;
+  }
+
+  return request_line_window(*selected_line, byte_offset,
+                             selected_document_offset, false, 0,
+                             selection_.cursor, false, true);
 }
 
 RequestStatus LargeDocumentSession::navigate_line_window_horizontal(
@@ -159,12 +259,23 @@ RequestStatus LargeDocumentSession::navigate_line_window(
     return RequestStatus::invalid_argument;
   }
 
+  return request_line_window(*selected_line, requested_offset,
+                             selected_document_offset, extend_selection,
+                             direction, view_offset, waiting_for_append,
+                             false);
+}
+
+RequestStatus LargeDocumentSession::request_line_window(
+    const ViewLine &selected_line, std::uint64_t requested_offset,
+    std::uint64_t selected_document_offset, bool extend_selection,
+    int direction, std::size_t view_offset, bool waiting_for_append,
+    bool line_window_seek) {
   if (large_document_profile_enabled())
     std::fprintf(stderr,
                  "plainroot-editor-large-profile op=line-window-request "
                  "line=%llu view_offset=%zu requested_offset=%llu "
                  "direction=%d pending=%llu append=%u\n",
-                 static_cast<unsigned long long>(selected_line->line_number),
+                 static_cast<unsigned long long>(selected_line.line_number),
                  view_offset,
                  static_cast<unsigned long long>(requested_offset), direction,
                  static_cast<unsigned long long>(pending_view_id_),
@@ -188,14 +299,16 @@ RequestStatus LargeDocumentSession::navigate_line_window(
       document_selection_anchor_line_;
   const std::uint64_t previous_cursor_line =
       document_selection_cursor_line_;
-  line_window_line_ = selected_line->line_number;
+  line_window_line_ = selected_line.line_number;
   line_window_offset_ = requested_offset;
   pending_document_anchor_ = extend_selection
       ? document_selection_.anchor : selected_document_offset;
   pending_document_cursor_ = selected_document_offset;
   pending_document_anchor_affinity_ = extend_selection
-      ? document_selection_anchor_affinity_ : selection_cursor_affinity_;
-  pending_document_cursor_affinity_ = selection_cursor_affinity_;
+      ? document_selection_anchor_affinity_
+      : line_window_seek ? kCaretAffinityLeading : selection_cursor_affinity_;
+  pending_document_cursor_affinity_ =
+      line_window_seek ? kCaretAffinityLeading : selection_cursor_affinity_;
   pending_document_selection_valid_ = true;
   pending_window_selection_step_ = extend_selection ? direction : 0;
   document_selection_ = {pending_document_anchor_, pending_document_cursor_};
@@ -204,13 +317,15 @@ RequestStatus LargeDocumentSession::navigate_line_window(
   document_selection_cursor_affinity_ = pending_document_cursor_affinity_;
   document_selection_anchor_line_ = extend_selection
       ? previous_anchor_line
-      : selected_line->line_number;
-  document_selection_cursor_line_ = selected_line->line_number;
+      : selected_line.line_number;
+  document_selection_cursor_line_ = selected_line.line_number;
   pending_document_anchor_line_ = document_selection_anchor_line_;
   pending_document_cursor_line_ = document_selection_cursor_line_;
 
-  if (waiting_for_append)
+  if (waiting_for_append) {
+    pending_line_window_seek_ = line_window_seek;
     return RequestStatus::queued;
+  }
 
   std::uint64_t request_id = 0;
   const RequestStatus result = source_.request_line_window(
@@ -229,9 +344,11 @@ RequestStatus LargeDocumentSession::navigate_line_window(
         previous_document_cursor_affinity;
     document_selection_anchor_line_ = previous_anchor_line;
     document_selection_cursor_line_ = previous_cursor_line;
+    pending_line_window_seek_ = false;
     return result;
   }
   pending_view_id_ = request_id;
+  pending_line_window_seek_ = line_window_seek;
   pending_view_anchor_line_ = desired_first_line_;
   pending_view_append_ = false;
   return RequestStatus::queued;

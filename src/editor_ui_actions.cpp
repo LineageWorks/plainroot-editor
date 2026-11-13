@@ -515,6 +515,10 @@ void EditorUi::sync_text_area() {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     (void)plainroot_ui_widget_set_input_callbacks_v1(
         text_area_, nullptr, nullptr, nullptr, nullptr);
+    (void)plainroot_ui_widget_set_visible_v1(
+        large_document_line_seek_slider_, 0);
+    (void)plainroot_ui_widget_set_enabled_v1(
+        large_document_line_seek_slider_, 0);
 #endif
     (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
     (void)plainroot_ui_widget_set_visible_v1(welcome_view_, 1);
@@ -538,6 +542,7 @@ void EditorUi::sync_text_area() {
         text_area_, large_document_input, large_document_text_input,
         large_document_scroll, this);
     sync_large_document_text_area();
+    flush_large_document_line_seek(*active_open_document_);
     syncing_text_ = false;
     update_title();
     update_status_position();
@@ -549,6 +554,10 @@ void EditorUi::sync_text_area() {
   }
   (void)plainroot_ui_widget_set_input_callbacks_v1(
       text_area_, nullptr, nullptr, nullptr, nullptr);
+  (void)plainroot_ui_widget_set_visible_v1(
+      large_document_line_seek_slider_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(
+      large_document_line_seek_slider_, 0);
 #endif
   const auto& text = document_->text();
   const auto text_result = plainroot_ui_widget_set_text_v1(

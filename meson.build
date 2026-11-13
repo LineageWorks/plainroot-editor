@@ -128,6 +128,7 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_clipboard.cpp',
     'src/editor_ui_large_document_input.cpp',
     'src/editor_ui_large_document.cpp',
+    'src/editor_ui_large_document_seek.cpp',
   ]
   editor_dependencies += [prototype_threads_dep, large_document_icu_dep,
                           large_document_icu_uc_dep]
@@ -469,6 +470,30 @@ if get_option('build_large_document_prototype')
   test(
     'large-document editable bounded long-line windows',
     large_document_line_window_test,
+    args: [meson.current_build_dir()],
+    is_parallel: false,
+    timeout: 45,
+  )
+
+  large_document_line_seek_test = executable(
+    'plainroot-editor-large-document-line-seek-test',
+    large_document_source_files + [
+      'src/large_document_session_prototype.cpp',
+      'src/large_document_session_selection.cpp',
+      'src/large_document_session_memory.cpp',
+      'src/large_document_session_search.cpp',
+      'src/large_document_session_view.cpp',
+      'src/large_document_session_window.cpp',
+      'src/large_document_session_boundary.cpp',
+      'tests/large_document_line_seek_test.cpp',
+    ],
+    include_directories: include_directories('src'),
+    dependencies: large_document_dependencies,
+    install: false,
+  )
+  test(
+    'large-document grapheme-safe pointer seeking in long lines',
+    large_document_line_seek_test,
     args: [meson.current_build_dir()],
     is_parallel: false,
     timeout: 45,

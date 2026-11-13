@@ -385,6 +385,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
                  profile_text_bytes, profile_summary_count, profile_prepare_ms,
                  profile_set_text_ms, total_ms);
   }
+  sync_large_document_line_seek();
 }
 
 bool EditorUi::replace_large_document_selection(
@@ -556,6 +557,10 @@ void EditorUi::dispatch_large_document_completions() {
       update_large_document_line_window_profile(*opened, *session);
       continue;
     }
+
+    if ((update.viewport_changed || update.viewport_failed) &&
+        opened->large_document_line_seek_in_flight)
+      opened->large_document_line_seek_in_flight = false;
 
     if (is_active && !session->search_cancellable()) {
       (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
@@ -870,6 +875,9 @@ void EditorUi::dispatch_large_document_completions() {
         }
       }
     }
+    if (is_active && opened->pending_large_document_line_seek &&
+        !opened->large_document_line_seek_in_flight)
+      flush_large_document_line_seek(*opened);
     update_large_document_interaction_profile(*opened, *session, &update);
     update_large_document_search_cancel_profile(*opened, *session, &update);
     update_large_document_line_window_profile(*opened, *session);

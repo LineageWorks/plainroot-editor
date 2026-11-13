@@ -26,6 +26,8 @@ void set_error(std::string* error, const char* message) {
 
 EditorUi::~EditorUi() {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (large_document_selection_sync_lifetime_ != nullptr)
+    large_document_selection_sync_lifetime_->owner = nullptr;
   if (large_document_save_profile_ != nullptr)
     large_document_save_profile_->stop();
 #endif
@@ -49,6 +51,16 @@ void EditorUi::shutdown_ui_context() {
 
 bool EditorUi::initialize(const std::string& font_path,
                           const char* language_tag, std::string* error) {
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  try {
+    large_document_selection_sync_lifetime_ =
+        std::make_shared<LargeDocumentSelectionSyncLifetime>();
+    large_document_selection_sync_lifetime_->owner = this;
+  } catch (...) {
+    set_error(error, _("Unable to create the editor interface."));
+    return false;
+  }
+#endif
   plainroot_ui_theme_v5 theme{};
   theme.struct_size = sizeof(theme);
   if (plainroot_ui_theme_default_v5(PLAINROOT_UI_THEME_DARK, &theme) !=
@@ -311,17 +323,42 @@ bool EditorUi::build(std::string* error) {
       context_, initial_text, initial_text_length, nullptr,
       0, static_cast<std::uint32_t>(Document::kMaximumFileBytes), 32, 1.0F,
       text_changed, this);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  const char* line_seek_label = _("Position in long line");
+  const char* line_seek_description =
+      _("Move the caret to a position in the active long line.");
+  large_document_line_seek_slider_ = plainroot_ui_slider_create_v1(
+      context_, line_seek_label, length(line_seek_label), 0.0, 1.0, 0.0,
+      0.0, 0.0F, large_document_line_seek_changed, this);
+#endif
   if (text_area_ == nullptr ||
       plainroot_ui_text_area_set_async_paragraph_analysis_v1(text_area_, 1) !=
           PLAINROOT_UI_RESULT_OK ||
       !append(editor_area_, text_area_, error) ||
       plainroot_ui_widget_set_accessible_name_v1(
           text_area_, _("Document text"), length(_("Document text"))) !=
-          PLAINROOT_UI_RESULT_OK) {
+          PLAINROOT_UI_RESULT_OK
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+      || large_document_line_seek_slider_ == nullptr ||
+         !append(editor_area_, large_document_line_seek_slider_, error) ||
+         plainroot_ui_widget_set_accessible_name_v1(
+             large_document_line_seek_slider_, line_seek_label,
+             length(line_seek_label)) != PLAINROOT_UI_RESULT_OK ||
+         plainroot_ui_widget_set_accessible_description_v1(
+             large_document_line_seek_slider_, line_seek_description,
+             length(line_seek_description)) != PLAINROOT_UI_RESULT_OK
+#endif
+      ) {
     set_error(error, _("Unable to create the document editing area."));
     return false;
   }
   (void)plainroot_ui_widget_set_visible_v1(text_area_, 0);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  (void)plainroot_ui_widget_set_visible_v1(
+      large_document_line_seek_slider_, 0);
+  (void)plainroot_ui_widget_set_enabled_v1(
+      large_document_line_seek_slider_, 0);
+#endif
 
   auto* status_row = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);

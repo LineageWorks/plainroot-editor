@@ -77,6 +77,7 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  self->schedule_large_document_selection_sync();
   if (self->active_open_document_ != nullptr &&
       self->active_open_document_->pending_large_clipboard_fd >= 0) {
     if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
