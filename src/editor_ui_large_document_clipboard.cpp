@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <cstdio>
 #include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
@@ -155,11 +156,44 @@ void EditorUi::complete_large_document_clipboard(
                          fd >= 0 &&
                          application_ != nullptr &&
                          update.stream_bytes_written == expected_bytes;
+  bool toolkit_offer_attempted = false;
+  bool toolkit_offer_succeeded = false;
   if (clipboard_ready) {
     std::array<char, 512> error{};
-    clipboard_ready = plainroot_toolkit_application_set_clipboard_file_v1(
-                          application_, fd, expected_bytes, error.data(),
-                          error.size()) == PLAINROOT_TOOLKIT_RESULT_OK;
+    toolkit_offer_attempted = true;
+    toolkit_offer_succeeded =
+        plainroot_toolkit_application_set_clipboard_file_v1(
+            application_, fd, expected_bytes, error.data(), error.size()) ==
+        PLAINROOT_TOOLKIT_RESULT_OK;
+    clipboard_ready = toolkit_offer_succeeded;
+  }
+  if (std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE") != nullptr) {
+    if (auto *session = opened.large_document.get(); session != nullptr) {
+      prototype::DocumentSelection document_selection{};
+      const bool selection_valid =
+          session->document_selection(&document_selection);
+      const std::uint64_t selection_bytes =
+          !selection_valid
+              ? 0
+              : (document_selection.anchor > document_selection.cursor
+                     ? document_selection.anchor - document_selection.cursor
+                     : document_selection.cursor - document_selection.anchor);
+      std::fprintf(
+          stderr,
+          "plainroot-editor-large-profile op=clipboard-result cut=%u "
+          "accepted=%u stream_succeeded=%u stream_bytes=%llu "
+          "expected_bytes=%llu toolkit_offer_attempted=%u "
+          "toolkit_offer_succeeded=%u dirty=%u selection_valid=%u "
+          "selection_bytes=%llu\n",
+          was_cut ? 1U : 0U, clipboard_ready ? 1U : 0U,
+          update.stream_succeeded ? 1U : 0U,
+          static_cast<unsigned long long>(update.stream_bytes_written),
+          static_cast<unsigned long long>(expected_bytes),
+          toolkit_offer_attempted ? 1U : 0U,
+          toolkit_offer_succeeded ? 1U : 0U, session->dirty() ? 1U : 0U,
+          selection_valid ? 1U : 0U,
+          static_cast<unsigned long long>(selection_bytes));
+    }
   }
   if (fd >= 0)
     close(fd);

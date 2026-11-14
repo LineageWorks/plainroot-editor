@@ -6,15 +6,16 @@ workspace_root="$(cd -- "$editor_root/.." && pwd -P)"
 source "$editor_root/scripts/profile-runtime-env.sh"
 
 if (($# < 2 || $# > 3)); then
-  printf 'Usage: %s copy|cut|cancel FIXTURE [PROFILE_DIR]\n' "${0##*/}" >&2
+  printf 'Usage: %s copy|cut|cancel|cut-failure FIXTURE [PROFILE_DIR]\n' "${0##*/}" >&2
   exit 2
 fi
 mode="$1"
 fixture="$2"
 profile_dir="${3:-$workspace_root/build/large-document-measurements/clipboard-$mode-$(date -u +%Y%m%dT%H%M%SZ)}"
 baseline_settle_ms="${PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS:-500}"
-if [[ "$mode" != copy && "$mode" != cut && "$mode" != cancel ]]; then
-  printf 'error: mode must be copy, cut, or cancel\n' >&2
+if [[ "$mode" != copy && "$mode" != cut && "$mode" != cancel &&
+      "$mode" != cut-failure ]]; then
+  printf 'error: mode must be copy, cut, cancel, or cut-failure\n' >&2
   exit 2
 fi
 if [[ ! "$baseline_settle_ms" =~ ^[1-9][0-9]*$ ]] ||
@@ -48,6 +49,10 @@ for command_name in wl-copy wl-paste python3 sha256sum cmp timeout; do
     exit 2
   fi
 done
+if [[ "$mode" == cut-failure ]] && ! command -v cc >/dev/null 2>&1; then
+  printf 'error: C compiler is required for the cut-failure profile shim\n' >&2
+  exit 2
+fi
 
 editor="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$workspace_root/build/plainroot-editor/plainroot-editor}}"
 if [[ "$editor" != /* ]]; then
@@ -80,6 +85,15 @@ if [[ -e "$working_file" || -e "$clipboard_file" || -e "$editor_log" ]]; then
   printf 'error: refusing to overwrite files in existing profile directory: %s\n' \
     "$profile_dir" >&2
   exit 2
+fi
+clipboard_failure_shim="$profile_dir/clipboard-fail-file-offer.so"
+if [[ "$mode" == cut-failure ]] &&
+    ! cc -shared -fPIC \
+      -I"$workspace_root/plainroot-wayland/include" \
+      "$editor_root/scripts/clipboard-fail-file-offer.c" \
+      -o "$clipboard_failure_shim"; then
+  printf 'error: could not build the clipboard failure profile shim\n' >&2
+  exit 1
 fi
 
 plainroot_editor_prepare_profile_runtime "$editor" "$workspace_root" "$profile_dir"
@@ -130,6 +144,9 @@ mkdir -p -- "$profile_dir/state"
 if [[ "$mode" == cancel ]]; then
   mkdir -p -- "$profile_dir/cache"
   editor_environment+=("XDG_CACHE_HOME=$profile_dir/cache")
+fi
+if [[ "$mode" == cut-failure ]]; then
+  editor_environment+=("LD_PRELOAD=$clipboard_failure_shim${LD_PRELOAD:+:$LD_PRELOAD}")
 fi
 env "${editor_environment[@]}" "$editor" "$working_file" \
   >"$editor_log" 2>&1 &
@@ -199,14 +216,59 @@ hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
   >/dev/null
 sleep 0.1
 request_ns="$(date +%s%N)"
-if [[ "$mode" == cut ]]; then key=X; else key=C; fi
+if [[ "$mode" == cut || "$mode" == cut-failure ]]; then
+  key=X
+else
+  key=C
+fi
 hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
   "hl.dsp.send_shortcut({ mods = 'CTRL', key = '$key', window = 'address:$window_address' })" \
   >/dev/null
 
 reader_completed=0
 document_became_empty_ns=0
-if [[ "$mode" == cancel ]]; then
+if [[ "$mode" == cut-failure ]]; then
+  failure_profile_line=""
+  for ((attempt = 0; attempt < 600; ++attempt)); do
+    if rg -q 'plainroot-clipboard-failure-shim injected' "$editor_log"; then
+      failure_profile_line="$(rg 'op=clipboard-result cut=1 accepted=0 ' \
+        "$editor_log" || true)"
+      if [[ -n "$failure_profile_line" ]] &&
+          rg -q -F "stream_succeeded=1 stream_bytes=$expected_bytes expected_bytes=$expected_bytes toolkit_offer_attempted=1 toolkit_offer_succeeded=0 dirty=0 selection_valid=1 selection_bytes=$expected_bytes" \
+            <<<"$failure_profile_line"; then
+        break
+      fi
+    fi
+    if ! kill -0 "$editor_pid" 2>/dev/null; then
+      cat -- "$editor_log" >&2
+      printf 'error: editor exited during the injected Cut failure\n' >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+  if [[ -z "$failure_profile_line" ]] ||
+      ! rg -q -F "stream_succeeded=1 stream_bytes=$expected_bytes expected_bytes=$expected_bytes toolkit_offer_attempted=1 toolkit_offer_succeeded=0 dirty=0 selection_valid=1 selection_bytes=$expected_bytes" \
+        <<<"$failure_profile_line"; then
+    cat -- "$editor_log" >&2
+    printf 'error: failed Cut changed state or did not reach the injected offer failure\n' >&2
+    exit 1
+  fi
+  if ! timeout 5s wl-paste \
+        --type application/x-plainroot-profile-sentinel --no-newline \
+        >"$clipboard_temp" 2>/dev/null ||
+      ! cmp --silent -- "$sentinel_file" "$clipboard_temp"; then
+    printf 'error: failed Cut changed the existing clipboard owner\n' >&2
+    exit 1
+  fi
+  rm -f -- "$clipboard_temp"
+  if ! kill -0 "$editor_pid" 2>/dev/null ||
+      ! cmp --silent -- "$fixture" "$working_file"; then
+    printf 'error: failed Cut changed or terminated the editor document\n' >&2
+    exit 1
+  fi
+  failure_result_ns="$(date +%s%N)"
+  reader_completed=1
+elif [[ "$mode" == cancel ]]; then
   probe_bytes=64
   expected_prefix="$profile_dir/fixture-prefix.txt"
   first_abort_prefix="$profile_dir/first-abort-prefix.txt"
@@ -355,16 +417,18 @@ if ((reader_completed == 0)); then
   exit 1
 fi
 
-actual_bytes="$(stat -c '%s' -- "$clipboard_file")"
-actual_sha256="$(sha256sum -- "$clipboard_file" | awk '{print $1}')"
-if [[ "$actual_bytes" != "$expected_bytes" ]] ||
-    ! cmp --silent -- "$fixture" "$clipboard_file" ||
-    [[ "$actual_sha256" != "$expected_sha256" ]]; then
-  printf 'error: external clipboard content does not exactly match the fixture\n' >&2
-  exit 1
+if [[ "$mode" != cut-failure ]]; then
+  actual_bytes="$(stat -c '%s' -- "$clipboard_file")"
+  actual_sha256="$(sha256sum -- "$clipboard_file" | awk '{print $1}')"
+  if [[ "$actual_bytes" != "$expected_bytes" ]] ||
+      ! cmp --silent -- "$fixture" "$clipboard_file" ||
+      [[ "$actual_sha256" != "$expected_sha256" ]]; then
+    printf 'error: external clipboard content does not exactly match the fixture\n' >&2
+    exit 1
+  fi
 fi
 
-if [[ "$mode" == copy || "$mode" == cancel ]]; then
+if [[ "$mode" == copy || "$mode" == cancel || "$mode" == cut-failure ]]; then
   if ! cmp --silent -- "$fixture" "$working_file"; then
     printf 'error: copy changed the source document\n' >&2
     exit 1
@@ -496,10 +560,22 @@ fi
     "$additional_private_peak_kib" "$memory_budget_margin_kib"
 } >"$memory_comparison"
 {
-  printf 'mode=%s\nresult=exact-match\n' "$mode"
-  printf 'source_bytes=%s\nclipboard_bytes=%s\n' "$expected_bytes" "$actual_bytes"
-  printf 'source_sha256=%s\nclipboard_sha256=%s\n' "$expected_sha256" "$actual_sha256"
-  printf 'external_reader_ms=%s\n' "$(((read_finished_ns - request_ns) / 1000000))"
+  if [[ "$mode" == cut-failure ]]; then
+    printf 'mode=%s\nresult=cut-failure-preserved\n' "$mode"
+    printf 'source_bytes=%s\nsource_sha256=%s\n' \
+      "$expected_bytes" "$expected_sha256"
+    printf 'cut_failure_injected=1\nclipboard_owner_preserved_after_failure=1\n'
+    printf 'document_unchanged_after_failure=1\neditor_dirty_after_failure=0\n'
+    printf 'selection_preserved_after_failure=1\n'
+    printf 'selection_bytes_after_failure=%s\n' "$expected_bytes"
+    printf 'cut_failure_request_to_result_ms=%s\n' \
+      "$(((failure_result_ns - request_ns) / 1000000))"
+  else
+    printf 'mode=%s\nresult=exact-match\n' "$mode"
+    printf 'source_bytes=%s\nclipboard_bytes=%s\n' "$expected_bytes" "$actual_bytes"
+    printf 'source_sha256=%s\nclipboard_sha256=%s\n' "$expected_sha256" "$actual_sha256"
+    printf 'external_reader_ms=%s\n' "$(((read_finished_ns - request_ns) / 1000000))"
+  fi
   if [[ "$mode" == cancel ]]; then
     printf 'aborted_prefix_bytes=%s\n' \
       "$(stat -c '%s' -- "$first_abort_prefix")"
