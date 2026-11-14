@@ -16,7 +16,6 @@ fixture=$3
 actions=${4:-1000}
 edit_bytes=${5:-4096}
 sample_interval_ms=${PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS:-25}
-baseline_seconds=${PLAINROOT_EDITOR_MEMORY_BASELINE_SECONDS:-2}
 timeout_seconds=${PLAINROOT_EDITOR_PROFILE_TIMEOUT_SECONDS:-600}
 workspace_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 memory_sampler="$workspace_root/plainroot-editor/scripts/sample-large-document-process-memory.py"
@@ -40,10 +39,6 @@ if [[ ! "$sample_interval_ms" =~ ^[1-9][0-9]*$ ]]; then
   printf 'error: PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS must be positive milliseconds\n' >&2
   exit 2
 fi
-if [[ ! "$baseline_seconds" =~ ^[1-9][0-9]*([.][0-9]+)?$ ]]; then
-  printf 'error: PLAINROOT_EDITOR_MEMORY_BASELINE_SECONDS must be positive seconds\n' >&2
-  exit 2
-fi
 if [[ ! "$timeout_seconds" =~ ^[1-9][0-9]*$ ]]; then
   printf 'error: PLAINROOT_EDITOR_PROFILE_TIMEOUT_SECONDS must be positive seconds\n' >&2
   exit 2
@@ -63,31 +58,21 @@ fi
 
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
-for output in baseline-editor.log baseline-process-memory.tsv \
-  editor.log process-memory.tsv runtime-libraries.txt fixture.sha256 \
-  memory-comparison.tsv; do
+for output in editor.log process-memory.tsv runtime-libraries.txt fixture.sha256 \
+  memory-comparison.tsv profile-status.txt; do
   if [[ -e "$output_dir/$output" ]]; then
     printf 'error: refusing to overwrite %s\n' "$output_dir/$output" >&2
     exit 2
   fi
 done
-mkdir -p -- "$output_dir/baseline-state" "$output_dir/profile-state"
+mkdir -p -- "$output_dir/profile-state"
 
-baseline_pid=''
-baseline_sampler_pid=''
 editor_pid=''
 sampler_pid=''
 watchdog_pid=''
 profile_status=1
 
 exit_profile_session() {
-  if [[ -n "$baseline_pid" ]] && kill -0 "$baseline_pid" 2>/dev/null; then
-    kill -TERM "$baseline_pid" 2>/dev/null || true
-    wait "$baseline_pid" 2>/dev/null || true
-  fi
-  if [[ -n "$baseline_sampler_pid" ]]; then
-    wait "$baseline_sampler_pid" 2>/dev/null || true
-  fi
   if [[ -n "$editor_pid" ]] && kill -0 "$editor_pid" 2>/dev/null; then
     kill -TERM "$editor_pid" 2>/dev/null || true
     wait "$editor_pid" 2>/dev/null || true
@@ -124,47 +109,9 @@ printf 'Starting %s actions with %s-byte edits on %s\n' \
 printf 'Workspace Plainroot libraries are recorded in %s/runtime-libraries.txt\n' \
   "$output_dir"
 
-printf 'Measuring empty-editor baseline for %s seconds\n' "$baseline_seconds"
-env XDG_STATE_HOME="$output_dir/baseline-state" \
-  "$editor" >"$output_dir/baseline-editor.log" 2>&1 &
-baseline_pid=$!
-python3 "$memory_sampler" "$baseline_pid" \
-  "$output_dir/baseline-process-memory.tsv" \
-  --interval-ms "$sample_interval_ms" \
-  >"$output_dir/baseline-memory-sampler.log" 2>&1 &
-baseline_sampler_pid=$!
-sleep "$baseline_seconds"
-if ! kill -0 "$baseline_pid" 2>/dev/null; then
-  printf 'error: editor exited before baseline capture\n' >&2
-  cat "$output_dir/baseline-editor.log" >&2
-  exit 1
-fi
-kill -TERM "$baseline_pid" 2>/dev/null || true
-set +e
-wait "$baseline_pid"
-baseline_status=$?
-set -e
-baseline_pid=''
-set +e
-wait "$baseline_sampler_pid"
-baseline_sampler_status=$?
-set -e
-baseline_sampler_pid=''
-if ((baseline_status != 143 && baseline_status != 0)); then
-  printf 'error: empty-editor baseline exited with status %s\n' \
-    "$baseline_status" >&2
-  cat "$output_dir/baseline-editor.log" >&2
-  exit 1
-fi
-if ((baseline_sampler_status != 0)); then
-  printf 'error: baseline memory sampler exited with status %s\n' \
-    "$baseline_sampler_status" >&2
-  cat "$output_dir/baseline-memory-sampler.log" >&2
-  exit 1
-fi
-
 env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE=1 \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS="$actions" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES="$edit_bytes" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1 \
@@ -215,24 +162,69 @@ if ((sampler_status != 0)); then
   exit 1
 fi
 
-baseline_private_peak_kib=$(awk -F '\t' 'NR == 2 { print $6; exit }' \
-  "$output_dir/baseline-process-memory.summary.tsv")
-profile_private_peak_kib=$(awk -F '\t' 'NR == 2 { print $6; exit }' \
-  "$output_dir/process-memory.summary.tsv")
-if [[ ! "$baseline_private_peak_kib" =~ ^[0-9]+$ ||
-      ! "$profile_private_peak_kib" =~ ^[0-9]+$ ]]; then
-  printf 'error: missing private-memory peak in sampler summaries\n' >&2
+baseline_line_count=$(grep -Fc \
+  'op=process-memory stage=empty-editor-baseline' "$output_dir/editor.log" || true)
+if ((baseline_line_count != 1)); then
+  printf 'error: expected one same-process empty-editor memory snapshot, found %s\n' \
+    "$baseline_line_count" >&2
   exit 1
 fi
-private_peak_delta_kib=$((profile_private_peak_kib - baseline_private_peak_kib))
+baseline_line=$(grep -F \
+  'op=process-memory stage=empty-editor-baseline' "$output_dir/editor.log")
+profile_field() {
+  local line=$1 key=$2
+  printf '%s\n' "$line" | tr ' ' '\n' | awk -F= -v key="$key" \
+    '$1 == key { print $2; exit }'
+}
+baseline_rss_kib=$(profile_field "$baseline_line" rss_kib)
+baseline_pss_kib=$(profile_field "$baseline_line" pss_kib)
+baseline_private_kib=$(profile_field "$baseline_line" private_kib)
+baseline_vmhwm_kib=$(profile_field "$baseline_line" vmhwm_kib)
+profile_rss_peak_kib=$(awk -F '\t' 'NR == 2 { print $4; exit }' \
+  "$output_dir/process-memory.summary.tsv")
+profile_pss_peak_kib=$(awk -F '\t' 'NR == 2 { print $5; exit }' \
+  "$output_dir/process-memory.summary.tsv")
+profile_private_peak_kib=$(awk -F '\t' 'NR == 2 { print $6; exit }' \
+  "$output_dir/process-memory.summary.tsv")
+profile_vmhwm_peak_kib=$(awk -F '\t' 'NR == 2 { print $7; exit }' \
+  "$output_dir/process-memory.summary.tsv")
+for value in "$baseline_rss_kib" "$baseline_pss_kib" \
+  "$baseline_private_kib" "$baseline_vmhwm_kib" \
+  "$profile_rss_peak_kib" "$profile_pss_peak_kib" \
+  "$profile_private_peak_kib" "$profile_vmhwm_peak_kib"; do
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    printf 'error: missing same-process memory data in profile log or sampler summary\n' >&2
+    exit 1
+  fi
+done
+private_peak_delta_kib=$((profile_private_peak_kib - baseline_private_kib))
+if ((private_peak_delta_kib > 0)); then
+  additional_private_peak_kib=$private_peak_delta_kib
+else
+  additional_private_peak_kib=0
+fi
 memory_budget_kib=$((64 * 1024))
-memory_budget_margin_kib=$((memory_budget_kib - private_peak_delta_kib))
+memory_budget_margin_kib=$((memory_budget_kib - additional_private_peak_kib))
+if ((memory_budget_margin_kib < 0)); then
+  memory_budget_margin_kib=0
+fi
 {
-  printf 'measure\tbaseline_private_peak_kib\tprofile_private_peak_kib\tdelta_kib\tbudget_kib\tmargin_kib\n'
-  printf 'interaction-profile\t%s\t%s\t%s\t%s\t%s\n' \
-    "$baseline_private_peak_kib" "$profile_private_peak_kib" \
-    "$private_peak_delta_kib" "$memory_budget_kib" \
-    "$memory_budget_margin_kib"
+  printf 'measure\tbaseline_kib\tprofile_sampled_peak_kib\tdelta_kib\n'
+  printf 'rss\t%s\t%s\t%s\n' \
+    "$baseline_rss_kib" "$profile_rss_peak_kib" \
+    "$((profile_rss_peak_kib - baseline_rss_kib))"
+  printf 'pss\t%s\t%s\t%s\n' \
+    "$baseline_pss_kib" "$profile_pss_peak_kib" \
+    "$((profile_pss_peak_kib - baseline_pss_kib))"
+  printf 'private\t%s\t%s\t%s\n' \
+    "$baseline_private_kib" "$profile_private_peak_kib" \
+    "$private_peak_delta_kib"
+  printf 'vmhwm\t%s\t%s\t%s\n' \
+    "$baseline_vmhwm_kib" "$profile_vmhwm_peak_kib" \
+    "$((profile_vmhwm_peak_kib - baseline_vmhwm_kib))"
+  printf '\nprivate_budget_kib\tadditional_private_peak_kib\tmargin_kib\n'
+  printf '%s\t%s\t%s\n' "$memory_budget_kib" \
+    "$additional_private_peak_kib" "$memory_budget_margin_kib"
 } >"$output_dir/memory-comparison.tsv"
 
 expected_navigation=$(((10#$actions + 1) / 2))
@@ -272,6 +264,9 @@ printf 'Interaction profile passed: navigation=%s edits=%s\n' \
   "$navigation_samples" "$edit_samples"
 printf '%s\n' "$tracked_memory_line"
 printf 'Process memory summary: %s/process-memory.summary.tsv\n' "$output_dir"
-printf 'Private-memory delta: %s KiB (64 MiB budget margin: %s KiB)\n' \
-  "$private_peak_delta_kib" "$memory_budget_margin_kib"
+printf 'Same-process baseline private memory: %s KiB\n' \
+  "$baseline_private_kib"
+printf 'Sampled private-memory growth: %s KiB (64 MiB budget margin: %s KiB)\n' \
+  "$additional_private_peak_kib" "$memory_budget_margin_kib"
 printf 'Profile log: %s/editor.log\n' "$output_dir"
+printf 'status=passed\n' >"$output_dir/profile-status.txt"
