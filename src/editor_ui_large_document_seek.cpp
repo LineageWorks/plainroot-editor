@@ -278,7 +278,9 @@ void EditorUi::request_large_document_line_seek(double position) {
   }
   opened->large_document_line_seek_in_flight = session->viewport_pending();
   if (opened->large_document_line_seek_in_flight) {
-    set_status(_("Loading long-line position…"));
+    // Let the current frame remain visible until the requested viewport is
+    // ready. A loading-status redraw here can present the old text first and
+    // require a second frame for the new viewport.
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   } else {
@@ -310,7 +312,6 @@ void EditorUi::flush_large_document_line_seek(OpenDocument &opened) {
   }
   opened.large_document_line_seek_in_flight = session.viewport_pending();
   if (opened.large_document_line_seek_in_flight) {
-    set_status(_("Loading long-line position…"));
     if (text_area_ != nullptr)
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   } else {
