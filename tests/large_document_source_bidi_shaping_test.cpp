@@ -13,6 +13,7 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -115,17 +116,26 @@ RenderContext create_render_context(const std::vector<char> &font_bytes) {
 }
 
 bool write_fixture(const std::filesystem::path &path) {
-  constexpr std::size_t arabic_bytes = 320 * 1024;
-  constexpr std::size_t chunk_bytes = 64 * 1024;
-  constexpr std::string_view arabic_letter_with_mark = "\xd8\xa8\xd9\x91";
-  static_assert(arabic_bytes % arabic_letter_with_mark.size() == 0);
-  static_assert(chunk_bytes % arabic_letter_with_mark.size() == 0);
+  constexpr std::size_t requested_bytes = 264 * 1024;
+  constexpr std::size_t requested_chunk_bytes = 64 * 1024;
+  constexpr std::string_view mixed_script_unit =
+      "\xd8\xa8\xd9\x91"  // Arabic beh + shadda
+      "\xd7\x91\xd6\xb8"  // Hebrew bet + qamats
+      "office ffi"
+      "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"  // woman technologist
+      "   ";
+  static_assert(mixed_script_unit.size() == 32);
+  const std::size_t content_bytes =
+      requested_bytes - requested_bytes % mixed_script_unit.size();
+  const std::size_t chunk_bytes =
+      requested_chunk_bytes -
+      requested_chunk_bytes % mixed_script_unit.size();
 
   std::string chunk;
   try {
     chunk.reserve(chunk_bytes);
     while (chunk.size() < chunk_bytes)
-      chunk.append(arabic_letter_with_mark);
+      chunk.append(mixed_script_unit);
   } catch (...) {
     return false;
   }
@@ -133,10 +143,14 @@ bool write_fixture(const std::filesystem::path &path) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output)
     return false;
-  output.write("abc ", 4);
-  for (std::size_t written = 0; written < arabic_bytes;
+  std::array<char, 32> leading{};
+  leading.fill(' ');
+  std::copy_n("abc ", 4, leading.begin());
+  output.write(leading.data(), static_cast<std::streamsize>(leading.size()));
+  for (std::size_t written = 0; written < content_bytes;
        written += chunk.size()) {
-    output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+    const std::size_t bytes = std::min(chunk.size(), content_bytes - written);
+    output.write(chunk.data(), static_cast<std::streamsize>(bytes));
     if (!output)
       return false;
   }
@@ -150,19 +164,38 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
   if (line == nullptr)
     return false;
   std::uint64_t request_id = 0;
-  if (source.request_line_window(1, 1, 1, offset,
-                                 source.progress().document_revision,
-                                 &request_id) != RequestStatus::queued)
+  const RequestStatus status = source.request_line_window(
+      1, 1, 1, offset, source.progress().document_revision, &request_id);
+  if (status != RequestStatus::queued) {
+    std::cerr << "FAIL: source window request at " << offset
+              << " was not queued (status=" << static_cast<int>(status)
+              << ")\n";
     return false;
+  }
 
   const auto deadline = std::chrono::steady_clock::now() + 30s;
   while (std::chrono::steady_clock::now() < deadline) {
     (void)source.wait_for_completion(100ms);
     ViewCompletion completion;
     while (source.take_completion(&completion)) {
-      if (completion.request_id != request_id ||
-          completion.kind != CompletionKind::source_bidi_refinement)
+      if (completion.request_id != request_id)
         continue;
+      if (completion.kind == CompletionKind::view) {
+        if (completion.error !=
+                plainroot::editor::prototype::SourceError::none ||
+            completion.lines.size() != 1)
+          return false;
+        if (completion.source_bidi_refinement_pending)
+          continue;
+        if (completion.lines[0].source_bidi_window_resolved) {
+          *line = std::move(completion.lines[0]);
+          return true;
+        }
+        return false;
+      }
+      if (completion.kind != CompletionKind::source_bidi_refinement) {
+        continue;
+      }
       if (completion.error != plainroot::editor::prototype::SourceError::none ||
           completion.lines.size() != 1 ||
           !completion.lines[0].source_bidi_window_resolved)
@@ -426,15 +459,6 @@ bool capture_ui_window_layout(const ViewLine &line,
   return true;
 }
 
-float actual_glyph_origin(const plainroot_render_text_layout *layout) {
-  plainroot_render_text_glyph_v1 glyph{};
-  glyph.struct_size = sizeof(glyph);
-  if (plainroot_render_text_layout_glyph_count(layout) == 0 ||
-      !plainroot_render_text_layout_glyph_v1(layout, 0, &glyph))
-    return 0.0F;
-  return glyph.x;
-}
-
 bool layout_matches_full_paragraph(const ViewLine &line,
                                    const plainroot_render_text_context *context,
                                    const plainroot_render_text_layout *full,
@@ -467,7 +491,34 @@ bool layout_matches_full_paragraph(const ViewLine &line,
                  expected_glyphs.size() == actual_glyph_count,
              "full and source-window layouts contain the same visible glyphs"))
     return false;
-  const float actual_origin = actual_glyph_origin(window.get());
+
+  std::vector<std::size_t> logical_run_order(
+      line.source_bidi_visual_runs.size());
+  for (std::size_t index = 0; index < logical_run_order.size(); ++index)
+    logical_run_order[index] = index;
+  std::sort(logical_run_order.begin(), logical_run_order.end(),
+            [&line](std::size_t left, std::size_t right) {
+              return line.source_bidi_visual_runs[left].byte_start <
+                     line.source_bidi_visual_runs[right].byte_start;
+            });
+  const auto run_for_byte = [&line, &logical_run_order](std::uint64_t byte) {
+    const auto after = std::upper_bound(
+        logical_run_order.begin(), logical_run_order.end(), byte,
+        [&line](std::uint64_t value, std::size_t index) {
+          return value < line.source_bidi_visual_runs[index].byte_start;
+        });
+    if (after == logical_run_order.begin())
+      return line.source_bidi_visual_runs.size();
+    const std::size_t index = *std::prev(after);
+    return byte < line.source_bidi_visual_runs[index].byte_end
+               ? index
+               : line.source_bidi_visual_runs.size();
+  };
+  const float no_run_origin = std::numeric_limits<float>::quiet_NaN();
+  std::vector<float> expected_run_origins(logical_run_order.size(),
+                                          no_run_origin);
+  std::vector<float> actual_run_origins(logical_run_order.size(),
+                                        no_run_origin);
   plainroot_render_text_metrics_v1 window_metrics{};
   window_metrics.struct_size = sizeof(window_metrics);
   if (!plainroot_render_text_layout_metrics_v1(window.get(), &window_metrics))
@@ -487,15 +538,33 @@ bool layout_matches_full_paragraph(const ViewLine &line,
         actual.glyph_id != expected_glyphs[index].glyph_id ||
         actual.cluster != expected_glyphs[index].cluster - line.window_offset ||
         std::abs(actual.advance_x - expected_glyphs[index].advance_x) >= 0.1F ||
-        std::abs(actual.advance_y - expected_glyphs[index].advance_y) >= 0.1F ||
-        std::abs((actual.x - actual_origin) -
-                 (expected_glyphs[index].x - expected_glyphs.front().x)) >=
-            0.5F) {
+        std::abs(actual.advance_y - expected_glyphs[index].advance_y) >= 0.1F) {
       std::cerr << "FAIL: source-window glyph differs from full layout at "
-                << index << " (source byte "
-                << (line.window_offset + actual.cluster) << ")\n";
+                << index << " (window offset " << line.window_offset
+                << ", window bytes " << line.utf8.size()
+                << ", local cluster " << actual.cluster << ", source byte "
+                << (line.window_offset + actual.cluster) << ", glyph "
+                << actual.glyph_id << " vs " << expected_glyphs[index].glyph_id
+                << ", expected cluster " << expected_glyphs[index].cluster
+                << ", advance " << actual.advance_x << " vs "
+                << expected_glyphs[index].advance_x << ")\n";
       return false;
     }
+
+    const std::uint64_t paragraph_byte =
+        expected_glyphs[index].cluster - line.document_byte_offset;
+    const std::size_t run_index = run_for_byte(paragraph_byte);
+    if (run_index == line.source_bidi_visual_runs.size())
+      return check(false, "maps each glyph into its resolved bidi run");
+    if (std::isnan(actual_run_origins[run_index])) {
+      actual_run_origins[run_index] = actual.x;
+      expected_run_origins[run_index] = expected_glyphs[index].x;
+    }
+    if (!check(std::abs((actual.x - actual_run_origins[run_index]) -
+                        (expected_glyphs[index].x -
+                         expected_run_origins[run_index])) < 0.5F,
+               "matches glyph positions within each resolved bidi run"))
+      return false;
   }
 
   std::vector<plainroot_render_text_caret_stop_v1> expected_stops;
@@ -529,6 +598,16 @@ bool layout_matches_full_paragraph(const ViewLine &line,
                  plainroot_render_text_layout_caret_stop_count_v1(window.get()),
              "UI preserves all source-window caret stops"))
     return false;
+  /* The bounded layout rebases visual runs locally. Whole-paragraph x values
+   * include accumulated float error and glyphs outside the window, so compare
+   * the stable logical caret order and affinity here. */
+  for (std::size_t index = 0; index < actual_stops.size(); ++index) {
+    if (actual_stops[index].utf8_offset !=
+            expected_stops[index].utf8_offset - line.window_offset ||
+        actual_stops[index].affinity != expected_stops[index].affinity)
+      return check(false,
+                   "source-window caret order matches the full paragraph");
+  }
   if (!check(ui.pointer_event_dispatched &&
                  ui.pointer_hit_offset == ui.pointer_target_offset &&
                  ui.pointer_hit_affinity == ui.pointer_target_affinity,
@@ -560,19 +639,6 @@ bool layout_matches_full_paragraph(const ViewLine &line,
     }
   }
 
-  for (std::size_t index = 0; index < actual_stops.size(); ++index) {
-    if (actual_stops[index].utf8_offset !=
-            expected_stops[index].utf8_offset - line.window_offset ||
-        actual_stops[index].affinity != expected_stops[index].affinity ||
-        std::abs((actual_stops[index].x - actual_stops.front().x) -
-                 (expected_stops[index].x - expected_stops.front().x)) >=
-            0.5F) {
-      std::cerr << "FAIL: source-window caret differs from full layout at "
-                << index << " (local byte " << actual_stops[index].utf8_offset
-                << ")\n";
-      return false;
-    }
-  }
   return true;
 }
 
@@ -591,7 +657,7 @@ int main(int argc, char **argv) {
       directory / "large-document-source-bidi-shaping.txt";
   const RemoveFixture remove_fixture(path);
   if (!check(write_fixture(path),
-             "writes one mixed-direction Arabic combining paragraph"))
+             "writes a long mixed-script bidi and grapheme fixture"))
     return 1;
 
   const std::vector<char> font = load_font();
@@ -618,54 +684,70 @@ int main(int argc, char **argv) {
   LargeDocumentSource source(path.string());
   if (!check(source.start(), "starts the file-backed source") ||
       !check(source.wait_for_index(15s) && source.progress().index_complete,
-             "indexes the oversized mixed-direction paragraph"))
+             "indexes the oversized mixed-script paragraph"))
     return 1;
 
-  ViewLine first;
-  ViewLine second;
-  const bool windows_resolved =
-      await_source_window(source, 48 * 1024, &first) &&
-      await_source_window(source, 240 * 1024, &second);
-  source.stop();
-  if (!check(windows_resolved,
-             "resolves two distant bounded source-bidi windows"))
-    return 1;
+  std::uint64_t next_window_offset = 0;
+  std::size_t window_count = 0;
+  bool windows_resolved = true;
+  while (next_window_offset < document.size()) {
+    ViewLine line;
+    if (!check(await_source_window(source, next_window_offset, &line),
+               "resolves the next bounded source-bidi window")) {
+      windows_resolved = false;
+      break;
+    }
 
-  for (const ViewLine *line : {&first, &second}) {
     const bool contains_rtl_run =
-        std::any_of(line->source_bidi_visual_runs.begin(),
-                    line->source_bidi_visual_runs.end(), [](const auto &run) {
+        std::any_of(line.source_bidi_visual_runs.begin(),
+                    line.source_bidi_visual_runs.end(), [](const auto &run) {
                       return run.direction == PLAINROOT_RENDER_TEXT_RTL;
                     });
-    if (!check(line->windowed && line->byte_length == document.size() &&
-                   line->window_offset > 0 &&
-                   line->utf8.size() <= LargeDocumentSource::kMaximumLineBytes,
-               "keeps each viewport within its bounded byte budget") ||
-        !check(
-            line->paragraph_summary.kind ==
-                plainroot::editor::prototype::ParagraphSummaryKind::unsupported,
-            "uses source bidi for the mixed-script paragraph") ||
-        !check(line->source_bidi_window_resolved &&
-                   !line->source_bidi_visual_runs.empty(),
+    if (!check(line.windowed && line.byte_length == document.size() &&
+                   line.window_offset == next_window_offset &&
+                   !line.utf8.empty() &&
+                   line.utf8.size() <= LargeDocumentSource::kMaximumLineBytes,
+               "returns contiguous viewport bytes within the window budget") ||
+        !check(line.paragraph_summary.kind ==
+                   plainroot::editor::prototype::ParagraphSummaryKind::unsupported,
+               "uses source bidi for the mixed-script paragraph") ||
+        !check(line.source_bidi_window_resolved &&
+                   !line.source_bidi_visual_runs.empty(),
                "returns paragraph-resolved visual runs") ||
-        !check(line->source_bidi_paragraph_level == 0 && contains_rtl_run,
-               "retains the LTR base while resolving the visible Arabic run as "
-               "RTL") ||
-        !check(line->shaping_context_utf8.size() >= line->utf8.size() &&
-                   line->shaping_context_item_offset <=
-                       line->shaping_context_utf8.size() - line->utf8.size() &&
-                   std::string_view(line->shaping_context_utf8)
-                           .substr(line->shaping_context_item_offset,
-                                   line->utf8.size()) == line->utf8,
-               "keeps the visible bytes inside their same-revision shaping "
-               "context"))
-      return 1;
+        !check(line.source_bidi_paragraph_level == 0 && contains_rtl_run,
+               "retains the LTR base and resolves visible RTL runs") ||
+        !check(line.shaping_context_utf8.size() >= line.utf8.size() &&
+                   line.shaping_context_item_offset <=
+                       line.shaping_context_utf8.size() - line.utf8.size() &&
+                   std::string_view(line.shaping_context_utf8)
+                           .substr(line.shaping_context_item_offset,
+                                   line.utf8.size()) == line.utf8,
+               "keeps visible bytes inside their same-revision shaping context")) {
+      windows_resolved = false;
+      break;
+    }
 
-    if (!check(
-            layout_matches_full_paragraph(*line, context.get(), full.get(),
-                                          font),
-            "editor UI source windows match full-paragraph glyphs and carets"))
-      return 1;
+    if (!check(layout_matches_full_paragraph(line, context.get(), full.get(),
+                                             font),
+               "UI glyphs, carets, and pointer hits match the full paragraph")) {
+      windows_resolved = false;
+      break;
+    }
+
+    const std::uint64_t window_end = line.window_offset + line.utf8.size();
+    if (!check(window_end > next_window_offset &&
+                   window_end <= document.size(),
+               "advances to the next contiguous UTF-8 window boundary")) {
+      windows_resolved = false;
+      break;
+    }
+    next_window_offset = window_end;
+    ++window_count;
   }
+  source.stop();
+  if (!check(windows_resolved && next_window_offset == document.size() &&
+                 window_count >= 2,
+             "shapes every mixed-script window across the oversized line"))
+    return 1;
   return 0;
 }

@@ -99,11 +99,33 @@ bool await_request_kind(LargeDocumentSource &source,
 
 bool request_window(LargeDocumentSource &source, std::uint64_t offset,
                     ViewCompletion *completion) {
+  if (completion == nullptr) return false;
   std::uint64_t request_id = 0;
-  return source.request_line_window(1, 1, 1, offset, 1, &request_id) ==
-             RequestStatus::queued &&
-         await_request_kind(source, request_id,
-                            CompletionKind::source_bidi_refinement, completion);
+  if (source.request_line_window(1, 1, 1, offset, 1, &request_id) !=
+      RequestStatus::queued)
+    return false;
+
+  const auto deadline = std::chrono::steady_clock::now() + 120s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    (void)source.wait_for_completion(100ms);
+    ViewCompletion result;
+    while (source.take_completion(&result)) {
+      if (result.request_id != request_id) continue;
+      if (result.kind == CompletionKind::view) {
+        if (result.error != SourceError::none || result.lines.size() != 1)
+          return false;
+        if (result.source_bidi_refinement_pending) continue;
+        if (!result.lines[0].source_bidi_window_resolved) return false;
+        *completion = std::move(result);
+        return true;
+      }
+      if (result.kind == CompletionKind::source_bidi_refinement) {
+        *completion = std::move(result);
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 bool queue_window(LargeDocumentSource &source, std::uint64_t offset,
