@@ -17,6 +17,14 @@ using ProfileClock = prototype::LargeDocumentProfileClock;
 constexpr std::string_view kElision = "\xe2\x80\xa6";
 constexpr std::string_view kSaveAsConflictContents =
     "external save target\n";
+constexpr std::size_t kProfileWindowBoundarySlackBytes = 64;
+
+bool valid_profile_window_size(std::string_view line) {
+  constexpr std::size_t maximum_bytes =
+      prototype::LargeDocumentSession::kMaximumEditableLineBytes;
+  return line.size() <= maximum_bytes &&
+         line.size() >= maximum_bytes - kProfileWindowBoundarySlackBytes;
+}
 
 bool is_utf8_boundary(std::string_view text, std::size_t offset) {
   return offset <= text.size() &&
@@ -463,8 +471,7 @@ void EditorUi::update_large_document_line_window_profile(
     const std::string_view line =
         viewport_line(session, opened.profile_line_window_row_start);
     if (line.empty() || line == kElision ||
-        line.size() !=
-            prototype::LargeDocumentSession::kMaximumEditableLineBytes) {
+        !valid_profile_window_size(line)) {
       fail("first_window_invalid");
       return;
     }
@@ -623,14 +630,24 @@ void EditorUi::update_large_document_line_window_profile(
     const std::string_view line =
         viewport_line(session, opened.profile_line_window_row_start);
     if (line.empty() || line == kElision ||
-        line.size() !=
-            prototype::LargeDocumentSession::kMaximumEditableLineBytes) {
+        !valid_profile_window_size(line)) {
       fail("next_window_invalid");
       return;
     }
     log_step("next-window", line.size());
     if (begin_large_document_line_window_presentation(opened, "next-window"))
       return;
+    if (opened.profile_line_window_require_source_bidi) {
+      if (view_line == nullptr ||
+          view_line->window_offset >
+              std::numeric_limits<std::uint64_t>::max() -
+                  view_line->document_byte_offset) {
+        fail("next_window_source_offset_invalid");
+        return;
+      }
+      opened.profile_line_window_next_window_document_offset =
+          view_line->document_byte_offset + view_line->window_offset;
+    }
     if (!set_selection(opened.profile_line_window_row_start)) {
       fail("window_start_selection_failed");
       return;
@@ -667,11 +684,57 @@ void EditorUi::update_large_document_line_window_profile(
     const std::string_view line =
         viewport_line(session, opened.profile_line_window_row_start);
     const Selection selection = session.selection();
+    const prototype::ViewLine *view_line =
+        viewport_model_line(session, opened.profile_line_window_row_start);
+    bool previous_position_valid = false;
+    std::size_t expected_cursor =
+        opened.profile_line_window_row_start +
+        (line.size() >= 4 ? line.size() - 4 : 0);
+    if (opened.profile_line_window_require_source_bidi) {
+      prototype::DocumentSelection document_selection{};
+      const bool has_document_selection =
+          session.document_selection(&document_selection);
+      std::uint64_t visible_window_start = 0;
+      const bool visible_window_start_valid =
+          view_line != nullptr &&
+          view_line->window_offset <=
+              std::numeric_limits<std::uint64_t>::max() -
+                  view_line->document_byte_offset;
+      if (visible_window_start_valid)
+        visible_window_start = view_line->document_byte_offset +
+                               view_line->window_offset;
+      expected_cursor = opened.profile_line_window_row_start;
+      previous_position_valid =
+          view_line != nullptr && has_document_selection &&
+          opened.profile_line_window_next_window_document_offset != 0 &&
+          visible_window_start_valid &&
+          visible_window_start <
+              opened.profile_line_window_next_window_document_offset &&
+          document_selection.cursor == visible_window_start &&
+          selection.cursor == opened.profile_line_window_row_start;
+    } else {
+      previous_position_valid =
+          selection.cursor == expected_cursor;
+    }
     if (line.empty() || line == kElision ||
-        line.size() !=
-            prototype::LargeDocumentSession::kMaximumEditableLineBytes ||
-        selection.cursor !=
-            opened.profile_line_window_row_start + line.size() - 4) {
+        !valid_profile_window_size(line) || !previous_position_valid) {
+      prototype::DocumentSelection document_selection{};
+      const bool has_document_selection =
+          session.document_selection(&document_selection);
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile previous-window-invalid "
+                   "line_bytes=%zu row_start=%zu cursor=%zu expected_cursor=%zu "
+                   "window_offset=%llu model_bytes=%zu "
+                   "document_cursor_valid=%u document_cursor=%llu\n",
+                   line.size(), opened.profile_line_window_row_start,
+                   selection.cursor, expected_cursor,
+                   static_cast<unsigned long long>(
+                       view_line == nullptr ? 0 : view_line->window_offset),
+                   view_line == nullptr ? 0 : view_line->utf8.size(),
+                   has_document_selection ? 1U : 0U,
+                   static_cast<unsigned long long>(
+                       has_document_selection ? document_selection.cursor : 0));
       fail("previous_window_invalid");
       return;
     }
@@ -705,6 +768,13 @@ void EditorUi::update_large_document_line_window_profile(
       fail("edit_selection_failed");
       return;
     }
+    prototype::DocumentSelection document_selection{};
+    if (!session.document_selection(&document_selection)) {
+      fail("edit_source_offset_unavailable");
+      return;
+    }
+    opened.profile_line_window_expected_insert_offset =
+        document_selection.cursor;
     try {
       opened.profile_line_window_expected_view = viewport_before;
       opened.profile_line_window_expected_view.insert(edit_cursor, "z");
@@ -1036,8 +1106,10 @@ void EditorUi::update_large_document_line_window_profile(
                  "op=line-window-key-profile success=1 "
                  "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
                  "enter_guard=1 shift_enter_guard=1 save_responsiveness=1 "
-                 "index_complete_after_edit=1 bytes_scanned=%llu "
+                 "index_complete_after_edit=1 insert_at=%llu bytes_scanned=%llu "
                  "source_bytes=%llu lines=%llu\n",
+                 static_cast<unsigned long long>(
+                     opened.profile_line_window_expected_insert_offset),
                  static_cast<unsigned long long>(progress.bytes_scanned),
                  static_cast<unsigned long long>(progress.source_size_bytes),
                  static_cast<unsigned long long>(progress.known_line_starts));

@@ -271,8 +271,10 @@ void EditorUi::update_large_document_line_seek_profile(
                "op=line-window-key-profile success=1 "
                "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
                "enter_guard=1 shift_enter_guard=1 save_responsiveness=1 "
-               "index_complete_after_edit=1 line_seek=1 "
+               "index_complete_after_edit=1 line_seek=1 insert_at=%llu "
                "bytes_scanned=%llu source_bytes=%llu lines=%llu\n",
+               static_cast<unsigned long long>(
+                   opened.profile_line_window_expected_insert_offset),
                static_cast<unsigned long long>(progress.bytes_scanned),
                static_cast<unsigned long long>(progress.source_size_bytes),
                static_cast<unsigned long long>(progress.known_line_starts));

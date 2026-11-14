@@ -17,6 +17,7 @@ fi
 PROFILE_RUNS="${PLAINROOT_LINE_WINDOW_PROFILE_RUNS:-30}"
 PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
+UNICODE_STRESS="${PLAINROOT_LINE_WINDOW_PROFILE_UNICODE_STRESS:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
 REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
@@ -48,12 +49,17 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$SAMPLE_INTERVAL_MS" =~ ^[0-9]+([.][0-9]+)?$ ||
       ! "$REQUIRE_EARLY_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
+      ! "$UNICODE_STRESS" =~ ^[01]$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
       ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_SEEK" =~ ^[01]$ ||
       ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
+  printf 'error: Unicode stress coverage requires a mixed-script fixture\n' >&2
   exit 2
 fi
 if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
@@ -73,29 +79,62 @@ if ((PROFILE_RUNS > 100 || PROFILE_MIB > 4096)); then
   printf 'error: profile runs must be <= 100 and fixture size <= 4096 MiB\n' >&2
   exit 2
 fi
+if ((PROFILE_MIB < 8)); then
+  printf 'error: line-window profile fixture must be at least 8 MiB to enter large-document mode\n' >&2
+  exit 2
+fi
 
 mkdir -p -- "$FIXTURE_DIR"
-python3 - "$FIXTURE" "$PROFILE_MIB" "$PROFILE_MIXED_SCRIPT" <<'PY'
+python3 - "$FIXTURE" "$PROFILE_MIB" "$PROFILE_MIXED_SCRIPT" \
+    "$UNICODE_STRESS" <<'PY' | tee -- "$PROFILE_DIR/fixture-profile.txt"
 import sys
 from pathlib import Path
 
 path = Path(sys.argv[1])
 remaining = int(sys.argv[2]) * 1024 * 1024
 mixed_script = sys.argv[3] == "1"
+unicode_stress = sys.argv[4] == "1"
 pattern = b""
 boundary_offset = 0
 boundary_splits_arabic = False
+boundary_splits_combining_cluster = False
 if mixed_script:
     latin_prefix = b"abc "
-    arabic_word = "مرحبا".encode("utf-8")
-    pattern = latin_prefix + arabic_word + b" xyz 123"
-    pattern += b" " * (59 - len(pattern))
+    if unicode_stress:
+        arabic_word = "مُحَمَّد".encode("utf-8")
+        arabic_mark = "ُ".encode("utf-8")
+        arabic_first_letter = "م".encode("utf-8")
+        pattern = (
+            latin_prefix
+            + arabic_word
+            + b" ffi\t"
+            + "שָׁלוֹם".encode("utf-8")
+            + b" "
+            + "👩🏽‍💻".encode("utf-8")
+            + b" 123"
+        )
+        pattern += b" " * (62 - len(pattern))
+    else:
+        arabic_word = "مرحبا".encode("utf-8")
+        pattern = latin_prefix + arabic_word + b" xyz 123"
+        pattern += b" " * (59 - len(pattern))
     boundary_offset = 6144 % len(pattern)
     boundary_splits_arabic = (
         len(latin_prefix) < boundary_offset < len(latin_prefix) + len(arabic_word)
     )
     if not boundary_splits_arabic:
         raise RuntimeError("the first editable-window edge must split the Arabic word")
+    if unicode_stress:
+        arabic_mark_start = arabic_word.find(arabic_mark)
+        boundary_splits_combining_cluster = (
+            boundary_offset - len(latin_prefix)
+            == arabic_mark_start
+            == len(arabic_first_letter)
+        )
+        if not boundary_splits_combining_cluster:
+            raise RuntimeError(
+                "the first editable-window edge must split an Arabic base/mark cluster"
+            )
     block = pattern * ((1024 * 1024) // len(pattern))
 else:
     block = b"x" * (1024 * 1024)
@@ -105,14 +144,28 @@ with path.open("wb") as output:
         output.write(block)
         remaining -= len(block)
     if remaining:
-        output.write(block[:remaining])
+        tail = block[:remaining]
+        if unicode_stress:
+            for trim in range(4):
+                candidate = tail[: len(tail) - trim] if trim else tail
+                try:
+                    candidate.decode("utf-8")
+                    tail = candidate + b" " * trim
+                    break
+                except UnicodeDecodeError:
+                    continue
+            else:
+                raise RuntimeError("could not end the Unicode fixture on a UTF-8 boundary")
+        output.write(tail)
     output.write(b"\nafter\nlast")
 print(
     f"fixture={path} bytes={path.stat().st_size} "
     f"mixed_script={int(mixed_script)} "
+    f"unicode_stress={int(unicode_stress)} "
     f"pattern_bytes={len(pattern)} "
     f"window_boundary_offset={boundary_offset} "
-    f"boundary_splits_arabic={int(boundary_splits_arabic)}"
+    f"boundary_splits_arabic={int(boundary_splits_arabic)} "
+    f"boundary_splits_combining_cluster={int(boundary_splits_combining_cluster)}"
 )
 PY
 mkdir -p -- "$LOG_DIR"
@@ -135,7 +188,6 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   save_as_target="$working_file.save-as-target"
   run_memory="$LOG_DIR/run-$run.memory.tsv"
   run_process_memory="$LOG_DIR/run-$run.process-memory.tsv"
-  insert_at=$((7 + EDITABLE_WINDOW_BYTES / 2 + 4))
   # Each run uses a private path; the atomic save replaces that path rather
   # than modifying the shared fixture, so link its immutable blocks when the
   # filesystem allows it and avoid another full-size copy.
@@ -189,6 +241,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not complete\n' "$run" >&2
+    exit 1
+  fi
+  insert_at=$(sed -n 's/.* insert_at=\([0-9][0-9]*\).*/\1/p' "$log_file" | tail -n 1)
+  if [[ ! "$insert_at" =~ ^[0-9]+$ ]]; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not report its insertion offset\n' \
+      "$run" >&2
     exit 1
   fi
   if [[ "$REQUIRE_EARLY_INDEX" == 1 ]] && ! rg -q -F \
@@ -306,7 +365,8 @@ done
 python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
-    "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" <<'PY'
+    "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
+    "$UNICODE_STRESS" <<'PY'
 import csv
 import re
 import sys
@@ -323,6 +383,8 @@ wait_for_index = sys.argv[9] == "1"
 require_memory_baseline = sys.argv[10] == "1"
 require_presentations = sys.argv[11] == "1"
 profile_seek = sys.argv[12] == "1"
+profile_mixed_script = sys.argv[13] == "1"
+unicode_stress = sys.argv[14] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -391,6 +453,8 @@ print(
     f"profile=large-line-window runs={run_count} "
     f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
+    f"mixed_script={int(profile_mixed_script)} "
+    f"unicode_stress={int(unicode_stress)} "
     f"editor_binary={sys.argv[5]}"
 )
 early_requests = sum(

@@ -200,6 +200,8 @@ class EditorUi final {
         LargeLineWindowProfilePhase::waiting_for_placeholder;
     std::size_t profile_line_window_row_start = 0;
     std::size_t profile_line_window_expected_cursor = 0;
+    std::uint64_t profile_line_window_next_window_document_offset = 0;
+    std::uint64_t profile_line_window_expected_insert_offset = 0;
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
     bool profile_line_window_wait_for_index = false;

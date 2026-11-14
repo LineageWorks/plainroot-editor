@@ -90,6 +90,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
       LargeLineWindowProfilePhase::waiting_for_placeholder;
   destination->profile_line_window_row_start = 0;
   destination->profile_line_window_expected_cursor = 0;
+  destination->profile_line_window_next_window_document_offset = 0;
+  destination->profile_line_window_expected_insert_offset = 0;
   destination->profile_line_window_index_complete_at_first_request = false;
   destination->profile_line_window_require_source_bidi =
       prototype::large_document_profile_line_windows_require_source_bidi();
