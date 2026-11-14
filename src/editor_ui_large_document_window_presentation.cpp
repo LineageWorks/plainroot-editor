@@ -78,8 +78,28 @@ bool EditorUi::begin_large_document_line_window_presentation(
 bool EditorUi::handle_large_document_line_window_presentation_feedback(
     const plainroot_toolkit_presentation_feedback_v1 &feedback) {
   OpenDocument *opened = active_open_document_;
-  if (opened == nullptr || !opened->profile_line_window_presentation_waiting)
-    return false;
+  if (opened == nullptr) return false;
+
+  if (opened->profile_line_window_phase ==
+      LargeLineWindowProfilePhase::waiting_for_seek_baseline) {
+    if (feedback.frame_sequence <=
+            opened->profile_line_window_presentation_baseline ||
+        feedback.outcome != PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED)
+      return true;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-seek-baseline-presented "
+                 "frame_sequence=%llu\n",
+                 static_cast<unsigned long long>(feedback.frame_sequence));
+    opened->profile_line_window_phase =
+        LargeLineWindowProfilePhase::ready_for_line_seek;
+    if (opened->large_document != nullptr)
+      update_large_document_line_seek_profile(*opened,
+                                               *opened->large_document);
+    return true;
+  }
+
+  if (!opened->profile_line_window_presentation_waiting) return false;
 
   if (feedback.frame_sequence <=
       opened->profile_line_window_presentation_baseline)

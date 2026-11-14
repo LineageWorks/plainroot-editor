@@ -49,6 +49,100 @@ void EditorUi::large_document_line_seek_changed(
     self->request_large_document_line_seek(position);
 }
 
+plainroot_ui_result_v1 EditorUi::large_document_line_seek_input(
+    void *user_data, plainroot_ui_widget *widget,
+    const plainroot_ui_event_v1 *event, uint8_t *handled) {
+  auto *self = static_cast<EditorUi *>(user_data);
+  if (handled != nullptr) *handled = PLAINROOT_UI_EVENT_UNHANDLED;
+  if (self == nullptr || widget != self->large_document_line_seek_slider_ ||
+      event == nullptr || handled == nullptr)
+    return PLAINROOT_UI_RESULT_OK;
+
+  if (event->type == PLAINROOT_UI_EVENT_FOCUS_LOST) {
+    self->large_document_line_seek_pointer_dragging_ = false;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+
+  auto *session = self->active_large_document();
+  auto *opened = self->active_open_document_;
+  if (session == nullptr || opened == nullptr) {
+    self->large_document_line_seek_pointer_dragging_ = false;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+
+  const bool seek_in_flight =
+      session->viewport_pending() && opened->large_document_line_seek_in_flight;
+  if (session->operation_pending() || session->save_pending() ||
+      session->search_pending() || session->stream_pending() ||
+      opened->pending_large_clipboard_fd >= 0 ||
+      (session->viewport_pending() && !seek_in_flight)) {
+    self->large_document_line_seek_pointer_dragging_ = false;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+
+  double next_position = 0.0;
+  bool update_position = false;
+  switch (event->type) {
+    case PLAINROOT_UI_EVENT_POINTER_DOWN:
+      self->large_document_line_seek_pointer_dragging_ = true;
+      update_position = true;
+      break;
+    case PLAINROOT_UI_EVENT_POINTER_MOVE:
+      update_position = self->large_document_line_seek_pointer_dragging_;
+      break;
+    case PLAINROOT_UI_EVENT_POINTER_UP:
+      update_position = self->large_document_line_seek_pointer_dragging_;
+      self->large_document_line_seek_pointer_dragging_ = false;
+      break;
+    case PLAINROOT_UI_EVENT_KEY_DOWN:
+      if (event->key != PLAINROOT_UI_KEY_UP &&
+          event->key != PLAINROOT_UI_KEY_RIGHT &&
+          event->key != PLAINROOT_UI_KEY_DOWN &&
+          event->key != PLAINROOT_UI_KEY_LEFT)
+        return PLAINROOT_UI_RESULT_OK;
+      if (plainroot_ui_slider_get_value_v1(widget, &next_position) !=
+          PLAINROOT_UI_RESULT_OK)
+        return PLAINROOT_UI_RESULT_OK;
+      // Match the toolkit's default keyboard step for a continuous slider.
+      next_position += event->key == PLAINROOT_UI_KEY_UP ||
+                               event->key == PLAINROOT_UI_KEY_RIGHT
+                           ? 0.01
+                           : -0.01;
+      next_position = std::clamp(next_position, 0.0, 1.0);
+      update_position = true;
+      break;
+    default:
+      return PLAINROOT_UI_RESULT_OK;
+  }
+
+  if (!update_position) return PLAINROOT_UI_RESULT_OK;
+  if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN ||
+      event->type == PLAINROOT_UI_EVENT_POINTER_MOVE ||
+      event->type == PLAINROOT_UI_EVENT_POINTER_UP) {
+    if (!std::isfinite(event->x)) return PLAINROOT_UI_RESULT_OK;
+    plainroot_ui_rect_v1 bounds{};
+    bounds.struct_size = sizeof(bounds);
+    if (plainroot_ui_widget_bounds_v1(widget, &bounds) !=
+        PLAINROOT_UI_RESULT_OK)
+      return PLAINROOT_UI_RESULT_OK;
+    next_position = std::clamp(
+        (static_cast<double>(event->x) - bounds.x - 7.0) /
+            std::max(1.0, static_cast<double>(bounds.width) - 14.0),
+        0.0, 1.0);
+  }
+
+  const auto result = plainroot_ui_slider_set_value_v1(widget, next_position);
+  if (result != PLAINROOT_UI_RESULT_OK) return result;
+
+  const bool defer_refresh =
+      session->viewport_pending() &&
+      opened->large_document_line_seek_in_flight;
+  *handled = defer_refresh
+                 ? PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT_NO_REDRAW
+                 : PLAINROOT_UI_EVENT_HANDLED;
+  return PLAINROOT_UI_RESULT_OK;
+}
+
 void EditorUi::dispatch_large_document_selection_sync(void *user_data) {
   auto *pending =
       static_cast<std::weak_ptr<LargeDocumentSelectionSyncLifetime> *>(
@@ -175,7 +269,8 @@ void EditorUi::request_large_document_line_seek(double position) {
   opened->large_document_line_seek_in_flight = session->viewport_pending();
   if (opened->large_document_line_seek_in_flight) {
     set_status(_("Loading long-line position…"));
-    sync_large_document_text_area(false);
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   } else {
     sync_large_document_text_area(false);
     update_status_position();
@@ -206,7 +301,8 @@ void EditorUi::flush_large_document_line_seek(OpenDocument &opened) {
   opened.large_document_line_seek_in_flight = session.viewport_pending();
   if (opened.large_document_line_seek_in_flight) {
     set_status(_("Loading long-line position…"));
-    sync_large_document_text_area(false);
+    if (text_area_ != nullptr)
+      (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
   } else {
     sync_large_document_text_area(false);
     update_status_position();

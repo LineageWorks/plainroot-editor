@@ -515,6 +515,9 @@ void EditorUi::sync_text_area() {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     (void)plainroot_ui_widget_set_input_callbacks_v1(
         text_area_, nullptr, nullptr, nullptr, nullptr);
+    (void)plainroot_ui_widget_set_input_callbacks_v1(
+        large_document_line_seek_slider_, nullptr, nullptr, nullptr, nullptr);
+    large_document_line_seek_pointer_dragging_ = false;
     (void)plainroot_ui_widget_set_visible_v1(
         large_document_line_seek_slider_, 0);
     (void)plainroot_ui_widget_set_enabled_v1(
@@ -556,6 +559,9 @@ void EditorUi::sync_text_area() {
     (void)plainroot_ui_widget_set_input_callbacks_v1(
         text_area_, large_document_input, large_document_text_input,
         large_document_scroll, this);
+    (void)plainroot_ui_widget_set_input_callbacks_v1(
+        large_document_line_seek_slider_, large_document_line_seek_input,
+        nullptr, nullptr, this);
     sync_large_document_text_area();
     log_sync_phase("large-document-text-area");
     flush_large_document_line_seek(*active_open_document_);
@@ -577,6 +583,9 @@ void EditorUi::sync_text_area() {
   }
   (void)plainroot_ui_widget_set_input_callbacks_v1(
       text_area_, nullptr, nullptr, nullptr, nullptr);
+  (void)plainroot_ui_widget_set_input_callbacks_v1(
+      large_document_line_seek_slider_, nullptr, nullptr, nullptr, nullptr);
+  large_document_line_seek_pointer_dragging_ = false;
   (void)plainroot_ui_widget_set_visible_v1(
       large_document_line_seek_slider_, 0);
   (void)plainroot_ui_widget_set_enabled_v1(

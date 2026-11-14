@@ -1,4 +1,5 @@
 #include "editor_ui.hpp"
+#include "large_document_grapheme.hpp"
 #include "large_document_profile.hpp"
 
 #include <algorithm>
@@ -37,6 +38,33 @@ bool line_seek_slider_state(plainroot_ui_widget *slider, uint8_t *visible,
   return true;
 }
 
+bool nearest_line_caret_offset(
+    const prototype::LargeDocumentSession &session,
+    const prototype::LineWindowSeekInfo &info, std::uint64_t requested_offset,
+    std::uint64_t *caret_offset) {
+  if (caret_offset == nullptr) return false;
+  const auto &lines = session.viewport_lines();
+  const auto line = std::find_if(
+      lines.begin(), lines.end(), [&info](const prototype::ViewLine &candidate) {
+        return candidate.line_number == info.line_number &&
+               candidate.windowed;
+      });
+  if (line == lines.end() || requested_offset < line->window_offset ||
+      requested_offset - line->window_offset > line->utf8.size())
+    return false;
+
+  std::size_t local_boundary = 0;
+  const auto local_offset = static_cast<std::size_t>(
+      requested_offset - line->window_offset);
+  if (!prototype::detail::nearest_grapheme_boundary(
+          line->utf8, local_offset, &local_boundary) ||
+      local_boundary > std::numeric_limits<std::uint64_t>::max() -
+                           line->window_offset)
+    return false;
+  *caret_offset = line->window_offset + local_boundary;
+  return true;
+}
+
 }  // namespace
 
 void EditorUi::update_large_document_line_seek_profile(
@@ -66,7 +94,10 @@ void EditorUi::update_large_document_line_seek_profile(
     return;
   }
 
-  if (opened.profile_line_window_phase == Phase::waiting_for_index_completion) {
+  if (opened.profile_line_window_phase == Phase::waiting_for_index_completion ||
+      opened.profile_line_window_phase == Phase::ready_for_line_seek) {
+    const bool seek_baseline_presented =
+        opened.profile_line_window_phase == Phase::ready_for_line_seek;
     const auto progress = session.progress();
     if (progress.failed) {
       fail("index_failed");
@@ -75,6 +106,29 @@ void EditorUi::update_large_document_line_seek_profile(
     if (!progress.index_complete || session.viewport_pending() ||
         session.operation_pending())
       return;
+
+    if (opened.profile_line_window_require_presentations &&
+        !seek_baseline_presented) {
+      plainroot_toolkit_window_state_v1 state{};
+      state.struct_size = sizeof(state);
+      if (window_ == nullptr ||
+          plainroot_toolkit_window_get_state(window_, &state) !=
+              PLAINROOT_TOOLKIT_RESULT_OK ||
+          (state.flags &
+           PLAINROOT_TOOLKIT_WINDOW_PRESENTATION_FEEDBACK_AVAILABLE) == 0) {
+        fail("seek_baseline_presentation_unavailable");
+        return;
+      }
+      opened.profile_line_window_presentation_baseline =
+          plainroot_toolkit_window_last_frame_sequence_v1(window_);
+      opened.profile_line_window_phase = Phase::waiting_for_seek_baseline;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-seek-baseline-wait frame_sequence=%llu\n",
+                   static_cast<unsigned long long>(
+                       opened.profile_line_window_presentation_baseline));
+      return;
+    }
 
     prototype::LineWindowSeekInfo info;
     prototype::DocumentSelection selection;
@@ -126,8 +180,11 @@ void EditorUi::update_large_document_line_seek_profile(
     }
     const std::uint64_t window_end =
         info.window_offset + info.window_length;
-    const double requested_value =
-        std::clamp(current_value + 0.01, 0.0, 1.0);
+    // A pointer seek should exercise a genuinely distant byte offset in the
+    // large-file profile. Keyboard mode still checks the slider's small-step
+    // behavior through its normal one-percent key increment.
+    const double requested_value = std::clamp(
+        current_value + (pointer_input ? 0.75 : 0.01), 0.0, 1.0);
     const long double scaled =
         static_cast<long double>(requested_value) *
         static_cast<long double>(info.byte_length - 1);
@@ -226,6 +283,8 @@ void EditorUi::update_large_document_line_seek_profile(
         session.document_selection(&post_event_selection);
     const bool seek_pending = session.viewport_pending() &&
                               opened.large_document_line_seek_in_flight;
+    const bool redraw_deferred =
+        handled == PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT_NO_REDRAW;
     const bool seek_completed =
         post_event_state_ready &&
         session.line_window_active_at(opened.profile_line_window_row_start) &&
@@ -240,6 +299,7 @@ void EditorUi::update_large_document_line_seek_profile(
         (!pointer_input && handled == 0) ||
         !changed_value_ready ||
         changed_value <= current_value || changed_offset <= window_end ||
+        (seek_pending && !redraw_deferred) ||
         (!seek_pending && !seek_completed)) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
@@ -265,12 +325,14 @@ void EditorUi::update_large_document_line_seek_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-slider-profile input=%s action=%s "
                  "old_value=%.9f requested_value=%.9f "
-                 "requested_offset=%llu line=%llu pending=%u completed=%u\n",
+                 "requested_offset=%llu line=%llu pending=%u completed=%u "
+                 "redraw_deferred=%u\n",
                  input_name, pointer_input ? "pointer-seek" : "right-key",
                  current_value, changed_value,
                  static_cast<unsigned long long>(changed_offset),
                  static_cast<unsigned long long>(info.line_number),
-                 seek_pending ? 1U : 0U, seek_completed ? 1U : 0U);
+                 seek_pending ? 1U : 0U, seek_completed ? 1U : 0U,
+                 redraw_deferred ? 1U : 0U);
     return;
   }
 
@@ -301,13 +363,32 @@ void EditorUi::update_large_document_line_seek_profile(
   const double expected_value = static_cast<double>(
       static_cast<long double>(info.cursor_offset) /
       static_cast<long double>(info.byte_length - 1));
-  const bool exact_target =
+  std::uint64_t expected_caret_offset =
+      opened.profile_line_window_seek_requested_offset;
+  const bool target_matches_caret =
       opened.profile_line_window_require_source_bidi ||
-      actual_offset == opened.profile_line_window_seek_requested_offset;
+      (nearest_line_caret_offset(
+           session, info, opened.profile_line_window_seek_requested_offset,
+           &expected_caret_offset) &&
+       actual_offset == expected_caret_offset);
   if (!session.line_window_active_at(opened.profile_line_window_row_start) ||
       actual_offset <= opened.profile_line_window_seek_previous_window_end ||
-      actual_offset != info.cursor_offset || !exact_target ||
+      actual_offset != info.cursor_offset || !target_matches_caret ||
       std::abs(slider_value - expected_value) > 1e-12) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-slider-profile input=%s "
+                 "requested_offset=%llu expected_caret_offset=%llu "
+                 "actual_offset=%llu window_offset=%llu "
+                 "target_matches_caret=%u slider_value=%.12f "
+                 "expected_value=%.12f\n",
+                 input_name,
+                 static_cast<unsigned long long>(
+                     opened.profile_line_window_seek_requested_offset),
+                 static_cast<unsigned long long>(expected_caret_offset),
+                 static_cast<unsigned long long>(actual_offset),
+                 static_cast<unsigned long long>(info.window_offset),
+                 target_matches_caret ? 1U : 0U, slider_value, expected_value);
     fail("slider_seek_caret_or_value_mismatch");
     return;
   }

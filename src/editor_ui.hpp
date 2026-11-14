@@ -47,6 +47,8 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_overwrite,
   waiting_for_save_probe_report,
   waiting_for_index_completion,
+  waiting_for_seek_baseline,
+  ready_for_line_seek,
   waiting_for_slider_seek,
   waiting_for_pointer_caret,
   complete,
@@ -397,6 +399,9 @@ class EditorUi final {
       float delta_y, uint8_t *handled);
   static void large_document_line_seek_changed(
       void *user_data, plainroot_ui_widget *widget);
+  static plainroot_ui_result_v1 large_document_line_seek_input(
+      void *user_data, plainroot_ui_widget *widget,
+      const plainroot_ui_event_v1 *event, uint8_t *handled);
   static void dispatch_large_document_selection_sync(void *user_data);
   static void destroy_large_document_selection_sync(void *user_data);
   void schedule_large_document_selection_sync();
@@ -554,6 +559,7 @@ class EditorUi final {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   plainroot_ui_widget* large_document_line_seek_slider_ = nullptr;
   bool syncing_large_document_line_seek_slider_ = false;
+  bool large_document_line_seek_pointer_dragging_ = false;
   std::shared_ptr<LargeDocumentSelectionSyncLifetime>
       large_document_selection_sync_lifetime_;
 #endif

@@ -1157,6 +1157,13 @@ void EditorUi::update_large_document_line_window_profile(
     update_large_document_line_seek_profile(opened, session);
     return;
 
+  case Phase::waiting_for_seek_baseline:
+    return;
+
+  case Phase::ready_for_line_seek:
+    update_large_document_line_seek_profile(opened, session);
+    return;
+
   case Phase::complete:
   case Phase::failed:
     return;
