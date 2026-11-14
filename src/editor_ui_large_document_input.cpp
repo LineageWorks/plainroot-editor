@@ -77,7 +77,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
-  self->schedule_large_document_selection_sync();
   if (self->active_open_document_ != nullptr &&
       self->active_open_document_->pending_large_clipboard_fd >= 0) {
     if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
@@ -91,6 +90,18 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     }
     return PLAINROOT_UI_RESULT_OK;
   }
+  if (session->viewport_pending()) {
+    if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
+        event->key == PLAINROOT_UI_KEY_TAB)
+      return PLAINROOT_UI_RESULT_OK;
+    if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN ||
+        event->type == PLAINROOT_UI_EVENT_POINTER_DOWN ||
+        event->type == PLAINROOT_UI_EVENT_POINTER_MOVE ||
+        event->type == PLAINROOT_UI_EVENT_POINTER_UP)
+      *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+    return PLAINROOT_UI_RESULT_OK;
+  }
+  self->schedule_large_document_selection_sync();
   if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
     session->clear_document_selection();
     return PLAINROOT_UI_RESULT_OK;
@@ -129,7 +140,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
         (event->modifiers & PLAINROOT_UI_MODIFIER_SHIFT) != 0);
     if (result == prototype::RequestStatus::queued) {
       *handled = 1;
-      self->sync_large_document_text_area(false);
       return PLAINROOT_UI_RESULT_OK;
     }
     if (event->key == PLAINROOT_UI_KEY_END &&
@@ -194,7 +204,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
             self->text_direction_ == PLAINROOT_UI_TEXT_RTL, true) ==
         prototype::RequestStatus::queued) {
       *handled = 1;
-      self->sync_large_document_text_area(false);
       return PLAINROOT_UI_RESULT_OK;
     }
     return PLAINROOT_UI_RESULT_OK;
@@ -228,7 +237,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
         cursor, right, self->text_direction_ == PLAINROOT_UI_TEXT_RTL);
     if (window_result == prototype::RequestStatus::queued) {
       *handled = 1;
-      self->sync_large_document_text_area(false);
       return PLAINROOT_UI_RESULT_OK;
     }
   } else if (event->key == PLAINROOT_UI_KEY_ENTER) {
@@ -239,7 +247,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
         session->navigate_line_window(cursor, window_direction);
     if (window_result == prototype::RequestStatus::queued) {
       *handled = 1;
-      self->sync_large_document_text_area(false);
       return PLAINROOT_UI_RESULT_OK;
     }
   }
@@ -254,8 +261,6 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   const auto result = session->navigate_lines(delta);
   if (result == prototype::RequestStatus::queued) {
     *handled = 1;
-    if (session->first_line() != previous_first_line)
-      self->sync_large_document_text_area(false);
     if (session->first_line() != previous_first_line &&
         prototype::large_document_profile_enabled()) {
       self->active_open_document_->profile_navigation_started_at =
