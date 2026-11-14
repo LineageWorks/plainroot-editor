@@ -420,6 +420,24 @@ void LargeDocumentSource::worker_main() {
           if (request.profile_request_started_at.time_since_epoch().count() ==
               0)
             request.profile_request_started_at = request.profile_queued_at;
+          if (request.kind == Request::Kind::source_bidi_visual_index) {
+            if (bidi_visual_profile_started_at_.time_since_epoch().count() ==
+                0)
+              bidi_visual_profile_started_at_ =
+                  request.profile_request_started_at;
+            if (request.profile_queued_at.time_since_epoch().count() != 0 &&
+                request.profile_worker_started_at >=
+                    request.profile_queued_at) {
+              const auto queue_wait_ns = static_cast<std::uint64_t>(
+                  std::chrono::duration_cast<std::chrono::nanoseconds>(
+                      request.profile_worker_started_at -
+                      request.profile_queued_at)
+                      .count());
+              bidi_visual_profile_queue_wait_ns_ += queue_wait_ns;
+              bidi_visual_profile_max_queue_wait_ns_ = std::max(
+                  bidi_visual_profile_max_queue_wait_ns_, queue_wait_ns);
+            }
+          }
         }
         if (request.kind == Request::Kind::find_next ||
             request.kind == Request::Kind::replace_all) {

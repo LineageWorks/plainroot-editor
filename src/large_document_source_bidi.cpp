@@ -14,7 +14,9 @@ namespace plainroot::editor::prototype {
 namespace {
 
 constexpr std::uint64_t kMaximumBidiParagraphBytes = 256 * 1024 * 1024;
-constexpr std::size_t kMaximumCachedBidiIndexBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaximumCachedBidiAnalysisBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaximumCachedBidiWindowBytes = 16 * 1024 * 1024;
+constexpr std::size_t kMaximumCachedBidiVisualIndexBytes = 32 * 1024 * 1024;
 constexpr std::size_t kMaximumBidiWindowRuns = 4096;
 constexpr std::uint32_t kSourceBidiBytesPerWorkerSlice = 256 * 1024;
 
@@ -28,6 +30,14 @@ void LargeDocumentSource::clear_bidi_analysis_cache() noexcept {
   bidi_cache_visual_index_capacity_bytes_ = 0;
   bidi_cache_visual_index_task_queued_ = false;
   bidi_cache_visual_index_reported_ = false;
+  bidi_visual_profile_slices_ = 0;
+  bidi_visual_profile_wall_ns_ = 0;
+  bidi_visual_profile_cpu_ns_ = 0;
+  bidi_visual_profile_queue_wait_ns_ = 0;
+  bidi_visual_profile_max_slice_wall_ns_ = 0;
+  bidi_visual_profile_max_slice_cpu_ns_ = 0;
+  bidi_visual_profile_max_queue_wait_ns_ = 0;
+  bidi_visual_profile_started_at_ = {};
   if (bidi_cache_analysis_ != nullptr)
     plainroot_render_text_bidi_source_analysis_destroy_v1(
         bidi_cache_analysis_);
@@ -228,7 +238,7 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
   if (metrics.status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK ||
       metrics.n0_status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_N0_COMPLETE ||
       metrics.retained_index_capacity_bytes >
-          kMaximumCachedBidiIndexBytes) {
+          kMaximumCachedBidiAnalysisBytes) {
     clear_bidi_analysis_cache();
     return false;
   }
@@ -267,7 +277,7 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
   if (window_metrics.status != PLAINROOT_RENDER_TEXT_BIDI_SOURCE_OK ||
       window_metrics.paragraph_level > 1 ||
       window_metrics.retained_window_capacity_bytes >
-          kMaximumCachedBidiIndexBytes ||
+          kMaximumCachedBidiWindowBytes ||
       window_metrics.item_count > line->utf8.size())
     return false;
 
@@ -327,7 +337,7 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
   if (bidi_cache_visual_index_ == nullptr) {
     bidi_cache_visual_index_ =
         plainroot_render_text_bidi_source_visual_index_create_v1(
-            bidi_cache_analysis_, kMaximumCachedBidiIndexBytes);
+            bidi_cache_analysis_, kMaximumCachedBidiVisualIndexBytes);
   }
   if (bidi_cache_visual_index_ != nullptr) {
     plainroot_render_text_bidi_source_visual_index_metrics_v1 index_metrics{};

@@ -414,6 +414,50 @@ if require_presentations:
             f"p95={presented_percentile(95):.3f} "
             f"p99={presented_percentile(99):.3f} max={values[-1]:.3f}"
         )
+if require_source_bidi:
+    visual_index_pattern = re.compile(
+        r"op=source-bidi-visual-index line=\d+ status=(\d+) "
+        r"slices=(\d+) runs=(\d+) bytes_scanned=(\d+) bytes_read=(\d+) "
+        r"capacity_bytes=(\d+) limit_bytes=(\d+) "
+        r"index_wall_ms=([0-9.]+) index_cpu_ms=([0-9.]+) "
+        r"queue_wait_ms=([0-9.]+) max_slice_wall_ms=([0-9.]+) "
+        r"max_slice_cpu_ms=([0-9.]+) max_queue_wait_ms=([0-9.]+) "
+        r"request_age_ms=([0-9.]+) unaccounted_ms=([0-9.]+)"
+    )
+    metric_names = (
+        "status", "slices", "runs", "bytes_scanned", "bytes_read",
+        "capacity_bytes", "limit_bytes", "index_wall_ms", "index_cpu_ms",
+        "queue_wait_ms", "max_slice_wall_ms", "max_slice_cpu_ms",
+        "max_queue_wait_ms", "request_age_ms", "unaccounted_ms",
+    )
+    visual_index_rows = []
+    for run in range(1, run_count + 1):
+        log_text = (log_dir / f"run-{run}.log").read_text()
+        matches = visual_index_pattern.findall(log_text)
+        if len(matches) != 1 or matches[0][0] != "2":
+            print(
+                f"error: run={run} expected one completed global visual-index profile; "
+                f"actual={len(matches)} status="
+                f"{matches[0][0] if matches else 'missing'}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        row = dict(zip(metric_names, matches[0]))
+        visual_index_rows.append(row)
+    for field in metric_names[1:]:
+        convert = float if field.endswith("_ms") else int
+        values = sorted(convert(row[field]) for row in visual_index_rows)
+
+        def visual_index_percentile(percentile: int) -> float:
+            index = max(0, (len(values) * percentile + 99) // 100 - 1)
+            return values[index]
+
+        print(
+            f"source_bidi_visual_index_{field} samples={len(values)} "
+            f"p50={visual_index_percentile(50):.3f} "
+            f"p95={visual_index_percentile(95):.3f} "
+            f"p99={visual_index_percentile(99):.3f} max={values[-1]:.3f}"
+        )
 with process_memory_summary_path.open(newline="") as stream:
     process_summaries = list(csv.DictReader(stream, delimiter="\t"))
 if len(process_summaries) != run_count:

@@ -502,6 +502,14 @@ private:
   std::size_t bidi_cache_visual_index_capacity_bytes_ = 0;
   bool bidi_cache_visual_index_task_queued_ = false;
   bool bidi_cache_visual_index_reported_ = false;
+  std::uint64_t bidi_visual_profile_slices_ = 0;
+  std::uint64_t bidi_visual_profile_wall_ns_ = 0;
+  std::uint64_t bidi_visual_profile_cpu_ns_ = 0;
+  std::uint64_t bidi_visual_profile_queue_wait_ns_ = 0;
+  std::uint64_t bidi_visual_profile_max_slice_wall_ns_ = 0;
+  std::uint64_t bidi_visual_profile_max_slice_cpu_ns_ = 0;
+  std::uint64_t bidi_visual_profile_max_queue_wait_ns_ = 0;
+  std::chrono::steady_clock::time_point bidi_visual_profile_started_at_{};
   std::uint64_t bidi_profile_slices_ = 0;
   std::uint64_t bidi_profile_analysis_wall_ns_ = 0;
   std::uint64_t bidi_profile_analysis_cpu_ns_ = 0;

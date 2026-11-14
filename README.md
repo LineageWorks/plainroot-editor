@@ -260,7 +260,7 @@ falls between Arabic letters, so the profile chooses Left or Right from the
 resolved local bidi level when traversing that edge. The separate source-bidi
 regression waits for a complete line index before checking source-resolved RTL
 runs. To require the real-window profile to wait for indexing and assert that
-the active line's source-resolved runs reached the text-area V4 summary, also
+the active line's source-resolved runs reached the text-area V5 summary, also
 set `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1`; this requires mixed
 script mode and allows up to five minutes for the full run on slower systems.
 To verify early editing and continued indexing, set
