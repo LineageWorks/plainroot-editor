@@ -100,6 +100,8 @@ if get_option('build_large_document_prototype')
     'plainroot-editor-virtual-pointer',
     [
       'tests/virtual_pointer_client.cpp',
+      'tests/virtual_pointer_session.cpp',
+      'tests/virtual_pointer_session.hpp',
       virtual_pointer_protocol_header,
       virtual_pointer_protocol_code,
     ],

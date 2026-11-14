@@ -293,6 +293,19 @@ analysis and global visual-index caches plus visible-window navigation
 metadata. Periodic process samples can still miss short-lived private-memory
 peaks.
 
+To measure pointer delivery through the nested compositor rather than the
+profile's synthetic UI event, set `PLAINROOT_LINE_WINDOW_PROFILE_SEEK=1`,
+`PLAINROOT_LINE_WINDOW_PROFILE_SEEK_INPUT=pointer`, and
+`PLAINROOT_LINE_WINDOW_PROFILE_SEEK_CARET_INPUT=compositor`, then set
+`PLAINROOT_EDITOR_PROFILE_LAUNCHER` to
+`$PWD/plainroot-editor/scripts/profile-large-document-compositor-pointer-driver.sh`.
+The profile keeps one virtual-pointer client connected across its editor runs
+and sends click requests through a socket inside the isolated debug runtime.
+It requires `just debug-session`; the helper refuses to connect to a host or
+other session. This measures nested virtual-pointer input, not a physical mouse.
+The test clicks inside the already loaded text window and does not validate
+pointer placement in unloaded parts of a long line.
+
 The source-bidi profile is separate: set
 `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1` with mixed-script mode.
 It waits for whole-paragraph indexing before requesting the editable window,

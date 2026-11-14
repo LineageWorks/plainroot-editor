@@ -78,10 +78,6 @@ if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor &&
   printf 'error: compositor text-area input requires pointer slider seeking\n' >&2
   exit 2
 fi
-if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor && "$PROFILE_RUNS" != 1 ]]; then
-  printf 'error: compositor-routed pointer validation supports one editor run per nested session; set PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1\n' >&2
-  exit 2
-fi
 if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
   printf 'error: Unicode stress coverage requires a mixed-script fixture\n' >&2
   exit 2
@@ -224,6 +220,54 @@ printf '%s\n' \
   $'run\tsamples\tinterval_ms\tduration_ms\trss_peak_kib\tpss_peak_kib\tprivate_peak_kib\tvmhwm_peak_kib' \
   > "$process_memory_summary"
 
+pointer_server_pid=''
+pointer_server_socket=''
+cleanup_pointer_server() {
+  if [[ -n "$pointer_server_pid" ]] && kill -0 "$pointer_server_pid" 2>/dev/null; then
+    kill -TERM "$pointer_server_pid" 2>/dev/null || true
+    wait "$pointer_server_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$pointer_server_socket" ]]; then
+    rm -f -- "$pointer_server_socket"
+  fi
+}
+if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor ]]; then
+  pointer_helper="${PLAINROOT_EDITOR_VIRTUAL_POINTER_HELPER:-$BUILD_ROOT/plainroot-editor/plainroot-editor-virtual-pointer}"
+  if [[ "$pointer_helper" != /* ]]; then
+    pointer_helper="$WORKSPACE_ROOT/$pointer_helper"
+  fi
+  if [[ ! -x "$pointer_helper" || -z "${XDG_RUNTIME_DIR:-}" ||
+        -z "${PLAINROOT_DEBUG_SESSION_RUNTIME_DIR:-}" ||
+        "$XDG_RUNTIME_DIR" != "$PLAINROOT_DEBUG_SESSION_RUNTIME_DIR" ]]; then
+    printf 'error: compositor pointer profiling requires its helper inside the isolated debug session\n' >&2
+    exit 2
+  fi
+  pointer_server_socket="$XDG_RUNTIME_DIR/plainroot-editor-pointer.sock"
+  pointer_server_log="$LOG_DIR/virtual-pointer-server.log"
+  "$pointer_helper" --serve "$pointer_server_socket" >"$pointer_server_log" 2>&1 &
+  pointer_server_pid=$!
+  trap cleanup_pointer_server EXIT
+  pointer_server_ready=0
+  for ((attempt = 0; attempt < 100; ++attempt)); do
+    if rg -q -F 'virtual pointer server ready:' "$pointer_server_log" &&
+        [[ -S "$pointer_server_socket" ]]; then
+      pointer_server_ready=1
+      break
+    fi
+    if ! kill -0 "$pointer_server_pid" 2>/dev/null; then
+      cat -- "$pointer_server_log" >&2
+      printf 'error: compositor pointer server exited during startup\n' >&2
+      exit 1
+    fi
+    sleep 0.05
+  done
+  if ((pointer_server_ready == 0)); then
+    cat -- "$pointer_server_log" >&2
+    printf 'error: timed out waiting for the persistent compositor pointer\n' >&2
+    exit 1
+  fi
+fi
+
 for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   log_file="$LOG_DIR/run-$run.log"
   working_file="$LOG_DIR/document-$run.txt"
@@ -247,6 +291,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT="$PROFILE_SEEK_INPUT" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_CARET_INPUT="$PROFILE_SEEK_CARET_INPUT" \
+      PLAINROOT_EDITOR_VIRTUAL_POINTER_SOCKET="$pointer_server_socket" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
@@ -562,22 +607,28 @@ if require_presentations:
             index = max(0, (len(values) * percentile + 99) // 100 - 1)
             return values[index]
 
-        metric = (
-            "source_bidi_refinement_sync_to_presented"
-            if step == "source-bidi-refined"
-            else f"synthetic_action_to_presented_{step}"
-        )
+        if step == "source-bidi-refined":
+            metric = "source_bidi_refinement_sync_to_presented"
+        elif step == "pointer-caret" and profile_seek_caret_input == "compositor":
+            metric = "compositor_pointer_action_to_presented"
+        else:
+            metric = f"synthetic_action_to_presented_{step}"
         print(
             f"{metric}_ms samples={len(values)} "
             f"p50={presented_percentile(50):.3f} "
             f"p95={presented_percentile(95):.3f} "
             f"p99={presented_percentile(99):.3f} max={values[-1]:.3f}"
         )
-        if step in ("next-window", "previous-window"):
+        if step in ("next-window", "previous-window", "slider-seek", "pointer-caret"):
             if (presented_percentile(95) > 50.0 or
                     presented_percentile(99) > 66.7):
+                action = (
+                    "compositor pointer-caret"
+                    if step == "pointer-caret" and profile_seek_caret_input == "compositor"
+                    else step
+                )
                 gate_failures.append(
-                    f"{step} action-to-presented-frame exceeded "
+                    f"{action} action-to-presented-frame exceeded "
                     "50/66.7 ms p95/p99")
         elif (
             step == "enter"

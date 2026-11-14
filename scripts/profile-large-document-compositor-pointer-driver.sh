@@ -5,6 +5,7 @@ EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
 HELPER="${PLAINROOT_EDITOR_VIRTUAL_POINTER_HELPER:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor-virtual-pointer}"
+POINTER_SOCKET="${PLAINROOT_EDITOR_VIRTUAL_POINTER_SOCKET:-}"
 TIMEOUT_SECONDS="${PLAINROOT_EDITOR_VIRTUAL_POINTER_TIMEOUT_SECONDS:-300}"
 
 if (($# != 1)); then
@@ -18,6 +19,10 @@ if [[ "$wayland_socket" != /* ]]; then
 fi
 runtime_realpath=$(realpath -e -- "${XDG_RUNTIME_DIR:-/nonexistent}" 2>/dev/null || true)
 wayland_socket_realpath=$(realpath -e -- "$wayland_socket" 2>/dev/null || true)
+pointer_socket_realpath=''
+if [[ -n "$POINTER_SOCKET" ]]; then
+  pointer_socket_realpath=$(realpath -e -- "$POINTER_SOCKET" 2>/dev/null || true)
+fi
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
 fi
@@ -32,7 +37,11 @@ if [[ -z "${PLAINROOT_DEBUG_SESSION_LOG:-}" ||
       ! -S "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ||
       -z "$runtime_realpath" || -z "$wayland_socket_realpath" ||
       "${wayland_socket_realpath%/*}" != "$runtime_realpath" ||
-      ! -S "$wayland_socket_realpath" ]]; then
+      ! -S "$wayland_socket_realpath" ||
+      ( -n "$POINTER_SOCKET" &&
+        ( -z "$pointer_socket_realpath" ||
+          "${pointer_socket_realpath%/*}" != "$runtime_realpath" ||
+          ! -S "$pointer_socket_realpath" ) ) ]]; then
   printf 'error: run this driver only inside its isolated nested debug session\n' >&2
   exit 2
 fi
@@ -128,7 +137,24 @@ PY
 read -r x y width height <<<"$geometry"
 printf 'Sending nested compositor pointer click at %s,%s on %sx%s\n' \
   "$x" "$y" "$width" "$height"
-"$HELPER" "$x" "$y" "$width" "$height"
+if [[ -n "$POINTER_SOCKET" ]]; then
+  python3 - "$pointer_socket_realpath" "$x" "$y" "$width" "$height" <<'PY'
+import socket
+import sys
+
+path, x, y, width, height = sys.argv[1:]
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+    client.settimeout(10)
+    client.connect(path)
+    client.sendall(f"{x} {y} {width} {height}\n".encode("ascii"))
+    response = client.recv(32)
+if response != b"ok\n":
+    raise SystemExit(f"error: persistent pointer server rejected the click: {response!r}")
+print(f"virtual pointer click sent at {x},{y} on {width}x{height} output")
+PY
+else
+  "$HELPER" "$x" "$y" "$width" "$height"
+fi
 
 editor_status=0
 wait "$editor_pid" || editor_status=$?
