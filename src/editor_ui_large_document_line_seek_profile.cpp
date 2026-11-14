@@ -61,6 +61,10 @@ void EditorUi::update_large_document_line_seek_profile(
     fail("slider_unavailable");
     return;
   }
+  if (opened.profile_line_window_phase == Phase::waiting_for_pointer_caret) {
+    update_large_document_pointer_caret_profile(opened, session);
+    return;
+  }
 
   if (opened.profile_line_window_phase == Phase::waiting_for_index_completion) {
     const auto progress = session.progress();
@@ -152,6 +156,22 @@ void EditorUi::update_large_document_line_seek_profile(
     uint8_t handled = 0;
     plainroot_ui_result_v1 event_result = PLAINROOT_UI_RESULT_OK;
     if (pointer_input) {
+      if (window_ == nullptr || context_ == nullptr) {
+        fail("slider_pointer_layout_unavailable");
+        return;
+      }
+      plainroot_ui_rect_v1 content_bounds{};
+      content_bounds.struct_size = sizeof(content_bounds);
+      const auto content_bounds_result =
+          plainroot_toolkit_window_get_content_bounds_v1(window_,
+                                                         &content_bounds);
+      if (content_bounds_result != PLAINROOT_TOOLKIT_RESULT_OK ||
+          content_bounds.width <= 0.0F || content_bounds.height <= 0.0F ||
+          plainroot_ui_context_layout_v1(context_, &content_bounds) !=
+              PLAINROOT_UI_RESULT_OK) {
+        fail("slider_pointer_layout_unavailable");
+        return;
+      }
       plainroot_ui_rect_v1 bounds{};
       bounds.struct_size = sizeof(bounds);
       if (plainroot_ui_widget_bounds_v1(large_document_line_seek_slider_,
@@ -310,7 +330,19 @@ void EditorUi::update_large_document_line_seek_profile(
                  static_cast<unsigned long long>(actual_offset), slider_value);
     opened.profile_line_window_action_started_at.reset();
   }
-  opened.profile_line_window_phase = Phase::complete;
+  if (pointer_input) {
+    opened.profile_line_window_phase = Phase::waiting_for_pointer_caret;
+    opened.profile_line_window_pointer_caret_dispatched = false;
+    update_large_document_pointer_caret_profile(opened, session);
+    return;
+  }
+  complete_large_document_line_seek_profile(opened, session, input_name);
+}
+
+void EditorUi::complete_large_document_line_seek_profile(
+    OpenDocument &opened, prototype::LargeDocumentSession &session,
+    const char *input_name) {
+  opened.profile_line_window_phase = LargeLineWindowProfilePhase::complete;
   opened.profile_line_window_started_at.reset();
   const auto progress = session.progress();
   std::fprintf(stderr,

@@ -105,6 +105,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_presentation_baseline = 0;
   destination->profile_line_window_action_started_monotonic_ns = 0;
   destination->profile_line_window_source_bidi_summary_installed = false;
+  destination->profile_line_window_pointer_caret_dispatched = false;
+  destination->profile_line_window_pointer_previous_local_cursor = 0;
   destination->profile_line_window_original_view.clear();
   destination->profile_line_window_expected_view.clear();
   destination->profile_line_window_save_as_path.clear();

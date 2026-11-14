@@ -48,6 +48,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_save_probe_report,
   waiting_for_index_completion,
   waiting_for_slider_seek,
+  waiting_for_pointer_caret,
   complete,
   failed,
 };
@@ -214,6 +215,8 @@ class EditorUi final {
     bool profile_line_window_source_bidi_summary_installed = false;
     bool profile_line_window_visible_reported = false;
     bool profile_line_window_bidi_input_checked = false;
+    bool profile_line_window_pointer_caret_dispatched = false;
+    std::size_t profile_line_window_pointer_previous_local_cursor = 0;
     std::uint64_t profile_line_window_seek_line = 0;
     std::uint64_t profile_line_window_seek_document_base = 0;
     std::uint64_t profile_line_window_seek_requested_offset = 0;
@@ -427,6 +430,11 @@ class EditorUi final {
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void update_large_document_line_seek_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void update_large_document_pointer_caret_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void complete_large_document_line_seek_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session,
+      const char* input_name);
   void advance_large_document_interaction_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void handle_large_document_presentation_feedback(

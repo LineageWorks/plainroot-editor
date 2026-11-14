@@ -162,7 +162,10 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
               ? (prototype::large_document_profile_line_windows_seek_pointer_input()
                      ? "synthetic-slider-pointer"
                      : "synthetic-slider-key")
-              : "synthetic-ui-key";
+              : opened->profile_line_window_presentation_step ==
+                        "pointer-caret"
+                    ? "synthetic-text-area-pointer"
+                    : "synthetic-ui-key";
   std::fprintf(stderr,
                "plainroot-editor-large-profile "
                "op=line-window-presented step=%s "

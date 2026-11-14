@@ -315,6 +315,9 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     fi
     if [[ "$PROFILE_SEEK" == 1 ]]; then
       presented_steps+=(slider-seek)
+      if [[ "$PROFILE_SEEK_INPUT" == pointer ]]; then
+        presented_steps+=(pointer-caret)
+      fi
     fi
     for step in "${presented_steps[@]}"; do
       if ! rg -q -F "op=line-window-presented step=$step " "$log_file"; then
@@ -346,6 +349,15 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not verify the %s slider seek\n' \
       "$run" "$PROFILE_SEEK_INPUT" >&2
+    exit 1
+  fi
+  if [[ "$PROFILE_SEEK" == 1 && "$PROFILE_SEEK_INPUT" == pointer ]] && \
+      ! rg -q -F \
+          'op=line-window-key-profile step=pointer-caret success=1 input=pointer ' \
+          "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not map a text-area pointer click into the remote long-line window\n' \
+      "$run" >&2
     exit 1
   fi
   if [[ "$PROFILE_SEEK" == 1 && "$WAIT_FOR_INDEX" != 1 ]] && ! rg -q -F \
@@ -445,6 +457,8 @@ if profile_seek:
     if "index-after-edit" not in step_names:
         step_names.append("index-after-edit")
     step_names.append("slider-seek")
+    if profile_seek_input == "pointer":
+        step_names.append("pointer-caret")
 steps = {
     name: [] for name in step_names
 }
@@ -460,9 +474,11 @@ if require_source_bidi:
     ]
 if profile_seek:
     presentation_step_names.append("slider-seek")
+    if profile_seek_input == "pointer":
+        presentation_step_names.append("pointer-caret")
 presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
-    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek) "
+    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek|pointer-caret) "
     r"success=1 (?:input=[a-z-]+ )?elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
@@ -484,7 +500,7 @@ for run in range(1, run_count + 1):
     edit_viewport_sync.append(float(edit_sync_matches[0]))
     for step, duration in re.findall(
         r"op=line-window-presented "
-        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek) "
+        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek|pointer-caret) "
         r"latency_ms=([0-9.]+)",
         log_text,
     ):

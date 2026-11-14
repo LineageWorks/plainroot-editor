@@ -125,6 +125,7 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_window_profile.cpp',
     'src/editor_ui_large_document_window_presentation.cpp',
     'src/editor_ui_large_document_line_seek_profile.cpp',
+    'src/editor_ui_large_document_pointer_caret_profile.cpp',
     'src/editor_ui_large_document_save_profile.cpp',
     'src/editor_ui_large_document_open.cpp',
     'src/editor_ui_large_document_clipboard.cpp',
