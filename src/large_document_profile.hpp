@@ -125,6 +125,14 @@ inline bool large_document_profile_line_windows_seek() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_line_windows_seek_pointer_input() {
+  if (!large_document_profile_line_windows_seek()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT");
+  if (value == nullptr) return false;
+  return std::string_view(value) == "pointer";
+}
+
 inline bool large_document_profile_memory_baseline() {
   if (!large_document_profile_enabled()) return false;
   const char *value = std::getenv(

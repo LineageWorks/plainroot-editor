@@ -22,6 +22,7 @@ REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
 REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 PROFILE_SEEK="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK:-0}"
+PROFILE_SEEK_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK_INPUT:-keyboard}"
 MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
@@ -56,6 +57,14 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_SEEK" =~ ^[01]$ ||
       ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK_INPUT" != keyboard && "$PROFILE_SEEK_INPUT" != pointer ]]; then
+  printf 'error: slider seek input must be keyboard or pointer\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK" != 1 && "$PROFILE_SEEK_INPUT" != keyboard ]]; then
+  printf 'error: slider seek input can be selected only when slider seeking is enabled\n' >&2
   exit 2
 fi
 if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
@@ -221,6 +230,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT="$PROFILE_SEEK_INPUT" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
@@ -323,11 +333,19 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     exit 1
   fi
   if [[ "$PROFILE_SEEK" == 1 ]] && ! rg -q -F \
-      'op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1 save_responsiveness=1 index_complete_after_edit=1 line_seek=1' \
+      "op=line-window-key-profile success=1 edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 enter_guard=1 shift_enter_guard=1 save_responsiveness=1 index_complete_after_edit=1 line_seek=1 line_seek_input=$PROFILE_SEEK_INPUT" \
       "$log_file"; then
     cat -- "$log_file" >&2
-    printf 'error: editor profile process %u did not complete the accessible slider seek\n' \
+    printf 'error: editor profile process %u did not complete the slider seek\n' \
       "$run" >&2
+    exit 1
+  fi
+  if [[ "$PROFILE_SEEK" == 1 ]] && ! rg -q -F \
+      "op=line-window-key-profile step=slider-seek success=1 input=$PROFILE_SEEK_INPUT " \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not verify the %s slider seek\n' \
+      "$run" "$PROFILE_SEEK_INPUT" >&2
     exit 1
   fi
   if [[ "$PROFILE_SEEK" == 1 && "$WAIT_FOR_INDEX" != 1 ]] && ! rg -q -F \
@@ -384,7 +402,8 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
-    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" <<'PY'
+    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" \
+    "$PROFILE_SEEK_INPUT" <<'PY'
 import csv
 import re
 import sys
@@ -405,6 +424,7 @@ profile_mixed_script = sys.argv[13] == "1"
 unicode_stress = sys.argv[14] == "1"
 editable_window_bytes = int(sys.argv[15])
 require_early_index = sys.argv[16] == "1"
+profile_seek_input = sys.argv[17]
 step_names = [
     "enter",
     "next-window",
@@ -443,7 +463,7 @@ if profile_seek:
 presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
     r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek) "
-    r"success=1 elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
+    r"success=1 (?:input=[a-z-]+ )?elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
     log_path = log_dir / f"run-{run}.log"
@@ -475,6 +495,7 @@ print(
         f"fixture_bytes={fixture.stat().st_size} "
         f"editable_window_bytes={editable_window_bytes} "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
+    f"slider_seek_input={profile_seek_input} "
     f"mixed_script={int(profile_mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
     f"editor_binary={sys.argv[5]}"
