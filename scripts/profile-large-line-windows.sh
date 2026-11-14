@@ -384,7 +384,7 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
-    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" <<'PY'
+    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" <<'PY'
 import csv
 import re
 import sys
@@ -404,6 +404,7 @@ profile_seek = sys.argv[12] == "1"
 profile_mixed_script = sys.argv[13] == "1"
 unicode_stress = sys.argv[14] == "1"
 editable_window_bytes = int(sys.argv[15])
+require_early_index = sys.argv[16] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -518,6 +519,13 @@ if require_presentations:
                 gate_failures.append(
                     f"{step} action-to-presented-frame exceeded "
                     "50/66.7 ms p95/p99")
+        elif (
+            step == "enter"
+            and require_early_index
+            and presented_percentile(95) > 100.0
+        ):
+            gate_failures.append(
+                "first editable window during indexing exceeded 100 ms p95")
         elif step == "enter-provisional" and presented_percentile(95) > 100.0:
             gate_failures.append(
                 "first editable long-line viewport exceeded 100 ms p95")

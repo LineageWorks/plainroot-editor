@@ -286,7 +286,10 @@ void EditorUi::complete_large_document_save_profile(
                "plainroot-editor-large-profile "
                "op=line-window-key-profile success=1 "
                "edit=1 undo=1 redo=1 save=1 conflict=1 overwrite=1 "
-               "enter_guard=1 shift_enter_guard=1 save_responsiveness=1\n");
+               "enter_guard=1 shift_enter_guard=1 save_responsiveness=1 "
+               "insert_at=%llu\n",
+               static_cast<unsigned long long>(
+                   opened->profile_line_window_expected_insert_offset));
   plainroot_toolkit_application_quit(application_);
 }
 

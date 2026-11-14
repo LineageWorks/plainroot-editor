@@ -389,6 +389,15 @@ void EditorUi::update_large_document_line_window_profile(
         opened.profile_line_window_require_presentations && window_ != nullptr
             ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
             : 0;
+    if (opened.profile_line_window_require_presentations)
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-action-started action_started_ns=%llu "
+                   "baseline_frame_sequence=%llu\n",
+                   static_cast<unsigned long long>(
+                       opened.profile_line_window_action_started_monotonic_ns),
+                   static_cast<unsigned long long>(
+                       opened.profile_line_window_presentation_baseline));
   };
   const auto log_step = [&opened, &session](const char *step,
                                             std::size_t text_bytes) {
@@ -600,7 +609,11 @@ void EditorUi::update_large_document_line_window_profile(
                    view_line->source_bidi_visual_runs.size(),
                    view_line->source_bidi_navigation_runs.size());
     }
-    if (opened.profile_line_window_require_presentations)
+    // Source-bidi refinement is a second presentation after the provisional
+    // Enter response. Keep that phase's own start time, but preserve the
+    // original Enter action time for first-window latency measurements.
+    if (opened.profile_line_window_require_presentations &&
+        opened.profile_line_window_require_source_bidi)
       opened.profile_line_window_action_started_monotonic_ns =
           prototype::large_document_profile_monotonic_ns();
     if (begin_large_document_line_window_presentation(

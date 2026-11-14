@@ -132,6 +132,20 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
       seconds * nanoseconds_per_second + feedback.nanoseconds;
   if (opened->profile_line_window_action_started_monotonic_ns == 0 ||
       presented_ns < opened->profile_line_window_action_started_monotonic_ns) {
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-presentation-timestamp-mismatch "
+                 "step=%s presented_ns=%llu action_started_ns=%llu "
+                 "frame_sequence=%llu baseline_frame_sequence=%llu "
+                 "clock_id=%u\n",
+                 opened->profile_line_window_presentation_step.c_str(),
+                 static_cast<unsigned long long>(presented_ns),
+                 static_cast<unsigned long long>(
+                     opened->profile_line_window_action_started_monotonic_ns),
+                 static_cast<unsigned long long>(feedback.frame_sequence),
+                 static_cast<unsigned long long>(
+                     opened->profile_line_window_presentation_baseline),
+                 feedback.clock_id);
     fail("presentation_before_action");
     return true;
   }
