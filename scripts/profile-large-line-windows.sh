@@ -346,6 +346,7 @@ if profile_seek:
 steps = {
     name: [] for name in step_names
 }
+edit_viewport_sync = []
 presentation_step_names = ["enter", "next-window", "previous-window"]
 if require_source_bidi:
     presentation_step_names = [
@@ -366,6 +367,18 @@ for run in range(1, run_count + 1):
     log_text = log_path.read_text()
     for step, duration in pattern.findall(log_text):
         steps[step].append(float(duration))
+    edit_sync_matches = re.findall(
+        r"op=edit-to-viewport-sync-completion elapsed_ms=([0-9.]+)",
+        log_text,
+    )
+    if len(edit_sync_matches) != 1:
+        print(
+            f"error: run={run} expected one edit-to-viewport-sync sample; "
+            f"actual={len(edit_sync_matches)}",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    edit_viewport_sync.append(float(edit_sync_matches[0]))
     for step, duration in re.findall(
         r"op=line-window-presented "
         r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek) "
@@ -627,6 +640,22 @@ for step, durations in steps.items():
         f"p95_ms={nearest_rank(95):.3f} p99_ms={nearest_rank(99):.3f} "
         f"max_ms={durations[-1]:.3f}"
     )
+edit_viewport_sync.sort()
+
+def edit_sync_percentile(percentile: int) -> float:
+    index = max(0, (len(edit_viewport_sync) * percentile + 99) // 100 - 1)
+    return edit_viewport_sync[index]
+
+edit_sync_p95 = edit_sync_percentile(95)
+edit_sync_p99 = edit_sync_percentile(99)
+print(
+    f"edit_request_to_viewport_sync samples={len(edit_viewport_sync)} "
+    f"p50_ms={edit_sync_percentile(50):.3f} "
+    f"p95_ms={edit_sync_p95:.3f} p99_ms={edit_sync_p99:.3f} "
+    f"max_ms={edit_viewport_sync[-1]:.3f} "
+    f"target_p95_ms=16.7 target_p99_ms=33.4 "
+    f"target_pass={int(edit_sync_p95 <= 16.7 and edit_sync_p99 <= 33.4)}"
+)
 with memory_path.open(newline="") as stream:
     memory_rows = list(csv.DictReader(stream, delimiter="\t"))
 for stage in ("same-path", "overwrite"):

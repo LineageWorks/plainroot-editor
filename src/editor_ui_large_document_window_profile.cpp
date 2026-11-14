@@ -362,8 +362,8 @@ void EditorUi::update_large_document_line_window_profile(
     }
     return result == PLAINROOT_UI_RESULT_OK;
   };
-  const auto begin_action = [this, &opened, now]() {
-    opened.profile_line_window_action_started_at = now;
+  const auto begin_action = [this, &opened]() {
+    opened.profile_line_window_action_started_at = ProfileClock::now();
     opened.profile_line_window_action_started_monotonic_ns =
         opened.profile_line_window_require_presentations
             ? prototype::large_document_profile_monotonic_ns()
@@ -373,12 +373,12 @@ void EditorUi::update_large_document_line_window_profile(
             ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
             : 0;
   };
-  const auto log_step = [&opened, &session, now](const char *step,
-                                                 std::size_t text_bytes) {
+  const auto log_step = [&opened, &session](const char *step,
+                                            std::size_t text_bytes) {
     if (!opened.profile_line_window_action_started_at.has_value())
       return;
     const auto elapsed = std::chrono::duration<double, std::milli>(
-        now - *opened.profile_line_window_action_started_at);
+        ProfileClock::now() - *opened.profile_line_window_action_started_at);
     const auto progress = session.progress();
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "

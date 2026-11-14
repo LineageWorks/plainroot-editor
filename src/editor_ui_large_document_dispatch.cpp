@@ -204,7 +204,7 @@ void EditorUi::dispatch_large_document_completions() {
       if (update.operation == prototype::CompletionKind::edit &&
           opened->profile_edit_started_at.has_value()) {
         prototype::log_large_document_profile(
-            "edit-to-worker-completion",
+            "edit-to-viewport-sync-completion",
             *opened->profile_edit_started_at, session->first_line(),
             session->progress().source_size_bytes,
             update.operation_succeeded);
