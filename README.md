@@ -502,6 +502,16 @@ Build-time inclusion alone does not
 enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
 runtime.
 
+To verify that a separate Wayland client can receive a full-document Copy or
+Cut, run `just measure-large-document-clipboard copy FIXTURE [PROFILE_DIR]` or
+`just measure-large-document-clipboard cut FIXTURE [PROFILE_DIR]` from the
+workspace root. The profile opens a private working copy in the nested debug
+session, uses an isolated clipboard sentinel, reads the editor's offer with
+`wl-paste`, and compares every byte with the fixture. Cut also saves the
+working copy and verifies it is empty. Samples, logs, memory data, the
+clipboard payload, and the runtime-library manifest remain in the profile
+directory. The runner exits only its own nested Hyprland instance.
+
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
 the exact line count around each replacement, and supports bounded undo/redo.
