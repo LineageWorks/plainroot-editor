@@ -86,7 +86,7 @@ fi
 
 mkdir -p -- "$FIXTURE_DIR"
 python3 - "$FIXTURE" "$PROFILE_MIB" "$PROFILE_MIXED_SCRIPT" \
-    "$UNICODE_STRESS" <<'PY' | tee -- "$PROFILE_DIR/fixture-profile.txt"
+    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" <<'PY' | tee -- "$PROFILE_DIR/fixture-profile.txt"
 import sys
 from pathlib import Path
 
@@ -94,6 +94,7 @@ path = Path(sys.argv[1])
 remaining = int(sys.argv[2]) * 1024 * 1024
 mixed_script = sys.argv[3] == "1"
 unicode_stress = sys.argv[4] == "1"
+editable_window_bytes = int(sys.argv[5])
 pattern = b""
 boundary_offset = 0
 boundary_splits_arabic = False
@@ -118,7 +119,23 @@ if mixed_script:
         arabic_word = "مرحبا".encode("utf-8")
         pattern = latin_prefix + arabic_word + b" xyz 123"
         pattern += b" " * (59 - len(pattern))
-    boundary_offset = 6144 % len(pattern)
+        arabic_first_letter = arabic_word[:2]
+    cluster_edge_offset = len(latin_prefix) + len(arabic_first_letter)
+    pattern_period = next(
+        (
+            candidate
+            for candidate in range(len(pattern), 4097)
+            if (editable_window_bytes - cluster_edge_offset) % candidate == 0
+        ),
+        None,
+    )
+    if pattern_period is None:
+        raise RuntimeError(
+            "could not align the editable-window edge with an Arabic cluster"
+        )
+    pattern = pattern * (pattern_period // len(pattern))
+    pattern += b" " * (pattern_period - len(pattern))
+    boundary_offset = editable_window_bytes % len(pattern)
     boundary_splits_arabic = (
         len(latin_prefix) < boundary_offset < len(latin_prefix) + len(arabic_word)
     )
@@ -160,6 +177,7 @@ with path.open("wb") as output:
     output.write(b"\nafter\nlast")
 print(
     f"fixture={path} bytes={path.stat().st_size} "
+    f"editable_window_bytes={editable_window_bytes} "
     f"mixed_script={int(mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
     f"pattern_bytes={len(pattern)} "
@@ -366,7 +384,7 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$EDITOR" "$process_memory_samples" "$process_memory_summary" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
-    "$UNICODE_STRESS" <<'PY'
+    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" <<'PY'
 import csv
 import re
 import sys
@@ -385,6 +403,7 @@ require_presentations = sys.argv[11] == "1"
 profile_seek = sys.argv[12] == "1"
 profile_mixed_script = sys.argv[13] == "1"
 unicode_stress = sys.argv[14] == "1"
+editable_window_bytes = int(sys.argv[15])
 step_names = [
     "enter",
     "next-window",
@@ -408,6 +427,7 @@ if profile_seek:
 steps = {
     name: [] for name in step_names
 }
+gate_failures = []
 edit_viewport_sync = []
 presentation_step_names = ["enter", "next-window", "previous-window"]
 if require_source_bidi:
@@ -451,7 +471,8 @@ for run in range(1, run_count + 1):
 
 print(
     f"profile=large-line-window runs={run_count} "
-    f"fixture_bytes={fixture.stat().st_size} editable_window_bytes=6144 "
+        f"fixture_bytes={fixture.stat().st_size} "
+        f"editable_window_bytes={editable_window_bytes} "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
     f"mixed_script={int(profile_mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
@@ -491,6 +512,15 @@ if require_presentations:
             f"p95={presented_percentile(95):.3f} "
             f"p99={presented_percentile(99):.3f} max={values[-1]:.3f}"
         )
+        if step in ("next-window", "previous-window"):
+            if (presented_percentile(95) > 50.0 or
+                    presented_percentile(99) > 66.7):
+                gate_failures.append(
+                    f"{step} action-to-presented-frame exceeded "
+                    "50/66.7 ms p95/p99")
+        elif step == "enter-provisional" and presented_percentile(95) > 100.0:
+            gate_failures.append(
+                "first editable long-line viewport exceeded 100 ms p95")
 if require_source_bidi:
     visual_index_pattern = re.compile(
         r"op=source-bidi-visual-index line=\d+ status=(\d+) "
@@ -615,6 +645,9 @@ if require_memory_baseline:
         f"max={private_deltas[-1]} target_kib=65536 "
         f"target_pass={int(private_deltas[-1] <= 65536)}"
     )
+    if private_deltas[-1] > 65536:
+        gate_failures.append(
+            "additional per-document private memory exceeded 65536 KiB")
 if wait_for_index or require_source_bidi or profile_seek:
     retained_stage = (
         "source-bidi-visual-index-complete"
@@ -704,6 +737,10 @@ for step, durations in steps.items():
         f"p95_ms={nearest_rank(95):.3f} p99_ms={nearest_rank(99):.3f} "
         f"max_ms={durations[-1]:.3f}"
     )
+    if step in ("next-window", "previous-window") and (
+            nearest_rank(95) > 16.7 or nearest_rank(99) > 33.4):
+        gate_failures.append(
+            f"{step} model-to-viewport latency exceeded 16.7/33.4 ms p95/p99")
 edit_viewport_sync.sort()
 
 def edit_sync_percentile(percentile: int) -> float:
@@ -790,6 +827,10 @@ print(f"per_run_logs={log_dir}")
 print(f"save_memory_samples={memory_path}")
 print(f"lifetime_memory_samples={process_memory_path}")
 print(f"lifetime_memory_summary={process_memory_summary_path}")
+if gate_failures:
+    for failure in gate_failures:
+        print(f"acceptance_gate_failed={failure}", file=sys.stderr)
+    sys.exit(1)
 if not target_pass:
     print("error: pooled save responsiveness exceeded the tentative target", file=sys.stderr)
     sys.exit(1)
