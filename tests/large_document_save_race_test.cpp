@@ -22,7 +22,7 @@ using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
 
 constexpr std::uint64_t kDocumentBytes = 256ULL * 1024ULL * 1024ULL;
-constexpr std::size_t kWriteChunkBytes = 4U * 1024U;
+constexpr std::size_t kWriteChunkBytes = LargeDocumentSource::kMaximumLineBytes;
 
 bool check(bool condition, std::string_view message) {
   if (condition) return true;

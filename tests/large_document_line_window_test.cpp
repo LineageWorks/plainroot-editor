@@ -615,10 +615,29 @@ int main(int argc, char** argv) {
     return 1;
 
   const std::string second_window = second_line(session.viewport_text());
+  const auto find_window_offset = [&session](std::string_view text,
+                                              std::uint64_t *offset) {
+    if (offset == nullptr) return false;
+    for (const auto &line : session.viewport_lines()) {
+      if (line.windowed && line.utf8 == text) {
+        *offset = line.window_offset;
+        return true;
+      }
+    }
+    return false;
+  };
+  std::uint64_t second_window_source_offset = 0;
   if (!check(!second_window.empty() &&
                  second_window.size() <=
                      LargeDocumentSession::kMaximumEditableLineBytes &&
-                 long_line.substr(first_window.size()).starts_with(second_window),
+                 find_window_offset(second_window,
+                                    &second_window_source_offset) &&
+                 second_window_source_offset <= first_window.size() &&
+                 second_window.size() >=
+                     first_window.size() - second_window_source_offset &&
+                 long_line.compare(
+                     static_cast<std::size_t>(second_window_source_offset),
+                     second_window.size(), second_window) == 0,
              "second window follows the first without a UTF-8 gap"))
     return 1;
 
@@ -708,6 +727,11 @@ int main(int argc, char** argv) {
     return 1;
 
   const std::size_t third_window_start = forward_view_start;
+  const std::string third_window = second_line(session.viewport_text());
+  std::uint64_t third_window_source_offset = 0;
+  if (!check(find_window_offset(third_window, &third_window_source_offset),
+             "track the third window's source offset"))
+    return 1;
   session.set_selection({third_window_start + 10,
                          third_window_start + 20});
   DocumentSelection selection_before_backward;
@@ -725,12 +749,34 @@ int main(int argc, char** argv) {
                      RequestStatus::queued,
              "extend a selection from inside the line to its previous window"))
     return 1;
-  if (!check(wait_for_update(session, [&] {
-               return !session.viewport_pending() &&
-                      second_line(session.viewport_text()) == second_window;
-             }),
-             "load the previous window for the extended selection"))
+  const bool backward_window_loaded = wait_for_update(session, [&] {
+    return !session.viewport_pending() &&
+           second_line(session.viewport_text()) != third_window;
+  });
+  const std::string backward_window = second_line(session.viewport_text());
+  std::uint64_t backward_window_source_offset = 0;
+  const bool backward_offset_found =
+      find_window_offset(backward_window, &backward_window_source_offset);
+  const bool backward_window_matches_source =
+      backward_offset_found &&
+      backward_window_source_offset <= long_line.size() &&
+      backward_window.size() <=
+          long_line.size() - backward_window_source_offset &&
+      long_line.compare(static_cast<std::size_t>(backward_window_source_offset),
+                        backward_window.size(), backward_window) == 0;
+  const bool backward_window_has_no_gap =
+      backward_offset_found &&
+      backward_window_source_offset <= third_window_source_offset &&
+      backward_window.size() >=
+          third_window_source_offset - backward_window_source_offset;
+  if (!check(backward_window_loaded && backward_window_matches_source &&
+                 backward_window_has_no_gap,
+             "load the previous window without a Unicode or byte gap")) {
+    std::cerr << "  previous offset=" << backward_window_source_offset
+              << " bytes=" << backward_window.size()
+              << " next offset=" << third_window_source_offset << '\n';
     return 1;
+  }
   DocumentSelection selection_after_backward;
   if (!check(session.document_selection(&selection_after_backward) &&
                  selection_after_backward.anchor ==

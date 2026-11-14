@@ -37,7 +37,8 @@ bool starts_with_rtl_then_l(std::string_view text) {
 
 bool make_fixture(const std::filesystem::path &path) {
   constexpr std::uint64_t kLongLineBytes = 256ULL * 1024 * 1024;
-  constexpr std::size_t kInitialWindowBytes = 6144;
+  constexpr std::size_t kInitialWindowBytes =
+      LargeDocumentSession::kMaximumEditableLineBytes;
   std::array<char, 64 * 1024> chunk{};
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output) return false;
@@ -385,7 +386,10 @@ int main(int argc, char **argv) {
     const std::uint64_t saved_size = std::filesystem::file_size(
         save_path, file_error);
     ok &= check(!file_error && saved_size == 256ULL * 1024 * 1024 &&
-                    file_contains_inserted_byte(save_path, 6144 + 100, 'X'),
+                    file_contains_inserted_byte(
+                        save_path,
+                        LargeDocumentSession::kMaximumEditableLineBytes + 100,
+                        'X'),
                 "save the edited snapshot exactly while indexing is partial");
 
     ok &= check(wait_for_session(session, [&session] {
