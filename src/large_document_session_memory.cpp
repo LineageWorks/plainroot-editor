@@ -11,6 +11,9 @@ LargeDocumentMemoryProfile LargeDocumentSession::memory_profile() const {
     profile.viewport_bidi_run_capacity_bytes +=
         line.source_bidi_visual_runs.capacity() *
         sizeof(plainroot_render_text_bidi_source_visual_run_v1);
+    profile.viewport_bidi_navigation_capacity_bytes +=
+        line.source_bidi_navigation_runs.capacity() *
+        sizeof(SourceBidiNavigationRun);
     profile.viewport_line_text_capacity_bytes += line.utf8.capacity();
     profile.viewport_shaping_context_capacity_bytes +=
         line.shaping_context_utf8.capacity();

@@ -7,6 +7,7 @@
 #include <array>
 #include <limits>
 #include <span>
+#include <utility>
 
 namespace plainroot::editor::prototype {
 namespace {
@@ -142,10 +143,14 @@ SourceError LargeDocumentSource::read_view(const Request &request,
           if (request.kind == Request::Kind::source_bidi_refinement) {
             bool bidi_cancelled = false;
             bool bidi_pending = false;
+            bool visual_index_pending = false;
             (void)resolve_source_bidi_window(&view_line, request.request_id,
-                                             &bidi_cancelled, &bidi_pending);
+                                             &bidi_cancelled, &bidi_pending,
+                                             &visual_index_pending);
             view_line.source_bidi_analysis_cancelled = bidi_cancelled;
             completion->source_bidi_refinement_pending = bidi_pending;
+            completion->source_bidi_visual_index_pending =
+                visual_index_pending;
           } else if (needs_source_bidi_refinement(view_line)) {
             completion->source_bidi_refinement_pending = true;
           }
@@ -256,9 +261,11 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         completion->lines.clear();
         return SourceError::out_of_range;
       }
-      completion->lines.push_back(
-          {line_number, byte_offset, 0, true, {}, false, 0, {}, {}, 0,
-           false, false, false, 0, false, 0, false, 0, {}});
+      ViewLine placeholder;
+      placeholder.line_number = line_number;
+      placeholder.document_byte_offset = byte_offset;
+      placeholder.oversized = true;
+      completion->lines.push_back(std::move(placeholder));
       break;
     }
 
@@ -268,10 +275,13 @@ SourceError LargeDocumentSource::read_view(const Request &request,
         oversized = true;
       }
       current_bytes += text.size();
-      completion->lines.push_back(
-          {line_number, byte_offset, line_byte_length, oversized,
-           std::move(text), false, 0, {}, {}, 0, false, false, false, 0,
-           false, 0, false, 0, {}});
+      ViewLine line;
+      line.line_number = line_number;
+      line.document_byte_offset = byte_offset;
+      line.byte_length = line_byte_length;
+      line.oversized = oversized;
+      line.utf8 = std::move(text);
+      completion->lines.push_back(std::move(line));
       if (request.window_line == line_number && !oversized)
         window_found = true;
     }

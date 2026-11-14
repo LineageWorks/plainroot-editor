@@ -228,20 +228,213 @@ bool run_case(const std::filesystem::path &directory, std::string_view name,
 
   const std::uint64_t second_offset = second.window_offset;
   session.set_selection({0, 0});
-  ok =
-      check(ok && session.navigate_line_window_horizontal(
-                      0, expected_backward_key_right, paragraph_rtl) ==
-                      RequestStatus::queued,
-            "physical key at the start requests the previous logical window") &&
-      check(wait_for(session,
-                     [&] {
-                       const auto &lines = session.viewport_lines();
-                       return !session.viewport_pending() &&
-                              lines.size() == 1 && lines[0].windowed &&
-                              lines[0].window_offset < second_offset &&
-                              lines[0].source_bidi_window_resolved;
-                     }),
-            "loads the previous resolved bidi window");
+  const bool previous_requested =
+      session.navigate_line_window_horizontal(
+          0, expected_backward_key_right, paragraph_rtl) ==
+      RequestStatus::queued;
+  const bool previous_loaded = previous_requested && wait_for(session, [&] {
+    const auto &lines = session.viewport_lines();
+    return !session.viewport_pending() && lines.size() == 1 &&
+           lines[0].windowed && lines[0].window_offset < second_offset &&
+           lines[0].source_bidi_window_resolved;
+  });
+  if (!previous_loaded) {
+    const auto &lines = session.viewport_lines();
+    std::cerr << "previous window state: requested=" << previous_requested
+              << " pending=" << session.viewport_pending()
+              << " lines=" << lines.size();
+    if (!lines.empty())
+      std::cerr << " windowed=" << lines[0].windowed
+                << " byte_length=" << lines[0].byte_length
+                << " window_offset=" << lines[0].window_offset
+                << " bidi_resolved="
+                << lines[0].source_bidi_window_resolved
+                << " global_navigation="
+                << lines[0].source_bidi_global_navigation_resolved;
+    std::cerr << '\n';
+  }
+  ok = check(ok && previous_requested,
+             "physical key at the start requests the previous logical window") &&
+       check(previous_loaded, "loads the previous resolved bidi window");
+  session.stop();
+  return ok;
+}
+
+bool run_global_visual_jump_case(const std::filesystem::path &directory,
+                                 std::string_view hebrew_letter) {
+  std::string contents = "ab";
+  contents.reserve(2 + 2 * 3071 + 4 + 280000);
+  for (std::size_t index = 0; index < 3071; ++index)
+    contents.append(hebrew_letter);
+  contents += "tail";
+  contents.append(280000, 'x');
+
+  const std::filesystem::path path = directory / "global-visual-jump.txt";
+  const RemoveFixture remove_fixture(path);
+  if (!check(write_fixture(path, contents),
+             "writes the global visual-order fixture"))
+    return false;
+
+  LargeDocumentSession session(path.string(), nullptr, nullptr);
+  if (!check(session.start(), "starts the global visual-order source") ||
+      !check(wait_for(session, [&] {
+        return session.viewport_ready() && !session.viewport_pending() &&
+               session.progress().index_complete;
+      }), "indexes the global visual-order fixture")) {
+    session.stop();
+    return false;
+  }
+
+  session.set_selection({0, 0});
+  if (!check(session.navigate_line_window(0, 0) == RequestStatus::queued,
+             "requests the first global visual-order window") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() && lines.size() == 1 &&
+               lines[0].windowed && lines[0].source_bidi_window_resolved;
+      }), "loads resolved bidi runs for the first window")) {
+    session.stop();
+    return false;
+  }
+
+  if (!check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return lines.size() == 1 &&
+               lines[0].source_bidi_global_navigation_resolved;
+      }), "builds global visual-order links in the worker")) {
+    session.stop();
+    return false;
+  }
+
+  const ViewLine &first = session.viewport_lines()[0];
+  const auto hebrew_run = std::find_if(
+      first.source_bidi_navigation_runs.begin(),
+      first.source_bidi_navigation_runs.end(),
+      [](const auto &run) { return run.window_byte_start == 2; });
+  bool ok = check(first.window_offset == 0 && first.utf8.size() == 6144,
+                  "the first window ends at the RTL-to-LTR source boundary") &&
+            check(hebrew_run != first.source_bidi_navigation_runs.end() &&
+                      hebrew_run->current.direction ==
+                          PLAINROOT_RENDER_TEXT_RTL &&
+                      hebrew_run->has_next &&
+                      hebrew_run->next.byte_start == 6144 &&
+                      hebrew_run->next.direction ==
+                          PLAINROOT_RENDER_TEXT_LTR,
+                  "the RTL run links to its visually adjacent LTR run");
+  if (!ok) {
+    session.stop();
+    return false;
+  }
+
+  session.set_selection({2, 2},
+                        PLAINROOT_RENDER_TEXT_CARET_AFFINITY_LEADING,
+                        PLAINROOT_RENDER_TEXT_CARET_AFFINITY_LEADING);
+  if (!check(session.navigate_line_window_horizontal(2, true, false) ==
+                 RequestStatus::queued,
+             "right-arrow navigation requests the off-window visual run") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() && lines.size() == 1 &&
+               lines[0].windowed && lines[0].window_offset <= 6144 &&
+               6144 <= lines[0].window_offset + lines[0].utf8.size();
+      }), "loads the visually adjacent source window")) {
+    session.stop();
+    return false;
+  }
+
+  DocumentSelection selection{};
+  ok = check(session.document_selection(&selection) &&
+                 selection.anchor == 6144 && selection.cursor == 6144,
+             "places the caret at the neighboring LTR run's entry edge");
+  session.stop();
+  return ok;
+}
+
+bool run_latest_window_visual_index_case(
+    const std::filesystem::path &directory, std::string_view hebrew_letter) {
+  constexpr std::size_t kBidiTransitions = 90000;
+  constexpr std::uint64_t kLongLtrTailBytes = 2ULL * 1024ULL * 1024ULL;
+  constexpr std::uint64_t kNextWindowOffset = 700ULL * 1024ULL;
+  std::string contents;
+  contents.reserve(6144 + kBidiTransitions * 3 +
+                   static_cast<std::size_t>(kLongLtrTailBytes));
+  contents.append(6144, 'x');
+  for (std::size_t index = 0; index < kBidiTransitions; ++index) {
+    contents.append(hebrew_letter);
+    contents.push_back('x');
+  }
+  contents.append(static_cast<std::size_t>(kLongLtrTailBytes), 'x');
+
+  const std::filesystem::path path =
+      directory / "latest-window-visual-index.txt";
+  const RemoveFixture remove_fixture(path);
+  if (!check(write_fixture(path, contents),
+             "writes the latest-window visual-index fixture"))
+    return false;
+
+  LargeDocumentSession session(path.string(), nullptr, nullptr);
+  if (!check(session.start(), "starts the latest-window visual-index source") ||
+      !check(wait_for(session, [&] {
+        return session.viewport_ready() && !session.viewport_pending() &&
+               session.progress().index_complete;
+      }), "indexes the latest-window visual-index fixture")) {
+    session.stop();
+    return false;
+  }
+
+  session.set_selection({0, 0});
+  if (!check(session.navigate_line_window(0, 0) == RequestStatus::queued,
+             "requests the first window before global bidi indexing") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() && lines.size() == 1 &&
+               lines[0].windowed && lines[0].source_bidi_window_resolved;
+      }), "resolves local bidi data for the first window")) {
+    session.stop();
+    return false;
+  }
+
+  const auto &first_lines = session.viewport_lines();
+  if (!check(!first_lines[0].source_bidi_global_navigation_resolved,
+             "the global visual index is still building before window change")) {
+    session.stop();
+    return false;
+  }
+
+  if (!check(session.seek_line_window(1, kNextWindowOffset) ==
+                 RequestStatus::queued,
+             "moves to a newer window while global bidi indexing runs") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() && lines.size() == 1 &&
+               lines[0].windowed &&
+               lines[0].window_offset <= kNextWindowOffset &&
+               kNextWindowOffset <=
+                   lines[0].window_offset + lines[0].utf8.size() &&
+               lines[0].source_bidi_window_resolved;
+      }), "loads local bidi data for the newer window")) {
+    session.stop();
+    return false;
+  }
+
+  const bool resolved = wait_for(session, [&] {
+    const auto &lines = session.viewport_lines();
+    return lines.size() == 1 && lines[0].windowed &&
+           lines[0].window_offset <= kNextWindowOffset &&
+           kNextWindowOffset <=
+               lines[0].window_offset + lines[0].utf8.size() &&
+           lines[0].source_bidi_global_navigation_resolved;
+  });
+  const auto &latest_lines = session.viewport_lines();
+  const bool ok =
+      check(resolved,
+            "attaches global visual links to the most recently requested window") &&
+      check(latest_lines.size() == 1 && latest_lines[0].windowed &&
+                latest_lines[0].window_offset <= kNextWindowOffset &&
+                kNextWindowOffset <=
+                    latest_lines[0].window_offset +
+                        latest_lines[0].utf8.size(),
+            "keeps the newer window visible when the global index completes");
   session.stop();
   return ok;
 }
@@ -284,5 +477,12 @@ int main(int argc, char **argv) {
   const bool transition_ok =
       run_case(directory, "ltr-rtl-to-ltr-transition", ltr_transition, false,
                true, false, false, false);
-  return ltr_rtl_ok && rtl_ltr_ok && transition_ok ? 0 : 1;
+  const bool global_visual_jump_ok =
+      run_global_visual_jump_case(directory, hebrew_letter);
+  const bool latest_window_visual_index_ok =
+      run_latest_window_visual_index_case(directory, hebrew_letter);
+  return ltr_rtl_ok && rtl_ltr_ok && transition_ok && global_visual_jump_ok
+                 && latest_window_visual_index_ok
+             ? 0
+             : 1;
 }

@@ -41,6 +41,8 @@ const char *request_status_name(RequestStatus status) {
     return "stopped";
   case RequestStatus::source_failed:
     return "source-failed";
+  case RequestStatus::index_pending:
+    return "index-pending";
   }
   return "unknown";
 }

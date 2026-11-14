@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <chrono>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -172,7 +173,9 @@ class LargeDocumentSession final {
                                     bool extend_selection, int direction,
                                     std::size_t view_offset,
                                     bool waiting_for_append,
-                                    bool line_window_seek = false);
+                                    bool line_window_seek = false,
+                                    std::optional<std::uint32_t>
+                                        target_cursor_affinity = std::nullopt);
   bool line_window_boundary_is_rtl_at(std::size_t view_offset,
                                       bool fallback_rtl) const;
   std::uint64_t line_for_view_offset(std::size_t view_offset) const;

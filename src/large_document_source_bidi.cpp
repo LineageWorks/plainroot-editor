@@ -21,6 +21,13 @@ constexpr std::uint32_t kSourceBidiBytesPerWorkerSlice = 256 * 1024;
 }  // namespace
 
 void LargeDocumentSource::clear_bidi_analysis_cache() noexcept {
+  if (bidi_cache_visual_index_ != nullptr)
+    plainroot_render_text_bidi_source_visual_index_destroy_v1(
+        bidi_cache_visual_index_);
+  bidi_cache_visual_index_ = nullptr;
+  bidi_cache_visual_index_capacity_bytes_ = 0;
+  bidi_cache_visual_index_task_queued_ = false;
+  bidi_cache_visual_index_reported_ = false;
   if (bidi_cache_analysis_ != nullptr)
     plainroot_render_text_bidi_source_analysis_destroy_v1(
         bidi_cache_analysis_);
@@ -96,9 +103,11 @@ std::uint32_t LargeDocumentSource::bidi_source_read_at(
 bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
                                                      std::uint64_t request_id,
                                                      bool *cancelled,
-                                                     bool *pending) {
+                                                     bool *pending,
+                                                     bool *visual_index_pending) {
   if (cancelled != nullptr) *cancelled = false;
   if (pending != nullptr) *pending = false;
+  if (visual_index_pending != nullptr) *visual_index_pending = false;
   bidi_active_request_id_.store(request_id, std::memory_order_release);
   struct ActiveRequestReset final {
     std::atomic<std::uint64_t> &request_id;
@@ -314,6 +323,31 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
           ? edges.following_resolved_level
           : 0;
   line->source_bidi_window_resolved = true;
+
+  if (bidi_cache_visual_index_ == nullptr) {
+    bidi_cache_visual_index_ =
+        plainroot_render_text_bidi_source_visual_index_create_v1(
+            bidi_cache_analysis_, kMaximumCachedBidiIndexBytes);
+  }
+  if (bidi_cache_visual_index_ != nullptr) {
+    plainroot_render_text_bidi_source_visual_index_metrics_v1 index_metrics{};
+    index_metrics.struct_size = sizeof(index_metrics);
+    if (plainroot_render_text_bidi_source_visual_index_get_metrics_v1(
+            bidi_cache_visual_index_, &index_metrics)) {
+      bidi_cache_visual_index_capacity_bytes_ =
+          static_cast<std::size_t>(index_metrics.retained_capacity_bytes);
+      if (index_metrics.status ==
+          PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_IN_PROGRESS) {
+        if (visual_index_pending != nullptr)
+          *visual_index_pending = true;
+      } else if (index_metrics.status ==
+                     PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_OK &&
+                 !attach_source_bidi_navigation(line)) {
+        line->source_bidi_global_navigation_resolved = false;
+        line->source_bidi_navigation_runs.clear();
+      }
+    }
+  }
   return true;
 }
 

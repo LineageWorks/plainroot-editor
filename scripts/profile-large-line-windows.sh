@@ -214,6 +214,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
+  if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
+      'global_navigation=1' "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: profile process %u did not complete global bidi navigation for the visible window\n' \
+      "$run" >&2
+    exit 1
+  fi
   if [[ "$REQUIRE_PRESENTATIONS" == 1 ]]; then
     presented_steps=(enter next-window previous-window)
     if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]]; then
@@ -489,17 +496,21 @@ if require_memory_baseline:
     )
 if wait_for_index or require_source_bidi or profile_seek:
     retained_stage = (
-        "source-bidi-complete" if require_source_bidi else "index-complete"
+        "source-bidi-visual-index-complete"
+        if require_source_bidi
+        else "index-complete"
     )
     retained_fields = (
         "total_capacity_bytes",
         "sparse_index_capacity_bytes",
         "bidi_analysis_capacity_bytes",
+        "bidi_visual_index_capacity_bytes",
         "inserted_text_capacity_bytes",
         "piece_descriptor_capacity_bytes",
         "history_capacity_bytes",
         "viewport_line_storage_capacity_bytes",
         "viewport_bidi_run_capacity_bytes",
+        "viewport_bidi_navigation_capacity_bytes",
         "viewport_line_text_capacity_bytes",
         "viewport_shaping_context_capacity_bytes",
         "viewport_text_capacity_bytes",

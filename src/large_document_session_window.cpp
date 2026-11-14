@@ -40,6 +40,35 @@ bool window_edge_run_level(const ViewLine &line, bool logical_start,
   return false;
 }
 
+const SourceBidiNavigationRun *navigation_run_at(
+    const ViewLine &line, std::uint64_t byte_offset,
+    std::uint32_t affinity) {
+  if (!line.source_bidi_global_navigation_resolved)
+    return nullptr;
+  for (const auto &run : line.source_bidi_navigation_runs) {
+    const bool contains = affinity == kCaretAffinityTrailing
+        ? byte_offset > run.window_byte_start &&
+              byte_offset <= run.window_byte_end
+        : byte_offset >= run.window_byte_start &&
+              byte_offset < run.window_byte_end;
+    if (contains) return &run;
+  }
+  // At a clipped paragraph edge there may be no local run on the affinity's
+  // preferred side. Use the run that actually reaches the visible boundary.
+  for (const auto &run : line.source_bidi_navigation_runs) {
+    if (byte_offset >= run.window_byte_start &&
+        byte_offset <= run.window_byte_end)
+      return &run;
+  }
+  return nullptr;
+}
+
+bool run_intersects_window(
+    const plainroot_render_text_bidi_source_global_visual_run_v1 &run,
+    std::uint64_t window_start, std::uint64_t window_end) {
+  return run.byte_start < window_end && run.byte_end > window_start;
+}
+
 }  // namespace
 
 bool LargeDocumentSession::line_window_active_at(
@@ -165,6 +194,101 @@ RequestStatus LargeDocumentSession::seek_line_window(
 RequestStatus LargeDocumentSession::navigate_line_window_horizontal(
     std::size_t view_offset, bool right, bool fallback_rtl,
     bool extend_selection) {
+  std::size_t line_view_start = 0;
+  for (const ViewLine &line : lines_) {
+    const std::size_t line_view_end = line_view_start + view_line_bytes(line);
+    if (view_offset < line_view_start || view_offset > line_view_end) {
+      line_view_start = line_view_end + 1;
+      continue;
+    }
+    if (line.windowed && line.source_bidi_global_navigation_resolved &&
+        view_offset - line_view_start <= line.utf8.size() &&
+        line.window_offset <=
+            std::numeric_limits<std::uint64_t>::max() - line.utf8.size()) {
+      const std::uint64_t window_end =
+          line.window_offset + line.utf8.size();
+      const std::uint64_t caret_offset = line.window_offset +
+          static_cast<std::uint64_t>(view_offset - line_view_start);
+      const auto *navigation = navigation_run_at(
+          line, caret_offset, selection_cursor_affinity_);
+      if (navigation != nullptr) {
+        const bool run_rtl =
+            navigation->current.direction == PLAINROOT_RENDER_TEXT_RTL;
+        const std::uint64_t current_run_start =
+            navigation->current.byte_start;
+        const std::uint64_t current_run_end =
+            navigation->current.byte_end;
+        const bool continues_outside_window = right
+            ? (run_rtl
+                   ? caret_offset == line.window_offset &&
+                         current_run_start < line.window_offset
+                   : caret_offset == window_end &&
+                         current_run_end > window_end)
+            : (run_rtl
+                   ? caret_offset == window_end &&
+                         current_run_end > window_end
+                   : caret_offset == line.window_offset &&
+                         current_run_start < line.window_offset);
+        const int logical_step = right != run_rtl ? 1 : -1;
+        if (continues_outside_window) {
+          std::uint64_t document_offset = line.document_byte_offset;
+          const std::uint64_t edge_offset =
+              right ? (run_rtl ? line.window_offset : window_end)
+                    : (run_rtl ? window_end : line.window_offset);
+          if (!add_u64(document_offset, edge_offset, &document_offset))
+            return RequestStatus::invalid_argument;
+          const std::uint64_t request_offset =
+              edge_offset == line.window_offset &&
+                      current_run_start < line.window_offset
+                  ? (line.window_offset > kBackwardWindowStep
+                         ? line.window_offset - kBackwardWindowStep
+                         : 0)
+                  : edge_offset;
+          return request_line_window(line, request_offset, document_offset,
+                                     extend_selection, logical_step,
+                                     view_offset, false);
+        }
+
+        const bool at_visual_run_edge = right
+            ? (run_rtl ? caret_offset == current_run_start
+                       : caret_offset == current_run_end)
+            : (run_rtl ? caret_offset == current_run_end
+                       : caret_offset == current_run_start);
+        const bool has_neighbor = right ? navigation->has_next
+                                        : navigation->has_previous;
+        if (at_visual_run_edge && has_neighbor) {
+          const auto &neighbor = right ? navigation->next
+                                       : navigation->previous;
+          if (!run_intersects_window(neighbor, line.window_offset,
+                                     window_end)) {
+            const bool neighbor_rtl =
+                neighbor.direction == PLAINROOT_RENDER_TEXT_RTL;
+            const std::uint64_t target_offset = right
+                ? (neighbor_rtl ? neighbor.byte_end : neighbor.byte_start)
+                : (neighbor_rtl ? neighbor.byte_start : neighbor.byte_end);
+            const std::uint32_t target_affinity = right
+                ? (neighbor_rtl ? kCaretAffinityTrailing
+                                : kCaretAffinityLeading)
+                : (neighbor_rtl ? kCaretAffinityLeading
+                                : kCaretAffinityTrailing);
+            std::uint64_t target_document_offset = line.document_byte_offset;
+            if (!add_u64(target_document_offset, target_offset,
+                         &target_document_offset))
+              return RequestStatus::invalid_argument;
+            const std::uint64_t request_offset =
+                target_offset == line.byte_length && target_offset != 0
+                    ? target_offset - 1
+                    : target_offset;
+            return request_line_window(
+                line, request_offset, target_document_offset,
+                extend_selection, 0, view_offset, false, false,
+                target_affinity);
+          }
+        }
+      }
+    }
+    break;
+  }
   const bool rtl = line_window_boundary_is_rtl_at(view_offset, fallback_rtl);
   return navigate_line_window(view_offset, right != rtl ? 1 : -1,
                               extend_selection);
@@ -182,6 +306,19 @@ bool LargeDocumentSession::line_window_boundary_is_rtl_at(
     }
     if (!line.windowed || !line.source_bidi_window_resolved)
       return paragraph_rtl;
+
+    if (line.source_bidi_global_navigation_resolved &&
+        view_offset - line_view_start <= line.utf8.size() &&
+        line.window_offset <=
+            std::numeric_limits<std::uint64_t>::max() - line.utf8.size()) {
+      const auto *navigation = navigation_run_at(
+          line,
+          line.window_offset +
+              static_cast<std::uint64_t>(view_offset - line_view_start),
+          selection_cursor_affinity_);
+      if (navigation != nullptr)
+        return navigation->current.direction == PLAINROOT_RENDER_TEXT_RTL;
+    }
 
     std::uint64_t window_end = 0;
     if (!add_u64(line.window_offset, line.utf8.size(), &window_end))
@@ -281,7 +418,8 @@ RequestStatus LargeDocumentSession::request_line_window(
     const ViewLine &selected_line, std::uint64_t requested_offset,
     std::uint64_t selected_document_offset, bool extend_selection,
     int direction, std::size_t view_offset, bool waiting_for_append,
-    bool line_window_seek) {
+    bool line_window_seek,
+    std::optional<std::uint32_t> target_cursor_affinity) {
   if (large_document_profile_enabled())
     std::fprintf(stderr,
                  "plainroot-editor-large-profile op=line-window-request "
@@ -318,9 +456,11 @@ RequestStatus LargeDocumentSession::request_line_window(
   pending_document_cursor_ = selected_document_offset;
   pending_document_anchor_affinity_ = extend_selection
       ? document_selection_anchor_affinity_
-      : line_window_seek ? kCaretAffinityLeading : selection_cursor_affinity_;
-  pending_document_cursor_affinity_ =
-      line_window_seek ? kCaretAffinityLeading : selection_cursor_affinity_;
+      : target_cursor_affinity.value_or(
+            line_window_seek ? kCaretAffinityLeading
+                             : selection_cursor_affinity_);
+  pending_document_cursor_affinity_ = target_cursor_affinity.value_or(
+      line_window_seek ? kCaretAffinityLeading : selection_cursor_affinity_);
   pending_document_selection_valid_ = true;
   pending_window_selection_step_ = extend_selection ? direction : 0;
   document_selection_ = {pending_document_anchor_, pending_document_cursor_};

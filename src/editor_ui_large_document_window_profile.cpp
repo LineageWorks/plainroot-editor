@@ -562,11 +562,15 @@ void EditorUi::update_large_document_line_window_profile(
         fail("source_bidi_window_not_installed_in_ui");
         return;
       }
+      if (!view_line->source_bidi_global_navigation_resolved)
+        return;
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
                    "op=line-window-source-bidi success=1 "
-                   "index_complete=1 visual_runs=%zu summary_installed=1\n",
-                   view_line->source_bidi_visual_runs.size());
+                   "index_complete=1 visual_runs=%zu summary_installed=1 "
+                   "global_navigation=1 navigation_runs=%zu\n",
+                   view_line->source_bidi_visual_runs.size(),
+                   view_line->source_bidi_navigation_runs.size());
     }
     if (opened.profile_line_window_require_presentations)
       opened.profile_line_window_action_started_monotonic_ns =

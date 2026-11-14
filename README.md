@@ -274,14 +274,17 @@ toolkit window is ready, capture the initialized empty-editor private-memory
 baseline immediately before opening, and report the sampled per-document peak
 delta against the provisional 64 MiB budget. When waiting for indexing, the
 summary also reports final retained capacities, including the source-bidi
-analysis cache. Periodic process samples can still miss short-lived private
-memory peaks.
+analysis and global visual-index caches plus visible-window navigation
+metadata. Periodic process samples can still miss short-lived private-memory
+peaks.
 
 The source-bidi profile is separate: set
 `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1` with mixed-script mode.
 It waits for whole-paragraph indexing before requesting the editable window,
-so do not combine it with `PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1`. Its
-summary reports retained memory after the bidi result reaches the text area.
+then waits for both source-resolved bidi runs and global visual navigation
+before it checks cross-window movement. Do not combine it with
+`PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1`. Its summary reports retained
+memory after the global visual index reaches the editor session.
 
 Example 256 MiB non-bidi run:
 

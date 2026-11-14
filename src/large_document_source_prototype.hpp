@@ -78,6 +78,7 @@ enum class RequestStatus {
 enum class CompletionKind {
   view,
   source_bidi_refinement,
+  source_bidi_visual_index,
   find_next,
   edit,
   undo,
@@ -95,6 +96,16 @@ struct LargeDocumentStreamSink final {
 
   int fd = -1;
   std::atomic_bool cancelled = false;
+};
+
+struct SourceBidiNavigationRun final {
+  std::uint64_t window_byte_start = 0;
+  std::uint64_t window_byte_end = 0;
+  plainroot_render_text_bidi_source_global_visual_run_v1 current{};
+  plainroot_render_text_bidi_source_global_visual_run_v1 previous{};
+  plainroot_render_text_bidi_source_global_visual_run_v1 next{};
+  bool has_previous = false;
+  bool has_next = false;
 };
 
 struct ViewLine final {
@@ -118,6 +129,8 @@ struct ViewLine final {
   std::uint32_t source_bidi_following_resolved_level = 0;
   std::vector<plainroot_render_text_bidi_source_visual_run_v1>
       source_bidi_visual_runs;
+  bool source_bidi_global_navigation_resolved = false;
+  std::vector<SourceBidiNavigationRun> source_bidi_navigation_runs;
 };
 
 struct ViewCompletion final {
@@ -141,6 +154,7 @@ struct ViewCompletion final {
   bool source_changed = false;
   bool viewport_included = false;
   bool source_bidi_refinement_pending = false;
+  bool source_bidi_visual_index_pending = false;
   bool match_found = false;
   std::uint64_t match_start = 0;
   std::uint64_t match_end = 0;
@@ -183,22 +197,25 @@ struct LargeDocumentMemoryProfile final {
   std::size_t history_capacity_bytes = 0;
   std::size_t viewport_line_storage_capacity_bytes = 0;
   std::size_t viewport_bidi_run_capacity_bytes = 0;
+  std::size_t viewport_bidi_navigation_capacity_bytes = 0;
   std::size_t viewport_line_text_capacity_bytes = 0;
   std::size_t viewport_shaping_context_capacity_bytes = 0;
   std::size_t viewport_text_capacity_bytes = 0;
   std::size_t pending_edit_text_capacity_bytes = 0;
   std::size_t bidi_analysis_capacity_bytes = 0;
+  std::size_t bidi_visual_index_capacity_bytes = 0;
 
   std::size_t total_capacity_bytes() const {
     return path_string_capacity_bytes + sparse_index_capacity_bytes +
            inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
            history_capacity_bytes + viewport_line_storage_capacity_bytes +
            viewport_bidi_run_capacity_bytes +
+           viewport_bidi_navigation_capacity_bytes +
            viewport_line_text_capacity_bytes +
            viewport_shaping_context_capacity_bytes +
            viewport_text_capacity_bytes +
            pending_edit_text_capacity_bytes +
-           bidi_analysis_capacity_bytes;
+           bidi_analysis_capacity_bytes + bidi_visual_index_capacity_bytes;
   }
 };
 
@@ -315,6 +332,7 @@ private:
     enum class Kind {
       view,
       source_bidi_refinement,
+      source_bidi_visual_index,
       find_next,
       replace_all,
       replace,
@@ -344,6 +362,14 @@ private:
     std::chrono::steady_clock::time_point profile_queued_at{};
     std::chrono::steady_clock::time_point profile_request_started_at{};
     std::chrono::steady_clock::time_point profile_worker_started_at{};
+  };
+
+  struct LatestWindowRequest final {
+    std::uint64_t document_revision = 0;
+    std::uint64_t first_line = 0;
+    std::uint32_t line_count = 0;
+    std::uint64_t window_line = 0;
+    std::uint64_t window_offset = 0;
   };
 
   SourceError process_replace_request(const Request &request,
@@ -392,7 +418,10 @@ private:
   std::size_t index_storage_bytes() const;
   SourceError read_view(const Request &request, ViewCompletion *completion);
   bool resolve_source_bidi_window(ViewLine *line, std::uint64_t request_id,
-                                  bool *cancelled, bool *pending);
+                                  bool *cancelled, bool *pending,
+                                  bool *visual_index_pending);
+  bool advance_source_bidi_visual_index(bool *pending);
+  bool attach_source_bidi_navigation(ViewLine *line);
   void clear_bidi_analysis_cache() noexcept;
   static std::uint32_t bidi_source_read_at(
       void *user_data, std::uint64_t identity, std::uint64_t revision,
@@ -433,6 +462,8 @@ private:
   std::condition_variable condition_;
   std::deque<Request> requests_;
   std::deque<ViewCompletion> completions_;
+  LatestWindowRequest latest_window_request_;
+  bool latest_window_request_valid_ = false;
   std::vector<Anchor> anchors_;
   std::vector<OversizedLine> oversized_lines_;
   plainroot::core::stream::Reader reader_;
@@ -466,6 +497,11 @@ private:
   std::uint32_t bidi_cache_paragraph_direction_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
   bool bidi_cache_index_reported_ = false;
+  plainroot_render_text_bidi_source_visual_index_v1 *
+      bidi_cache_visual_index_ = nullptr;
+  std::size_t bidi_cache_visual_index_capacity_bytes_ = 0;
+  bool bidi_cache_visual_index_task_queued_ = false;
+  bool bidi_cache_visual_index_reported_ = false;
   std::uint64_t bidi_profile_slices_ = 0;
   std::uint64_t bidi_profile_analysis_wall_ns_ = 0;
   std::uint64_t bidi_profile_analysis_cpu_ns_ = 0;

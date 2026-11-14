@@ -101,6 +101,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_search.cpp',
     'src/large_document_source_replace_all.cpp',
     'src/large_document_source_bidi.cpp',
+    'src/large_document_source_visual_index.cpp',
     'src/large_document_source_view.cpp',
     'src/large_document_source_window.cpp',
     'src/large_document_piece_table_prototype.cpp',

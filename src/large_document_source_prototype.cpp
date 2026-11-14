@@ -234,11 +234,22 @@ RequestStatus LargeDocumentSource::queue_request(Request request,
     request.profile_request_started_at = request.profile_queued_at;
   }
   const std::uint64_t id = next_request_id_;
+  const bool replaces_latest_window_request =
+      request.kind == Request::Kind::view;
+  const bool is_window_request = request.window_line != 0;
+  const LatestWindowRequest latest_window_request{
+      request.document_revision, request.first_line, request.line_count,
+      request.window_line, request.window_offset};
   request.request_id = id;
   try {
     requests_.push_back(std::move(request));
   } catch (...) {
     return RequestStatus::out_of_memory;
+  }
+  if (replaces_latest_window_request) {
+    latest_window_request_valid_ = is_window_request;
+    if (latest_window_request_valid_)
+      latest_window_request_ = latest_window_request;
   }
   latest_request_id_.store(id, std::memory_order_release);
   ++next_request_id_;
@@ -291,6 +302,7 @@ void LargeDocumentSource::stop() {
       return;
     stop_requested_ = true;
     latest_request_id_.store(0, std::memory_order_release);
+    latest_window_request_valid_ = false;
     if (active_stream_sink_ != nullptr)
       active_stream_sink_->cancelled.store(true, std::memory_order_release);
     requests_.clear();
@@ -331,6 +343,8 @@ void LargeDocumentSource::worker_main() {
         break;
 
       const auto request_ready = [this](const Request &candidate) {
+        if (candidate.kind == Request::Kind::source_bidi_visual_index)
+          return true;
         if (candidate.kind == Request::Kind::source_bidi_refinement &&
             latest_request_id_.load(std::memory_order_acquire) !=
                 candidate.request_id)
@@ -434,6 +448,9 @@ void LargeDocumentSource::worker_main() {
       case Request::Kind::source_bidi_refinement:
         completion.kind = CompletionKind::source_bidi_refinement;
         break;
+      case Request::Kind::source_bidi_visual_index:
+        completion.kind = CompletionKind::source_bidi_visual_index;
+        break;
       case Request::Kind::find_next:
         completion.kind = CompletionKind::find_next;
         break;
@@ -490,6 +507,60 @@ void LargeDocumentSource::worker_main() {
             completion.error = SourceError::cancelled;
           } else {
             completion.error = read_view(request, &completion);
+          }
+        } else if (request.kind ==
+                   Request::Kind::source_bidi_visual_index) {
+          if (request.document_revision != document_revision_) {
+            completion.document_revision = document_revision_;
+            completion.error = SourceError::stale_revision;
+            bidi_cache_visual_index_task_queued_ = false;
+          } else if (bidi_cache_revision_ != request.document_revision ||
+                     bidi_cache_line_number_ != request.window_line) {
+            completion.error = SourceError::cancelled;
+            bidi_cache_visual_index_task_queued_ = false;
+          } else {
+            bool visual_index_pending = false;
+            const bool visual_index_ready =
+                advance_source_bidi_visual_index(&visual_index_pending);
+            completion.source_bidi_visual_index_pending =
+                visual_index_pending;
+            if (!visual_index_pending && visual_index_ready) {
+              Request materialize;
+              {
+                std::lock_guard lock(mutex_);
+                if (latest_window_request_valid_ &&
+                    latest_window_request_.document_revision ==
+                        request.document_revision &&
+                    latest_window_request_.window_line ==
+                        request.window_line &&
+                    latest_window_request_.line_count != 0) {
+                  materialize.kind =
+                      Request::Kind::source_bidi_refinement;
+                  materialize.request_id =
+                      latest_request_id_.load(std::memory_order_acquire);
+                  materialize.document_revision =
+                      latest_window_request_.document_revision;
+                  materialize.first_line =
+                      latest_window_request_.first_line;
+                  materialize.line_count =
+                      latest_window_request_.line_count;
+                  materialize.window_line =
+                      latest_window_request_.window_line;
+                  materialize.window_offset =
+                      latest_window_request_.window_offset;
+                }
+                if (materialize.request_id != 0) {
+                  completion.request_id = materialize.request_id;
+                  completion.document_revision =
+                      materialize.document_revision;
+                  completion.first_line = materialize.first_line;
+                }
+              }
+              completion.error = materialize.request_id != 0
+                                    ? read_view(materialize, &completion)
+                                    : SourceError::none;
+              completion.kind = CompletionKind::source_bidi_visual_index;
+            }
           }
         } else if (request.kind == Request::Kind::find_next) {
           if (request.document_revision != document_revision_) {
@@ -729,6 +800,68 @@ void LargeDocumentSource::worker_main() {
         if (!refinement_requeued && completion.error == SourceError::none) {
           completion.error = SourceError::cancelled;
           completion.source_bidi_refinement_pending = false;
+        }
+      }
+      if (request.kind == Request::Kind::source_bidi_visual_index &&
+          completion.error == SourceError::none &&
+          completion.source_bidi_visual_index_pending) {
+        bool index_requeued = false;
+        try {
+          std::lock_guard lock(mutex_);
+          if (!stop_requested_ && !worker_done_ &&
+              bidi_cache_revision_ == request.document_revision &&
+              bidi_cache_line_number_ == request.window_line) {
+            if (profile_scan)
+              request.profile_queued_at = std::chrono::steady_clock::now();
+            requests_.push_back(std::move(request));
+            condition_.notify_all();
+            index_requeued = true;
+          }
+        } catch (...) {
+          completion.error = SourceError::out_of_memory;
+          completion.source_bidi_visual_index_pending = false;
+        }
+        if (!index_requeued && completion.error == SourceError::none) {
+          completion.error = SourceError::cancelled;
+          completion.source_bidi_visual_index_pending = false;
+        }
+        if (index_requeued) {
+          state_lock.unlock();
+          continue;
+        }
+      }
+      if (completion.kind == CompletionKind::source_bidi_refinement &&
+          completion.error == SourceError::none &&
+          completion.source_bidi_visual_index_pending &&
+          !bidi_cache_visual_index_task_queued_) {
+        Request index_request;
+        index_request.kind = Request::Kind::source_bidi_visual_index;
+        index_request.request_id = request.request_id;
+        index_request.document_revision = request.document_revision;
+        index_request.first_line = request.first_line;
+        index_request.line_count = request.line_count;
+        index_request.window_line = request.window_line;
+        index_request.window_offset = request.window_offset;
+        if (profile_scan) {
+          index_request.profile_queued_at = std::chrono::steady_clock::now();
+          index_request.profile_request_started_at =
+              index_request.profile_queued_at;
+        }
+        try {
+          std::lock_guard lock(mutex_);
+          if (!stop_requested_ && !worker_done_ &&
+              outstanding_requests_ < kMaximumOutstandingRequests &&
+              latest_request_id_.load(std::memory_order_acquire) ==
+                  request.request_id) {
+            requests_.push_back(std::move(index_request));
+            ++outstanding_requests_;
+            bidi_cache_visual_index_task_queued_ = true;
+            condition_.notify_all();
+          } else {
+            completion.source_bidi_visual_index_pending = false;
+          }
+        } catch (...) {
+          completion.source_bidi_visual_index_pending = false;
         }
       }
       state_lock.unlock();

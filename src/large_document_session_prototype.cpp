@@ -449,6 +449,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       case CompletionKind::source_bidi_refinement:
         operation = "source-bidi-refinement";
         break;
+      case CompletionKind::source_bidi_visual_index:
+        operation = "source-bidi-visual-index";
+        break;
       case CompletionKind::find_next:
         operation = "find-pipeline";
         break;
@@ -523,7 +526,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         }
       }
     }
-    if (completion.kind != CompletionKind::source_bidi_refinement)
+    if (completion.kind != CompletionKind::source_bidi_refinement &&
+        completion.kind != CompletionKind::source_bidi_visual_index)
       update->source_error = completion.error;
     if (completion.kind == CompletionKind::view &&
         completion.request_id == pending_view_id_) {
@@ -709,11 +713,48 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                 refined->source_bidi_following_resolved_level;
             visible->source_bidi_visual_runs =
                 std::move(refined->source_bidi_visual_runs);
+            visible->source_bidi_global_navigation_resolved =
+                refined->source_bidi_global_navigation_resolved;
+            visible->source_bidi_navigation_runs =
+                std::move(refined->source_bidi_navigation_runs);
             update->viewport_changed = true;
             if (large_document_profile_enabled())
               log_large_document_memory_profile(
                   "source-bidi-complete", memory_profile());
           }
+        }
+      }
+    } else if (completion.kind ==
+                   CompletionKind::source_bidi_visual_index &&
+               completion.error == SourceError::none &&
+               completion.document_revision == revision_ &&
+               completion.first_line == desired_first_line_ &&
+               completion.first_line == viewport_first_line_ &&
+               pending_view_id_ == 0 && pending_operation_id_ == 0) {
+      const auto refined = std::find_if(
+          completion.lines.begin(), completion.lines.end(),
+          [](const ViewLine &line) {
+            return line.windowed &&
+                   line.source_bidi_global_navigation_resolved &&
+                   !line.source_bidi_navigation_runs.empty();
+          });
+      if (refined != completion.lines.end()) {
+        const auto visible = std::find_if(
+            lines_.begin(), lines_.end(), [&refined](const ViewLine &line) {
+              return line.line_number == refined->line_number &&
+                     line.windowed &&
+                     line.window_offset == refined->window_offset;
+            });
+        if (visible != lines_.end() &&
+            visible->document_byte_offset == refined->document_byte_offset &&
+            visible->byte_length == refined->byte_length) {
+          visible->source_bidi_global_navigation_resolved = true;
+          visible->source_bidi_navigation_runs =
+              std::move(refined->source_bidi_navigation_runs);
+          update->viewport_changed = true;
+          if (large_document_profile_enabled())
+            log_large_document_memory_profile(
+                "source-bidi-visual-index-complete", memory_profile());
         }
       }
     } else if (completion.kind == CompletionKind::find_next &&
