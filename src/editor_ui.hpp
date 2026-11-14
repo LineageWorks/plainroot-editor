@@ -139,6 +139,8 @@ class EditorUi final {
     bool profile_first_view_waiting_for_presentation = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_index_started_at;
+    bool profile_index_memory_pending = false;
+    bool profile_index_memory_failed = false;
     std::optional<std::chrono::steady_clock::time_point>
         profile_navigation_started_at;
     std::uint64_t profile_navigation_target_line = 0;
@@ -395,6 +397,9 @@ class EditorUi final {
   bool start_large_document(std::string path, bool replace_active);
   void finish_initial_large_document_open();
   void dispatch_large_document_completions();
+  bool try_log_large_document_memory_profile(
+      std::string_view stage,
+      const prototype::LargeDocumentSession& session) const;
   bool queue_large_document_clipboard(bool cut);
   void cancel_large_document_clipboard();
   void update_large_document_clipboard_cancel_control();

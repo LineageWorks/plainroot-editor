@@ -130,6 +130,7 @@ if get_option('build_large_document_prototype')
     'src/editor_ui_large_document_clipboard.cpp',
     'src/editor_ui_large_document_input.cpp',
     'src/editor_ui_large_document.cpp',
+    'src/editor_ui_large_document_dispatch.cpp',
     'src/editor_ui_large_document_seek.cpp',
   ]
   editor_dependencies += [prototype_threads_dep, large_document_icu_dep,

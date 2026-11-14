@@ -76,6 +76,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_first_view_waiting_for_presentation = false;
   destination->profile_index_started_at =
       std::move(profile_pending_large_open_started_at_);
+  destination->profile_index_memory_pending = false;
+  destination->profile_index_memory_failed = false;
   destination->profile_navigation_started_at.reset();
   destination->profile_navigation_target_line = 0;
   destination->profile_edit_started_at.reset();

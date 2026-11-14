@@ -38,6 +38,20 @@ bool remap_offset_after_edit(std::uint64_t offset,
   return true;
 }
 
+void try_log_memory_profile(std::string_view stage,
+                            const LargeDocumentSession& session) {
+  LargeDocumentMemoryProfile profile;
+  if (session.try_memory_profile(&profile)) {
+    log_large_document_memory_profile(stage, profile);
+    return;
+  }
+  std::fprintf(stderr,
+               "plainroot-editor-large-profile "
+               "op=memory-snapshot-deferred stage=%.*s "
+               "reason=document-state-busy\n",
+               static_cast<int>(stage.size()), stage.data());
+}
+
 }  // namespace
 
 LargeDocumentSession::LargeDocumentSession(std::string path, Wakeup wakeup,
@@ -719,8 +733,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                 std::move(refined->source_bidi_navigation_runs);
             update->viewport_changed = true;
             if (large_document_profile_enabled())
-              log_large_document_memory_profile(
-                  "source-bidi-complete", memory_profile());
+              try_log_memory_profile("source-bidi-complete", *this);
           }
         }
       }
@@ -753,8 +766,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
               std::move(refined->source_bidi_navigation_runs);
           update->viewport_changed = true;
           if (large_document_profile_enabled())
-            log_large_document_memory_profile(
-                "source-bidi-visual-index-complete", memory_profile());
+            try_log_memory_profile("source-bidi-visual-index-complete", *this);
         }
       }
     } else if (completion.kind == CompletionKind::find_next &&

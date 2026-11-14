@@ -163,8 +163,8 @@ void EditorUi::update_large_document_history_profile(
     opened.profile_history_started = true;
     opened.profile_history_phase = LargeHistoryProfilePhase::edit;
     opened.profile_history_phase_started_at = Clock::now();
-    prototype::log_large_document_memory_profile(
-        "history-before-edits", session.memory_profile());
+    (void)try_log_large_document_memory_profile(
+        "history-before-edits", session);
     report_process_memory("history-before-edits");
     std::fprintf(stderr,
                  "plainroot-editor-large-profile op=history-phase "
@@ -220,8 +220,8 @@ void EditorUi::update_large_document_history_profile(
             Clock::now() - *opened.profile_history_phase_started_at)
             .count()
       : 0.0;
-  prototype::log_large_document_memory_profile(memory_stage(phase),
-                                               session.memory_profile());
+  (void)try_log_large_document_memory_profile(
+      memory_stage(phase), session);
   report_process_memory(memory_stage(phase));
   std::fprintf(stderr,
                "plainroot-editor-large-profile op=history-phase "

@@ -303,6 +303,8 @@ public:
   }
   /* Snapshot source-owned capacities without racing the worker. */
   LargeDocumentMemoryProfile memory_profile() const;
+  /* Returns immediately when the worker owns document state. */
+  bool try_memory_profile(LargeDocumentMemoryProfile *profile) const;
   void stop();
 
 private:

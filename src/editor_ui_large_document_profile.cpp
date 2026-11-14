@@ -37,6 +37,22 @@ void report_percentiles(const char* kind, std::vector<double> values) {
 
 }  // namespace
 
+bool EditorUi::try_log_large_document_memory_profile(
+    std::string_view stage,
+    const prototype::LargeDocumentSession& session) const {
+  prototype::LargeDocumentMemoryProfile profile;
+  if (session.try_memory_profile(&profile)) {
+    prototype::log_large_document_memory_profile(stage, profile);
+    return true;
+  }
+  std::fprintf(stderr,
+               "plainroot-editor-large-profile "
+               "op=memory-snapshot-deferred stage=%.*s "
+               "reason=document-state-busy\n",
+               static_cast<int>(stage.size()), stage.data());
+  return false;
+}
+
 void EditorUi::advance_large_document_interaction_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session) {
   if (opened.profile_interaction_target == 0 ||
@@ -47,8 +63,8 @@ void EditorUi::advance_large_document_interaction_profile(
 
   if (opened.profile_interaction_completed >=
       opened.profile_interaction_target) {
-    prototype::log_large_document_memory_profile(
-        "interaction-complete", session.memory_profile());
+    (void)try_log_large_document_memory_profile(
+        "interaction-complete", session);
     std::fprintf(
         stderr,
         "plainroot-editor-large-profile op=interaction-summary "

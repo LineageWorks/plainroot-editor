@@ -23,4 +23,28 @@ LargeDocumentMemoryProfile LargeDocumentSource::memory_profile() const {
   return profile;
 }
 
+bool LargeDocumentSource::try_memory_profile(
+    LargeDocumentMemoryProfile *profile) const {
+  if (profile == nullptr) return false;
+  std::unique_lock state_lock(document_state_mutex_, std::try_to_lock);
+  if (!state_lock.owns_lock()) return false;
+
+  LargeDocumentMemoryProfile snapshot;
+  snapshot.path_string_capacity_bytes = path_.capacity() + saved_path_.capacity();
+  snapshot.sparse_index_capacity_bytes = index_storage_bytes();
+  snapshot.bidi_analysis_capacity_bytes = bidi_cache_capacity_bytes_;
+  snapshot.bidi_visual_index_capacity_bytes =
+      bidi_cache_visual_index_capacity_bytes_;
+  if (editable_ != nullptr) {
+    const LargeDocumentMemoryProfile table_profile = editable_->memory_profile();
+    snapshot.inserted_text_capacity_bytes =
+        table_profile.inserted_text_capacity_bytes;
+    snapshot.piece_descriptor_capacity_bytes =
+        table_profile.piece_descriptor_capacity_bytes;
+    snapshot.history_capacity_bytes = table_profile.history_capacity_bytes;
+  }
+  *profile = snapshot;
+  return true;
+}
+
 }  // namespace plainroot::editor::prototype
