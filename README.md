@@ -151,7 +151,9 @@ profile directory. Immediate mode starts opening the file before the first
 frame; deferred mode waits for the window-ready callback and a 500 ms settling
 interval before starting the open timer. Both modes report the same
 open-to-presented and viewport-sync measurements, with the mode recorded in
-`samples.tsv`. The default is deferred.
+`samples.tsv`. The default is deferred. The runner verifies its isolated
+debug-session identity and exits only that nested Hyprland instance after the
+profile completes.
 Raw logs and percentiles are written under `build/large-document-measurements/`.
 It requires `fincore` and a writable fixture so page-cache residency can be
 verified; warm-cache runs must be fully resident before each open. Set

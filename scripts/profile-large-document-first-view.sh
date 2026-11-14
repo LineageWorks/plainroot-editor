@@ -14,6 +14,22 @@ OPEN_MODE="${PLAINROOT_FIRST_VIEW_OPEN_MODE:-deferred}"
 DEFER_INITIAL_OPEN_MS="${PLAINROOT_FIRST_VIEW_DEFER_INITIAL_OPEN_MS:-500}"
 PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE-$OPEN_MODE}"
 
+if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ||
+      -z "${PLAINROOT_DEBUG_SESSION_LOG:-}" ||
+      -z "${XDG_RUNTIME_DIR:-}" ||
+      "${XDG_RUNTIME_DIR##*/}" != d.* ]] ||
+    ! command -v hyprctl >/dev/null 2>&1 ||
+    [[ ! -S "${XDG_RUNTIME_DIR:-}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/.socket.sock" ]]; then
+  printf 'error: run this profile as a consumer of its isolated just debug-session\n' >&2
+  exit 2
+fi
+
+exit_profile_session() {
+  hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" \
+    eval "hl.dispatch(hl.dsp.exit())" >/dev/null 2>&1 || true
+}
+trap exit_profile_session EXIT
+
 if (($# < 1 || $# > 3)); then
   printf 'Usage: %s FILE [RUNS [OUTPUT_DIR]]\n' "${0##*/}" >&2
   exit 2
