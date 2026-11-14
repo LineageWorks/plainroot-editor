@@ -59,20 +59,36 @@ if ! command -v hyprctl >/dev/null 2>&1; then
 fi
 
 editor_log="$XDG_RUNTIME_DIR/plainroot-editor-compositor-pointer-$$.log"
+editor_log_pipe="$editor_log.pipe"
 editor_pid=''
+tee_pid=''
+profile_target_pid_file="${PLAINROOT_EDITOR_PROFILE_TARGET_PID_FILE:-}"
 cleanup() {
   if [[ -n "$editor_pid" ]] && kill -0 "$editor_pid" 2>/dev/null; then
     kill -TERM "$editor_pid" 2>/dev/null || true
     wait "$editor_pid" 2>/dev/null || true
   fi
-  rm -f -- "$editor_log"
+  if [[ -n "$tee_pid" ]] && kill -0 "$tee_pid" 2>/dev/null; then
+    kill -TERM "$tee_pid" 2>/dev/null || true
+    wait "$tee_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$profile_target_pid_file" ]]; then
+    rm -f -- "$profile_target_pid_file"
+  fi
+  rm -f -- "$editor_log" "$editor_log_pipe"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$EDITOR" "$fixture" >"$editor_log" 2>&1 &
+mkfifo -- "$editor_log_pipe"
+tee -- "$editor_log" <"$editor_log_pipe" &
+tee_pid=$!
+"$EDITOR" "$fixture" >"$editor_log_pipe" 2>&1 &
 editor_pid=$!
+if [[ -n "$profile_target_pid_file" ]]; then
+  printf '%s\n' "$editor_pid" >"$profile_target_pid_file"
+fi
 ready=0
 for ((attempt = 0; attempt < TIMEOUT_SECONDS * 10; ++attempt)); do
   if rg -q -F 'compositor-pointer-ready' "$editor_log"; then
@@ -159,5 +175,12 @@ fi
 editor_status=0
 wait "$editor_pid" || editor_status=$?
 editor_pid=''
-cat -- "$editor_log"
-exit "$editor_status"
+tee_status=0
+wait "$tee_pid" || tee_status=$?
+tee_pid=''
+if ((editor_status != 0 || tee_status != 0)); then
+  printf 'error: editor profile child failed (editor=%u log-forwarder=%u)\n' \
+    "$editor_status" "$tee_status" >&2
+  exit 1
+fi
+exit 0

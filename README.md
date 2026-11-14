@@ -278,6 +278,9 @@ runs. To require the real-window profile to wait for indexing and assert that
 the active line's source-resolved runs reached the text-area V5 summary, also
 set `PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1`; this requires mixed
 script mode and allows up to five minutes for the full run on slower systems.
+When the compositor-pointer driver launches each editor, it forwards the
+editor's output and publishes the child PID so the memory sampler observes the
+editor process rather than the launcher wrapper.
 To verify early editing and continued indexing, set
 `PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX=1` and
 `PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1`. The first setting requires

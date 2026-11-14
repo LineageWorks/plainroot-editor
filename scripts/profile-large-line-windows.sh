@@ -274,6 +274,8 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   save_as_target="$working_file.save-as-target"
   run_memory="$LOG_DIR/run-$run.memory.tsv"
   run_process_memory="$LOG_DIR/run-$run.process-memory.tsv"
+  profile_editor_pid_file="$LOG_DIR/run-$run.editor-pid"
+  rm -f -- "$profile_editor_pid_file"
   # Each run uses a private path; the atomic save replaces that path rather
   # than modifying the shared fixture, so link its immutable blocks when the
   # filesystem allows it and avoid another full-size copy.
@@ -295,10 +297,38 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
+      PLAINROOT_EDITOR_PROFILE_TARGET_PID_FILE="$profile_editor_pid_file" \
       "$EDITOR_LAUNCHER" "$working_file" >"$log_file" 2>&1 &
   editor_pid=$!
+  sampling_pid="$editor_pid"
+  if [[ "$EDITOR_LAUNCHER" != "$EDITOR" ]]; then
+    sampling_pid=''
+    for ((attempt = 0; attempt < 100; ++attempt)); do
+      if [[ -s "$profile_editor_pid_file" ]]; then
+        IFS= read -r sampling_pid < "$profile_editor_pid_file" || true
+        if [[ "$sampling_pid" =~ ^[1-9][0-9]*$ ]] &&
+            kill -0 "$sampling_pid" 2>/dev/null; then
+          break
+        fi
+        sampling_pid=''
+      fi
+      if ! kill -0 "$editor_pid" 2>/dev/null; then
+        break
+      fi
+      sleep 0.05
+    done
+    if [[ ! "$sampling_pid" =~ ^[1-9][0-9]*$ ]] ||
+        ! kill -0 "$sampling_pid" 2>/dev/null; then
+      cat -- "$log_file" >&2
+      kill -TERM "$editor_pid" 2>/dev/null || true
+      wait "$editor_pid" 2>/dev/null || true
+      printf 'error: profile launcher did not publish a live editor PID for run %u\n' \
+        "$run" >&2
+      exit 1
+    fi
+  fi
   python3 "$EDITOR_ROOT/scripts/sample-large-document-save-memory.py" \
-    "$editor_pid" "$log_file" "$run_memory" \
+    "$sampling_pid" "$log_file" "$run_memory" \
     --interval-ms "$SAMPLE_INTERVAL_MS" \
     --process-output "$run_process_memory" &
   sampler_pid=$!
@@ -306,6 +336,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
   wait "$editor_pid" || editor_status=$?
   sampler_status=0
   wait "$sampler_pid" || sampler_status=$?
+  rm -f -- "$profile_editor_pid_file"
   if ((editor_status != 0 || sampler_status != 0)); then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u failed (editor=%u sampler=%u)\n' \
