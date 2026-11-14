@@ -17,6 +17,7 @@ actions=${4:-1000}
 edit_bytes=${5:-4096}
 sample_interval_ms=${PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS:-25}
 timeout_seconds=${PLAINROOT_EDITOR_PROFILE_TIMEOUT_SECONDS:-600}
+baseline_settle_ms=${PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS:-500}
 workspace_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)
 memory_sampler="$workspace_root/plainroot-editor/scripts/sample-large-document-process-memory.py"
 source "$workspace_root/plainroot-editor/scripts/profile-runtime-env.sh"
@@ -41,6 +42,11 @@ if [[ ! "$sample_interval_ms" =~ ^[1-9][0-9]*$ ]]; then
 fi
 if [[ ! "$timeout_seconds" =~ ^[1-9][0-9]*$ ]]; then
   printf 'error: PLAINROOT_EDITOR_PROFILE_TIMEOUT_SECONDS must be positive seconds\n' >&2
+  exit 2
+fi
+if [[ ! "$baseline_settle_ms" =~ ^[1-9][0-9]*$ ]] ||
+    ((10#$baseline_settle_ms > 5000)); then
+  printf 'error: PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS must be between 1 and 5000\n' >&2
   exit 2
 fi
 if [[ ! -x "$editor" ]]; then
@@ -112,6 +118,8 @@ printf 'Workspace Plainroot libraries are recorded in %s/runtime-libraries.txt\n
 env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE=1 \
+    PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1 \
+    PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS="$baseline_settle_ms" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS="$actions" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES="$edit_bytes" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1 \
@@ -171,6 +179,18 @@ if ((baseline_line_count != 1)); then
 fi
 baseline_line=$(grep -F \
   'op=process-memory stage=empty-editor-baseline' "$output_dir/editor.log")
+window_ready_line_count=$(grep -Fc \
+  'op=window-ready ' "$output_dir/editor.log" || true)
+open_request_line_count=$(grep -Fc \
+  'op=initial-open-request ' "$output_dir/editor.log" || true)
+if ((window_ready_line_count != 1 || open_request_line_count != 1)); then
+  printf 'error: expected one settled window and one initial open request (ready=%s open=%s)\n' \
+    "$window_ready_line_count" "$open_request_line_count" >&2
+  tail -n 80 "$output_dir/editor.log" >&2
+  exit 1
+fi
+window_ready_line=$(grep -F 'op=window-ready ' "$output_dir/editor.log")
+open_request_line=$(grep -F 'op=initial-open-request ' "$output_dir/editor.log")
 profile_field() {
   local line=$1 key=$2
   printf '%s\n' "$line" | tr ' ' '\n' | awk -F= -v key="$key" \
@@ -180,14 +200,52 @@ baseline_rss_kib=$(profile_field "$baseline_line" rss_kib)
 baseline_pss_kib=$(profile_field "$baseline_line" pss_kib)
 baseline_private_kib=$(profile_field "$baseline_line" private_kib)
 baseline_vmhwm_kib=$(profile_field "$baseline_line" vmhwm_kib)
-profile_rss_peak_kib=$(awk -F '\t' 'NR == 2 { print $4; exit }' \
-  "$output_dir/process-memory.summary.tsv")
-profile_pss_peak_kib=$(awk -F '\t' 'NR == 2 { print $5; exit }' \
-  "$output_dir/process-memory.summary.tsv")
-profile_private_peak_kib=$(awk -F '\t' 'NR == 2 { print $6; exit }' \
-  "$output_dir/process-memory.summary.tsv")
-profile_vmhwm_peak_kib=$(awk -F '\t' 'NR == 2 { print $7; exit }' \
-  "$output_dir/process-memory.summary.tsv")
+baseline_success=$(profile_field "$baseline_line" success)
+window_ready_ns=$(profile_field "$window_ready_line" monotonic_ns)
+open_request_ns=$(profile_field "$open_request_line" monotonic_ns)
+if [[ ! "$window_ready_ns" =~ ^[0-9]+$ ||
+      ! "$open_request_ns" =~ ^[0-9]+$ ||
+      "$baseline_success" != 1 ]]; then
+  printf 'error: empty-editor memory snapshot or startup timestamps are invalid\n' >&2
+  tail -n 80 "$output_dir/editor.log" >&2
+  exit 1
+fi
+settled_duration_ns=$((open_request_ns - window_ready_ns))
+minimum_settled_duration_ns=$((10#$baseline_settle_ms * 1000000))
+if ((settled_duration_ns < minimum_settled_duration_ns)); then
+  printf 'error: empty-editor baseline was not delayed after window readiness\n' >&2
+  tail -n 80 "$output_dir/editor.log" >&2
+  exit 1
+fi
+first_presented_line=$(grep -m 1 -F \
+  'op=first-window-frame-presented ' "$output_dir/editor.log" || true)
+if [[ -n "$first_presented_line" ]]; then
+  first_presented_ns=$(profile_field "$first_presented_line" presented_monotonic_ns)
+  if [[ "$first_presented_ns" =~ ^[0-9]+$ ]] &&
+      ((first_presented_ns > 0 && first_presented_ns >= open_request_ns)); then
+    printf 'error: initial open started before the first presented editor frame\n' >&2
+    tail -n 80 "$output_dir/editor.log" >&2
+    exit 1
+  fi
+fi
+IFS=$'\t' read -r profile_samples_after_open profile_rss_peak_kib \
+  profile_pss_peak_kib profile_private_peak_kib profile_vmhwm_peak_kib < <(
+  awk -F '\t' -v start_ns="$open_request_ns" '
+    NR == 1 { next }
+    $1 + 0 >= start_ns + 0 {
+      samples++
+      for (column = 3; column <= 6; ++column)
+        if ($column + 0 > peak[column]) peak[column] = $column + 0
+    }
+    END {
+      if (samples == 0) exit 1
+      printf "%d\t%d\t%d\t%d\t%d\n", samples, peak[3], peak[4], peak[5], peak[6]
+    }
+  ' "$output_dir/process-memory.tsv"
+) || {
+  printf 'error: process sampler collected no samples after the open request\n' >&2
+  exit 1
+}
 for value in "$baseline_rss_kib" "$baseline_pss_kib" \
   "$baseline_private_kib" "$baseline_vmhwm_kib" \
   "$profile_rss_peak_kib" "$profile_pss_peak_kib" \
@@ -209,6 +267,9 @@ if ((memory_budget_margin_kib < 0)); then
   memory_budget_margin_kib=0
 fi
 {
+  printf 'baseline_stage\tempty-editor-after-window-settle\n'
+  printf 'profile_window_start\tinitial-open-request\n'
+  printf 'profile_window_samples\t%s\n' "$profile_samples_after_open"
   printf 'measure\tbaseline_kib\tprofile_sampled_peak_kib\tdelta_kib\n'
   printf 'rss\t%s\t%s\t%s\n' \
     "$baseline_rss_kib" "$profile_rss_peak_kib" \
@@ -227,46 +288,80 @@ fi
     "$additional_private_peak_kib" "$memory_budget_margin_kib"
 } >"$output_dir/memory-comparison.tsv"
 
-expected_navigation=$(((10#$actions + 1) / 2))
-expected_edits=$((10#$actions / 2))
-navigation_samples=$(grep -c \
-  'op=interaction-sample .*kind=navigation .*success=1' \
-  "$output_dir/editor.log" || true)
-edit_samples=$(grep -c \
-  'op=interaction-sample .*kind=edit .*success=1' \
-  "$output_dir/editor.log" || true)
-summary_line=$(grep -F \
-  "op=interaction-summary requested=$actions completed=$actions" \
-  "$output_dir/editor.log" || true)
-profile_complete=1
-if [[ -z "$summary_line" ]]; then
-  profile_complete=0
-fi
-if ((navigation_samples != expected_navigation || edit_samples != expected_edits)); then
-  profile_complete=0
-fi
-if ((profile_complete == 0)); then
-  printf 'error: interaction profile incomplete (navigation=%s/%s edits=%s/%s)\n' \
-    "$navigation_samples" "$expected_navigation" \
-    "$edit_samples" "$expected_edits" >&2
-  tail -n 80 "$output_dir/editor.log" >&2
-  exit 1
-fi
-tracked_memory_line=$(grep -F \
-  'op=retained-memory stage=interaction-complete' \
-  "$output_dir/editor.log" || true)
-if [[ -z "$tracked_memory_line" ]]; then
-  printf 'error: completion-time editor capacity report is missing\n' >&2
-  exit 1
-fi
+pending_view_edit_enabled=0
+case "${PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT:-0}" in
+  1|true) pending_view_edit_enabled=1 ;;
+esac
 
-printf 'Interaction profile passed: navigation=%s edits=%s\n' \
-  "$navigation_samples" "$edit_samples"
-printf '%s\n' "$tracked_memory_line"
+if ((!pending_view_edit_enabled)); then
+  expected_navigation=$(((10#$actions + 1) / 2))
+  expected_edits=$((10#$actions / 2))
+  navigation_samples=$(grep -c \
+    'op=interaction-sample .*kind=navigation .*success=1' \
+    "$output_dir/editor.log" || true)
+  edit_samples=$(grep -c \
+    'op=interaction-sample .*kind=edit .*success=1' \
+    "$output_dir/editor.log" || true)
+  summary_line=$(grep -F \
+    "op=interaction-summary requested=$actions completed=$actions" \
+    "$output_dir/editor.log" || true)
+  profile_complete=1
+  if [[ -z "$summary_line" ]]; then
+    profile_complete=0
+  fi
+  if ((navigation_samples != expected_navigation || edit_samples != expected_edits)); then
+    profile_complete=0
+  fi
+  if ((profile_complete == 0)); then
+    printf 'error: interaction profile incomplete (navigation=%s/%s edits=%s/%s)\n' \
+      "$navigation_samples" "$expected_navigation" \
+      "$edit_samples" "$expected_edits" >&2
+    tail -n 80 "$output_dir/editor.log" >&2
+    exit 1
+  fi
+  tracked_memory_line=$(grep -F \
+    'op=retained-memory stage=interaction-complete' \
+    "$output_dir/editor.log" || true)
+  if [[ -z "$tracked_memory_line" ]]; then
+    printf 'error: completion-time editor capacity report is missing\n' >&2
+    exit 1
+  fi
+  printf 'Interaction profile passed: navigation=%s edits=%s\n' \
+    "$navigation_samples" "$edit_samples"
+  printf '%s\n' "$tracked_memory_line"
+else
+  pending_start_count=$(grep -Fc \
+    'op=pending-view-edit-start' "$output_dir/editor.log" || true)
+  pending_result_count=$(grep -Fc \
+    'op=pending-view-edit-result success=1 viewport_match=1' \
+    "$output_dir/editor.log" || true)
+  pending_start_line=$(grep -F \
+    'op=pending-view-edit-start' "$output_dir/editor.log" || true)
+  if ((pending_start_count != 1 || pending_result_count != 1)) ||
+      [[ "$(profile_field "$pending_start_line" index_complete)" != 0 ||
+         "$(profile_field "$pending_start_line" viewport_pending)" != 1 ||
+         "$(profile_field "$pending_start_line" viewport_editable)" != 1 ]]; then
+    printf 'error: edit was not submitted in an editable pending viewport\n' >&2
+    tail -n 80 "$output_dir/editor.log" >&2
+    exit 1
+  fi
+  pending_bytes_scanned=$(profile_field "$pending_start_line" bytes_scanned)
+  pending_source_bytes=$(profile_field "$pending_start_line" source_bytes)
+  if [[ ! "$pending_bytes_scanned" =~ ^[0-9]+$ ||
+        ! "$pending_source_bytes" =~ ^[0-9]+$ ]] ||
+      ((pending_bytes_scanned > pending_source_bytes)); then
+    printf 'error: pending-viewport edit has invalid scan progress\n' >&2
+    tail -n 80 "$output_dir/editor.log" >&2
+    exit 1
+  fi
+  printf 'Pending-viewport edit profile passed before index completion.\n'
+  grep -F 'op=pending-view-edit-result' "$output_dir/editor.log"
+fi
 printf 'Process memory summary: %s/process-memory.summary.tsv\n' "$output_dir"
-printf 'Same-process baseline private memory: %s KiB\n' \
+printf 'Settled empty-editor baseline private memory: %s KiB\n' \
   "$baseline_private_kib"
-printf 'Sampled private-memory growth: %s KiB (64 MiB budget margin: %s KiB)\n' \
-  "$additional_private_peak_kib" "$memory_budget_margin_kib"
+printf 'Post-open sampled private-memory growth: %s KiB (%s samples; 64 MiB budget margin: %s KiB)\n' \
+  "$additional_private_peak_kib" "$profile_samples_after_open" \
+  "$memory_budget_margin_kib"
 printf 'Profile log: %s/editor.log\n' "$output_dir"
 printf 'status=passed\n' >"$output_dir/profile-status.txt"

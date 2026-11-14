@@ -998,6 +998,11 @@ void LargeDocumentSource::publish_failure(SourceError error,
 }
 
 void LargeDocumentSource::complete_request(ViewCompletion completion) {
+  const bool profile_partial_view_pause =
+      large_document_profile_pending_view_edit() &&
+      completion.kind == CompletionKind::view &&
+      completion.error == SourceError::none &&
+      !completion.range_complete && !completion.index_complete;
   if (large_document_profile_enabled())
     completion.profile_worker_completed_at =
         std::chrono::steady_clock::now();
@@ -1022,6 +1027,8 @@ void LargeDocumentSource::complete_request(ViewCompletion completion) {
   }
   condition_.notify_all();
   notify_wakeup();
+  if (profile_partial_view_pause)
+    std::this_thread::sleep_for(std::chrono::milliseconds(75));
 }
 
 void LargeDocumentSource::notify_wakeup() {

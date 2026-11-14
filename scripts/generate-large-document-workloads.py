@@ -25,9 +25,20 @@ def main() -> None:
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--large-mib", type=int, default=256)
     parser.add_argument("--dense-mib", type=int, default=16)
+    parser.add_argument(
+        "--pending-append-mib",
+        type=int,
+        default=0,
+        help=(
+            "also create an oversized first row followed by 14 editable rows "
+            "for the pending-append profile"
+        ),
+    )
     args = parser.parse_args()
     if args.large_mib < 1 or args.dense_mib < 1:
-        parser.error("workload sizes must be at least one MiB")
+        parser.error("large and dense workload sizes must be at least one MiB")
+    if args.pending_append_mib < 0:
+        parser.error("pending-append workload size cannot be negative")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     ordinary = (b"The quick brown fox jumps over the lazy dog. ".ljust(120, b" ") + b"\n")
@@ -68,6 +79,31 @@ def main() -> None:
         f"bytes={many_oversized_path.stat().st_size} "
         f"oversized-lines={args.large_mib} line-bytes={MIB + 1}"
     )
+
+    if args.pending_append_mib:
+        pending_path = args.output_dir / "pending-append-edit.txt"
+        long_row_bytes = args.pending_append_mib * MIB
+        row_bytes = 6000
+        editable_rows = 14
+        with pending_path.open("wb") as output:
+            remaining = long_row_bytes
+            block = b"x" * MIB
+            while remaining >= len(block):
+                output.write(block)
+                remaining -= len(block)
+            if remaining:
+                output.write(block[:remaining])
+            output.write(b"\n")
+            for row in range(1, editable_rows + 1):
+                prefix = f"row-{row:02d} ".encode("ascii")
+                output.write(prefix + b"a" * (row_bytes - len(prefix)))
+                if row != editable_rows:
+                    output.write(b"\n")
+        print(
+            f"fixture={pending_path} bytes={pending_path.stat().st_size} "
+            f"oversized-first-row-bytes={long_row_bytes} "
+            f"editable-rows={editable_rows} editable-row-bytes={row_bytes}"
+        )
 
 
 if __name__ == "__main__":

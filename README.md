@@ -190,20 +190,33 @@ each edited row within the prototype's 6 KiB per-line limit.
 For a complete real-window run with an empty-editor memory baseline, use
 `just measure-large-document-interactions OUTPUT_DIR FIXTURE [ACTIONS [EDIT_BYTES]]`
 from `plainroot-desktop`. The recipe uses workspace-built Plainroot libraries
-and launches one nested debug session. It samples the empty editor and the
-profiled editor process, checks all requested navigation and edit actions, logs
+and launches one nested debug session. It waits for the window-ready callback,
+allows a settling interval, records the empty editor's memory, then opens the
+fixture. The memory comparison uses only process samples at or after the open
+request, while `process-memory.summary.tsv` retains the full launch-to-exit
+trace. The runner checks all requested navigation and edit actions, logs
 retained editor capacities after the actions, verifies that the source fixture
-is unchanged, then exits the nested session it started. It reports private
-memory growth against a 64 MiB budget; one run is diagnostic and does not
-replace the repeated release-acceptance matrix. The defaults are 1,000 actions
-and 4,096-byte edits. Set
-`PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS` or
-`PLAINROOT_EDITOR_MEMORY_BASELINE_SECONDS` to adjust memory sampling.
+is unchanged, then exits the nested session it started. It reports sampled
+private-memory growth against a 64 MiB budget; one run is diagnostic and does
+not replace the repeated release-acceptance matrix. The defaults are 1,000
+actions, 4,096-byte edits, a 500 ms settling interval, and a 25 ms memory
+sampling interval. Set `PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS` or
+`PLAINROOT_EDITOR_MEMORY_SAMPLE_INTERVAL_MS` to adjust those intervals. When
+Wayland presentation feedback is available, the profile also checks that the
+first empty-window frame was presented before opening the fixture.
 To profile an edit while an appended viewport is pending, also set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT=1`. The real-window
-driver edits a visible row as soon as the page is editable and indexing is
-still in progress, then verifies that the updated row reaches the UI. By
-default it edits the first non-placeholder row; set
+driver moves past the indexed oversized first row, then edits a visible row as
+soon as the following partial page has an append pending while indexing is
+still in progress. It verifies that the updated row reaches the UI. Generate
+the matching fixture with
+`scripts/generate-large-document-workloads.py --output-dir DIR --pending-append-mib 8`;
+this creates an 8 MiB oversized first row followed by 14 editable rows. The
+profile seeks to those rows and verifies an edit while the incomplete final
+viewport has an append request pending. This state-validation mode inserts
+two profile-only 75 ms worker pauses so the pending states are observable; its
+operation timings are not acceptance measurements for normal runtime.
+By default the driver edits the first non-placeholder row; set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT_ROW` to a 1-based
 editable row number (up to 64) to exercise another row in the viewport.
 To profile retained editor history in the real window, set

@@ -1,10 +1,13 @@
 #include "large_document_source_internal.hpp"
 #include "large_document_source_prototype.hpp"
 #include "large_document_piece_table_prototype.hpp"
+#include "large_document_profile.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <span>
+#include <thread>
 #include <utility>
 
 namespace plainroot::editor::prototype {
@@ -218,6 +221,7 @@ bool LargeDocumentSource::scan_chunk() {
     return false;
   }
   scan_offset_ += bytes_read;
+  const std::size_t oversized_count_before = oversized_lines_.size();
   for (std::size_t index = 0; index < bytes_read; ++index) {
     const auto value = static_cast<unsigned char>(buffer[index]);
     const std::uint64_t offset = chunk_offset + index;
@@ -268,6 +272,8 @@ bool LargeDocumentSource::scan_chunk() {
       current_line_summary_builder_.append_codepoint(codepoint, utf8_length);
     }
   }
+  const bool indexed_oversized_line =
+      oversized_lines_.size() > oversized_count_before;
 
   {
     std::lock_guard lock(mutex_);
@@ -280,6 +286,11 @@ bool LargeDocumentSource::scan_chunk() {
     progress_.sparse_index_bytes = index_storage_bytes();
   }
   condition_.notify_all();
+  if (indexed_oversized_line &&
+      large_document_profile_pending_view_edit()) {
+    notify_wakeup();
+    std::this_thread::sleep_for(std::chrono::milliseconds(75));
+  }
   return true;
 }
 

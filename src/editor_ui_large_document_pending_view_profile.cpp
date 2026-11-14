@@ -27,8 +27,28 @@ void EditorUi::update_large_document_pending_view_edit_profile(
       abort_profile("document_index_failed");
       return;
     }
+    if (progress.index_complete) {
+      abort_profile("pending_append_not_observed");
+      return;
+    }
+    if (session.first_line() == 1 && !session.viewport_pending() &&
+        progress.oversized_line_count != 0 &&
+        progress.known_line_starts >= 2) {
+      if (session.navigate_to_line(2) !=
+          prototype::RequestStatus::queued) {
+        abort_profile("could_not_open_following_rows");
+        return;
+      }
+      sync_large_document_text_area(false);
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=pending-view-edit-seek line=2 "
+                   "bytes_scanned=%llu index_complete=0\n",
+                   static_cast<unsigned long long>(progress.bytes_scanned));
+      return;
+    }
     if (!session.viewport_ready() || !session.viewport_pending() ||
-        !session.viewport_editable() || progress.index_complete)
+        !session.viewport_editable())
       return;
 
     const std::string& viewport = session.viewport_text();
@@ -98,12 +118,13 @@ void EditorUi::update_large_document_pending_view_edit_profile(
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
                  "op=pending-view-edit-start line=%llu visible_row=%u "
-                 "source_bytes=%llu bytes_scanned=%llu "
+                 "source_bytes=%llu bytes_scanned=%llu index_complete=%u "
                  "viewport_pending=1 viewport_editable=1 edit_bytes=%zu\n",
                  static_cast<unsigned long long>(session.first_line()),
                  requested_row,
                  static_cast<unsigned long long>(progress.source_size_bytes),
                  static_cast<unsigned long long>(progress.bytes_scanned),
+                 progress.index_complete ? 1U : 0U,
                  opened.profile_interaction_insert_text.size());
     const auto result = plainroot_ui_context_insert_text_v1(
         context_, opened.profile_interaction_insert_text.data(),

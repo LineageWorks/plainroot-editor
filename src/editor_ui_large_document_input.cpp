@@ -94,12 +94,21 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
         event->key == PLAINROOT_UI_KEY_TAB)
       return PLAINROOT_UI_RESULT_OK;
-    if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN ||
-        event->type == PLAINROOT_UI_EVENT_POINTER_DOWN ||
-        event->type == PLAINROOT_UI_EVENT_POINTER_MOVE ||
-        event->type == PLAINROOT_UI_EVENT_POINTER_UP)
-      *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
-    return PLAINROOT_UI_RESULT_OK;
+    if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
+        session->viewport_editable()) {
+      if (event->key == PLAINROOT_UI_KEY_PAGE_UP ||
+          event->key == PLAINROOT_UI_KEY_PAGE_DOWN) {
+        *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+        return PLAINROOT_UI_RESULT_OK;
+      }
+    } else {
+      if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN ||
+          event->type == PLAINROOT_UI_EVENT_POINTER_DOWN ||
+          event->type == PLAINROOT_UI_EVENT_POINTER_MOVE ||
+          event->type == PLAINROOT_UI_EVENT_POINTER_UP)
+        *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT;
+      return PLAINROOT_UI_RESULT_OK;
+    }
   }
   self->schedule_large_document_selection_sync();
   if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {

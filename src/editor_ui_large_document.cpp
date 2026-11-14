@@ -32,7 +32,7 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
-  if (session->viewport_pending()) {
+  if (session->viewport_pending() && !session->viewport_editable()) {
     *handled = 1;
     return PLAINROOT_UI_RESULT_OK;
   }
