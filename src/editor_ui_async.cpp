@@ -6,7 +6,9 @@
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/core/log.hpp>
 
+#include <chrono>
 #include <cstdio>
+#include <thread>
 
 namespace plainroot::editor {
 namespace {
@@ -123,14 +125,49 @@ void EditorUi::shutdown_file_operations() {
       (void)token;
       (void)load.request.cancel();
     }
-    (void)filesystem_executor_.close();
+    flush_session_state_write();
+    const auto close_result = filesystem_executor_.close();
+    if (close_result != PLAINROOT_CORE_FS_OK)
+      (void)plainroot::core::logging::write(
+          PLAINROOT_LOG_LEVEL_WARN, "session",
+          "Unable to close the editor filesystem executor cleanly.");
+    flush_session_state_write();
     open_request_ = {};
     folder_loads_.clear();
+  } else {
+    flush_session_state_write();
   }
   draft_store_.shutdown();
   pending_file_chooser_mode_ = 0;
   queued_open_paths_.clear();
   application_ = nullptr;
+}
+
+void EditorUi::flush_session_state_write() {
+  while (session_save_in_flight_) {
+    std::size_t dispatched = 0;
+    const auto result = filesystem_executor_.dispatch(0, &dispatched);
+    if (result != PLAINROOT_CORE_FS_OK) {
+      (void)plainroot::core::logging::write(
+          PLAINROOT_LOG_LEVEL_WARN, "session",
+          "Unable to dispatch the pending editor session write.");
+      return;
+    }
+    if (dispatched == 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+
+  if (latest_session_snapshot_.empty() ||
+      latest_session_snapshot_ == persisted_session_snapshot_)
+    return;
+
+  std::string error;
+  if (!session_store_.write_encoded(latest_session_snapshot_, &error)) {
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "session", error);
+    return;
+  }
+  persisted_session_snapshot_ = latest_session_snapshot_;
 }
 
 void EditorUi::filesystem_wakeup(void* user_data) {
@@ -166,7 +203,11 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
   if (self == nullptr) return;
 
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (prototype::large_document_profile_enabled()) {
+  const bool profile_dispatch = prototype::large_document_profile_enabled();
+  const auto dispatch_started = profile_dispatch
+                                    ? std::chrono::steady_clock::now()
+                                    : std::chrono::steady_clock::time_point{};
+  if (profile_dispatch) {
     const auto wakeup_ns = self->profile_filesystem_wakeup_ns_.exchange(0);
     if (wakeup_ns != 0) {
       const auto dispatch_ns =
@@ -184,9 +225,23 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
 #endif
   self->filesystem_dispatch_posted_.store(false);
   if (self->shutting_down_filesystem_.load()) return;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  const auto filesystem_dispatch_started =
+      profile_dispatch ? std::chrono::steady_clock::now()
+                       : std::chrono::steady_clock::time_point{};
+#endif
   (void)self->filesystem_executor_.dispatch();
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  const auto filesystem_dispatch_finished =
+      profile_dispatch ? std::chrono::steady_clock::now()
+                       : std::chrono::steady_clock::time_point{};
+  const auto large_document_dispatch_started = filesystem_dispatch_finished;
+#endif
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   self->dispatch_large_document_completions();
+  const auto large_document_dispatch_finished =
+      profile_dispatch ? std::chrono::steady_clock::now()
+                       : std::chrono::steady_clock::time_point{};
 #endif
   if (const auto error = self->draft_store_.take_error(); error.has_value()) {
     const std::string_view message(*error);
@@ -195,6 +250,28 @@ void EditorUi::dispatch_filesystem_completions(void* user_data) {
             ? _("Unable to remove the saved recovery draft.")
             : _("Unable to save the recovery draft."));
   }
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  if (profile_dispatch) {
+    const auto dispatch_finished = std::chrono::steady_clock::now();
+    const auto elapsed_ms = [](auto start, auto finish) {
+      return std::chrono::duration<double, std::milli>(finish - start).count();
+    };
+    const double total_ms = elapsed_ms(dispatch_started, dispatch_finished);
+    if (total_ms >= 2.0) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=ui-completion-dispatch "
+                   "total_ms=%.3f filesystem_ms=%.3f "
+                   "large_document_ms=%.3f tail_ms=%.3f\n",
+                   total_ms,
+                   elapsed_ms(filesystem_dispatch_started,
+                              filesystem_dispatch_finished),
+                   elapsed_ms(large_document_dispatch_started,
+                              large_document_dispatch_finished),
+                   elapsed_ms(large_document_dispatch_finished,
+                              dispatch_finished));
+    }
+  }
+#endif
 }
 
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED

@@ -538,18 +538,41 @@ void EditorUi::sync_text_area() {
   (void)plainroot_ui_widget_set_visible_v1(text_area_, 1);
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (active_large_document() != nullptr) {
+    const bool profile_sync = prototype::large_document_profile_enabled();
+    auto phase_started = std::chrono::steady_clock::now();
+    const auto log_sync_phase = [&](const char *phase) {
+      if (!profile_sync) return;
+      const double elapsed_ms = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() -
+                                    phase_started)
+                                    .count();
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=large-document-sync-phase "
+                   "phase=%s elapsed_ms=%.3f\n",
+                   phase, elapsed_ms);
+      phase_started = std::chrono::steady_clock::now();
+    };
     (void)plainroot_ui_widget_set_input_callbacks_v1(
         text_area_, large_document_input, large_document_text_input,
         large_document_scroll, this);
     sync_large_document_text_area();
+    log_sync_phase("large-document-text-area");
     flush_large_document_line_seek(*active_open_document_);
+    log_sync_phase("line-seek");
     syncing_text_ = false;
     update_title();
+    log_sync_phase("title");
     update_status_position();
+    log_sync_phase("status-position");
     update_sidebar_selection();
+    log_sync_phase("sidebar-selection");
     update_active_draft();
+    log_sync_phase("active-draft");
     refresh_open_documents();
+    log_sync_phase("open-documents");
     persist_session_state();
+    log_sync_phase("session-persistence");
     return;
   }
   (void)plainroot_ui_widget_set_input_callbacks_v1(

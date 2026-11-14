@@ -90,7 +90,11 @@ void EditorUi::sync_large_document_selection_from_widget() {
     sync_large_document_line_seek();
     return;
   }
-  if (!session->viewport_pending() && !session->operation_pending()) {
+  // A pending line-window read will replace the text area and seek control
+  // together when its viewport arrives. Updating the slider from the old
+  // viewport here would schedule an intermediate stale frame.
+  if (session->viewport_pending()) return;
+  if (!session->operation_pending()) {
     std::size_t anchor = 0;
     std::size_t cursor = 0;
     std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;

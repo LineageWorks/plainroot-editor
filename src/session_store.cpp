@@ -233,13 +233,28 @@ bool SessionStore::load(SessionState* state, bool* found,
 }
 
 bool SessionStore::save(const SessionState& state, std::string* error) const {
+  std::string contents;
+  if (!encode(state, &contents, error)) return false;
+  return write_encoded(contents, error);
+}
+
+bool SessionStore::encode(const SessionState& state, std::string* contents,
+                          std::string* error) const {
   if (path_.empty()) {
     set_error(error, "Editor session storage is unavailable.");
     return false;
   }
-  std::string contents;
-  if (!encode_state(state, &contents)) {
+  if (!encode_state(state, contents)) {
     set_error(error, "Editor session state is too large or invalid.");
+    return false;
+  }
+  return true;
+}
+
+bool SessionStore::write_encoded(std::string_view contents,
+                                 std::string* error) const {
+  if (path_.empty() || contents.size() > kMaximumStateBytes) {
+    set_error(error, "Editor session storage is unavailable.");
     return false;
   }
   plainroot::core::filesystem::WriteOptions options;

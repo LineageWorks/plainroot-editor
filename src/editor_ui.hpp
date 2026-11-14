@@ -330,6 +330,11 @@ class EditorUi final {
   void restore_session();
   void finish_session_restore();
   void persist_session_state();
+  bool submit_session_state_snapshot();
+  void complete_session_state_write(
+      plainroot::core::filesystem::AsyncRequest& request,
+      plainroot_core_fs_result_v1 result, std::int32_t native_error);
+  void flush_session_state_write();
   void start_folder_listing(std::string path);
   void close_folder();
   void handle_tree_event(const plainroot_ui_tree_event_v1* event);
@@ -476,6 +481,10 @@ class EditorUi final {
   plainroot::core::filesystem::AsyncExecutor filesystem_executor_;
   DraftStore draft_store_;
   SessionStore session_store_;
+  plainroot::core::filesystem::AsyncRequest session_save_request_;
+  std::string latest_session_snapshot_;
+  std::string persisted_session_snapshot_;
+  std::string in_flight_session_snapshot_;
   SessionState restored_session_;
   std::optional<SessionDocument> restore_active_document_;
   plainroot::core::filesystem::AsyncRequest open_request_;
@@ -505,6 +514,7 @@ class EditorUi final {
   std::uint64_t folder_generation_ = 0;
   std::uint32_t pending_file_chooser_mode_ = 0;
   bool open_pending_ = false;
+  bool session_save_in_flight_ = false;
   bool pending_open_is_draft_ = false;
   bool pending_open_replaces_active_ = false;
   bool has_restored_session_ = false;

@@ -268,6 +268,15 @@ void EditorUi::dispatch_large_document_completions() {
                    opened->pending_large_save_path.c_str());
     }
 #endif
+    const bool profile_save_dispatch =
+        update.save_finished && prototype::large_document_profile_enabled();
+    const auto save_dispatch_started =
+        profile_save_dispatch ? std::chrono::steady_clock::now()
+                              : std::chrono::steady_clock::time_point{};
+    double document_model_ms = 0.0;
+    double watcher_stop_ms = 0.0;
+    double watcher_start_ms = 0.0;
+    double text_sync_ms = 0.0;
     if (update.save_finished && update.save_conflict) {
       const std::string conflict_path =
           std::move(opened->pending_large_save_path);
@@ -300,16 +309,42 @@ void EditorUi::dispatch_large_document_completions() {
       }
       if (update.operation_succeeded) {
         Document saved_document;
+        const auto model_started =
+            profile_save_dispatch ? std::chrono::steady_clock::now()
+                                  : std::chrono::steady_clock::time_point{};
         const auto result = saved_document.open_loaded_utf8(saved_path, {});
+        if (profile_save_dispatch)
+          document_model_ms = std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() -
+                                  model_started)
+                                  .count();
         if (result == PLAINROOT_CORE_FS_OK) {
           saved_path_ready = true;
-          if (is_active) stop_file_watch();
+          if (is_active) {
+            const auto watcher_started =
+                profile_save_dispatch ? std::chrono::steady_clock::now()
+                                      : std::chrono::steady_clock::time_point{};
+            stop_file_watch();
+            if (profile_save_dispatch)
+              watcher_stop_ms = std::chrono::duration<double, std::milli>(
+                                    std::chrono::steady_clock::now() -
+                                    watcher_started)
+                                    .count();
+          }
           opened->document = std::move(saved_document);
           opened->external_change_detected = false;
           opened->pending_overwrite_path.clear();
           if (is_active) {
             document_ = &opened->document;
+            const auto watcher_started =
+                profile_save_dispatch ? std::chrono::steady_clock::now()
+                                      : std::chrono::steady_clock::time_point{};
             start_file_watch(opened->document.path());
+            if (profile_save_dispatch)
+              watcher_start_ms = std::chrono::duration<double, std::milli>(
+                                     std::chrono::steady_clock::now() -
+                                     watcher_started)
+                                     .count();
           }
           if (update.save_result == PLAINROOT_CORE_FS_OK) {
             if (is_active) set_status(_("File saved."));
@@ -326,7 +361,16 @@ void EditorUi::dispatch_large_document_completions() {
       } else {
         if (is_active) report_file_error(update.save_result, "save", 0);
       }
-      if (is_active) sync_text_area();
+      if (is_active) {
+        const auto sync_started =
+            profile_save_dispatch ? std::chrono::steady_clock::now()
+                                  : std::chrono::steady_clock::time_point{};
+        sync_text_area();
+        if (profile_save_dispatch)
+          text_sync_ms = std::chrono::duration<double, std::milli>(
+                             std::chrono::steady_clock::now() - sync_started)
+                             .count();
+      }
       if (resume_deferred_action_after_save_) {
         if (update.save_result == PLAINROOT_CORE_FS_OK &&
             update.operation_succeeded && saved_path_ready && is_active)
@@ -334,6 +378,22 @@ void EditorUi::dispatch_large_document_completions() {
         else
           clear_deferred_action();
       }
+    }
+    if (profile_save_dispatch) {
+      const double total_ms = std::chrono::duration<double, std::milli>(
+                                  std::chrono::steady_clock::now() -
+                                  save_dispatch_started)
+                                  .count();
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=save-ui-completion "
+                   "total_ms=%.3f document_model_ms=%.3f "
+                   "watcher_stop_ms=%.3f watcher_start_ms=%.3f "
+                   "text_sync_ms=%.3f other_ms=%.3f\n",
+                   total_ms, document_model_ms, watcher_stop_ms,
+                   watcher_start_ms, text_sync_ms,
+                   std::max(0.0, total_ms - document_model_ms -
+                                       watcher_stop_ms - watcher_start_ms -
+                                       text_sync_ms));
     }
     if (update.source_failed && is_active) {
       if (opened->large_replace_state != LargeReplaceState::none)

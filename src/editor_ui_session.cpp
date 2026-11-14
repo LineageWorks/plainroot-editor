@@ -47,9 +47,76 @@ void EditorUi::persist_session_state() {
   }
 
   std::string error;
-  if (!session_store_.save(state, &error))
+  std::string contents;
+  if (!session_store_.encode(state, &contents, &error)) {
     (void)plainroot::core::logging::write(
         PLAINROOT_LOG_LEVEL_WARN, "session", error);
+    return;
+  }
+  if (contents != latest_session_snapshot_)
+    latest_session_snapshot_ = std::move(contents);
+  if (!session_save_in_flight_ &&
+      latest_session_snapshot_ != persisted_session_snapshot_)
+    (void)submit_session_state_snapshot();
+}
+
+bool EditorUi::submit_session_state_snapshot() {
+  if (!session_store_.available() || session_save_in_flight_ ||
+      latest_session_snapshot_.empty())
+    return false;
+
+  in_flight_session_snapshot_ = latest_session_snapshot_;
+  plainroot::core::filesystem::WriteOptions options;
+  options.flags = PLAINROOT_CORE_FS_WRITE_DURABLE;
+  options.file_mode = 0600;
+  const auto result = filesystem_executor_.write_utf8(
+      session_store_.path(), in_flight_session_snapshot_,
+      session_save_request_, options,
+      [this](plainroot::core::filesystem::AsyncRequest& request,
+             plainroot_core_fs_result_v1 completion_result,
+             std::int32_t native_error) {
+        complete_session_state_write(request, completion_result,
+                                     native_error);
+      });
+  if (result != PLAINROOT_CORE_FS_OK) {
+    session_save_request_ = {};
+    in_flight_session_snapshot_.clear();
+    std::string message = "Unable to queue the saved editor session (result ";
+    message.append(std::to_string(static_cast<int>(result)));
+    message.push_back(')');
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "session", message);
+    return false;
+  }
+  session_save_in_flight_ = true;
+  return true;
+}
+
+void EditorUi::complete_session_state_write(
+    plainroot::core::filesystem::AsyncRequest& request,
+    plainroot_core_fs_result_v1 result, std::int32_t native_error) {
+  (void)request;
+  const std::string completed_snapshot =
+      std::move(in_flight_session_snapshot_);
+  session_save_request_ = {};
+  session_save_in_flight_ = false;
+
+  if (result == PLAINROOT_CORE_FS_OK) {
+    persisted_session_snapshot_ = completed_snapshot;
+  } else {
+    std::string message = "Unable to save the editor session (result ";
+    message.append(std::to_string(static_cast<int>(result)));
+    message.append(", native error ");
+    message.append(std::to_string(native_error));
+    message.push_back(')');
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "session", message);
+  }
+
+  const bool newer_snapshot = latest_session_snapshot_ != completed_snapshot;
+  const bool save_latest =
+      newer_snapshot && latest_session_snapshot_ != persisted_session_snapshot_;
+  if (save_latest) (void)submit_session_state_snapshot();
 }
 
 void EditorUi::restore_session() {

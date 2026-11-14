@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace plainroot::editor {
@@ -23,7 +24,11 @@ class SessionStore final {
  public:
   bool initialize(std::string* error);
   bool available() const { return !path_.empty(); }
+  std::string_view path() const { return path_; }
   bool load(SessionState* state, bool* found, std::string* error) const;
+  bool encode(const SessionState& state, std::string* contents,
+              std::string* error) const;
+  bool write_encoded(std::string_view contents, std::string* error) const;
   bool save(const SessionState& state, std::string* error) const;
 
  private:
