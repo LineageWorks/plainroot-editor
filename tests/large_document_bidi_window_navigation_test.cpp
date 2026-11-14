@@ -16,6 +16,7 @@ namespace {
 
 using namespace std::chrono_literals;
 using plainroot::editor::prototype::DocumentSelection;
+using plainroot::editor::prototype::LargeDocumentSource;
 using plainroot::editor::prototype::LargeDocumentSession;
 using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
@@ -262,9 +263,12 @@ bool run_case(const std::filesystem::path &directory, std::string_view name,
 
 bool run_global_visual_jump_case(const std::filesystem::path &directory,
                                  std::string_view hebrew_letter) {
+  constexpr std::size_t kWindowBytes = LargeDocumentSource::kMaximumLineBytes;
   std::string contents = "ab";
-  contents.reserve(2 + 2 * 3071 + 4 + 280000);
-  for (std::size_t index = 0; index < 3071; ++index)
+  contents.reserve(kWindowBytes + 4 + 280000);
+  const std::size_t rtl_letters =
+      (kWindowBytes - contents.size()) / hebrew_letter.size();
+  for (std::size_t index = 0; index < rtl_letters; ++index)
     contents.append(hebrew_letter);
   contents += "tail";
   contents.append(280000, 'x');
@@ -311,13 +315,14 @@ bool run_global_visual_jump_case(const std::filesystem::path &directory,
       first.source_bidi_navigation_runs.begin(),
       first.source_bidi_navigation_runs.end(),
       [](const auto &run) { return run.window_byte_start == 2; });
-  bool ok = check(first.window_offset == 0 && first.utf8.size() == 6144,
+  bool ok = check(first.window_offset == 0 &&
+                      first.utf8.size() == kWindowBytes,
                   "the first window ends at the RTL-to-LTR source boundary") &&
             check(hebrew_run != first.source_bidi_navigation_runs.end() &&
                       hebrew_run->current.direction ==
                           PLAINROOT_RENDER_TEXT_RTL &&
                       hebrew_run->has_next &&
-                      hebrew_run->next.byte_start == 6144 &&
+                      hebrew_run->next.byte_start == kWindowBytes &&
                       hebrew_run->next.direction ==
                           PLAINROOT_RENDER_TEXT_LTR,
                   "the RTL run links to its visually adjacent LTR run");
@@ -335,8 +340,9 @@ bool run_global_visual_jump_case(const std::filesystem::path &directory,
       !check(wait_for(session, [&] {
         const auto &lines = session.viewport_lines();
         return !session.viewport_pending() && lines.size() == 1 &&
-               lines[0].windowed && lines[0].window_offset <= 6144 &&
-               6144 <= lines[0].window_offset + lines[0].utf8.size();
+               lines[0].windowed &&
+               lines[0].window_offset <= kWindowBytes &&
+               kWindowBytes <= lines[0].window_offset + lines[0].utf8.size();
       }), "loads the visually adjacent source window")) {
     session.stop();
     return false;
@@ -344,7 +350,8 @@ bool run_global_visual_jump_case(const std::filesystem::path &directory,
 
   DocumentSelection selection{};
   ok = check(session.document_selection(&selection) &&
-                 selection.anchor == 6144 && selection.cursor == 6144,
+                 selection.anchor == kWindowBytes &&
+                 selection.cursor == kWindowBytes,
              "places the caret at the neighboring LTR run's entry edge");
   session.stop();
   return ok;
@@ -352,13 +359,14 @@ bool run_global_visual_jump_case(const std::filesystem::path &directory,
 
 bool run_latest_window_visual_index_case(
     const std::filesystem::path &directory, std::string_view hebrew_letter) {
+  constexpr std::size_t kWindowBytes = LargeDocumentSource::kMaximumLineBytes;
   constexpr std::size_t kBidiTransitions = 90000;
   constexpr std::uint64_t kLongLtrTailBytes = 2ULL * 1024ULL * 1024ULL;
   constexpr std::uint64_t kNextWindowOffset = 700ULL * 1024ULL;
   std::string contents;
-  contents.reserve(6144 + kBidiTransitions * 3 +
+  contents.reserve(kWindowBytes + kBidiTransitions * 3 +
                    static_cast<std::size_t>(kLongLtrTailBytes));
-  contents.append(6144, 'x');
+  contents.append(kWindowBytes, 'x');
   for (std::size_t index = 0; index < kBidiTransitions; ++index) {
     contents.append(hebrew_letter);
     contents.push_back('x');
@@ -439,6 +447,105 @@ bool run_latest_window_visual_index_case(
   return ok;
 }
 
+bool run_terminal_visual_index_case(
+    const std::filesystem::path &directory, std::string_view hebrew_letter) {
+  constexpr std::size_t kBidiPairs = 100000;
+  constexpr std::size_t kVisualIndexLimitBytes = 64;
+  std::string contents;
+  contents.reserve(kBidiPairs * (1 + hebrew_letter.size()));
+  for (std::size_t index = 0; index < kBidiPairs; ++index) {
+    contents.push_back('a');
+    contents.append(hebrew_letter);
+  }
+
+  const std::filesystem::path path =
+      directory / "terminal-visual-index.txt";
+  const RemoveFixture remove_fixture(path);
+  if (!check(write_fixture(path, contents),
+             "writes the terminal visual-index fixture"))
+    return false;
+
+  LargeDocumentSession session(path.string(), nullptr, nullptr,
+                               kVisualIndexLimitBytes);
+  if (!check(session.start(), "starts the terminal visual-index source") ||
+      !check(wait_for(session, [&] {
+        return session.viewport_ready() && !session.viewport_pending() &&
+               session.progress().index_complete;
+      }), "indexes the terminal visual-index fixture")) {
+    session.stop();
+    return false;
+  }
+
+  session.set_selection({0, 0});
+  if (!check(session.navigate_line_window(0, 0) == RequestStatus::queued,
+             "requests a local window before global-index exhaustion") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() &&
+               !session.source_bidi_refinement_pending() &&
+               lines.size() == 1 &&
+               lines[0].windowed && lines[0].source_bidi_window_resolved &&
+               lines[0].source_bidi_global_navigation_terminal();
+      }), "settles the global index failure while preserving local bidi")) {
+    session.stop();
+    return false;
+  }
+
+  const auto &first_lines = session.viewport_lines();
+  if (!check(first_lines[0].source_bidi_global_navigation_status ==
+                 PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_RESOURCE_LIMIT,
+             "reports the visual-index resource limit") ||
+      !check(!first_lines[0].source_bidi_visual_runs.empty(),
+             "keeps local visual runs after global-index exhaustion")) {
+    session.stop();
+    return false;
+  }
+
+  const std::size_t first_window_end = first_lines[0].utf8.size();
+  session.set_selection({first_window_end, first_window_end},
+                        PLAINROOT_RENDER_TEXT_CARET_AFFINITY_TRAILING,
+                        PLAINROOT_RENDER_TEXT_CARET_AFFINITY_TRAILING);
+  if (!check(session.navigate_line_window_horizontal(first_window_end, true,
+                                                     false) ==
+                 RequestStatus::queued,
+             "crosses the mixed-direction window edge without global links") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() &&
+               !session.source_bidi_refinement_pending() &&
+               lines.size() == 1 && lines[0].windowed &&
+               lines[0].window_offset >= first_window_end &&
+               lines[0].source_bidi_window_resolved &&
+               lines[0].source_bidi_global_navigation_terminal();
+      }), "uses the local edge context and settles the next window")) {
+    session.stop();
+    return false;
+  }
+
+  constexpr std::uint64_t kNextWindowOffset = 64ULL * 1024ULL;
+  if (!check(session.seek_line_window(1, kNextWindowOffset) ==
+                 RequestStatus::queued,
+             "requests another window after terminal index exhaustion") ||
+      !check(wait_for(session, [&] {
+        const auto &lines = session.viewport_lines();
+        return !session.viewport_pending() &&
+               !session.source_bidi_refinement_pending() &&
+               lines.size() == 1 &&
+               lines[0].windowed &&
+               lines[0].window_offset <= kNextWindowOffset &&
+               kNextWindowOffset <=
+                   lines[0].window_offset + lines[0].utf8.size() &&
+               lines[0].source_bidi_window_resolved &&
+               lines[0].source_bidi_global_navigation_terminal();
+      }), "uses local bidi fallback for later windows without requeue loops")) {
+    session.stop();
+    return false;
+  }
+
+  session.stop();
+  return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -454,6 +561,7 @@ int main(int argc, char **argv) {
   }
 
   constexpr std::string_view hebrew_letter = "\xd7\x90";
+  constexpr std::size_t kWindowBytes = LargeDocumentSource::kMaximumLineBytes;
   std::string ltr_with_rtl_run = "ab";
   ltr_with_rtl_run.reserve(2 + 2 * 140000);
   for (std::size_t index = 0; index < 140000; ++index)
@@ -463,7 +571,9 @@ int main(int argc, char **argv) {
   rtl_with_ltr_run.append(280000, 'a');
 
   std::string ltr_transition = "ab";
-  for (std::size_t index = 0; index < 3071; ++index)
+  const std::size_t transition_rtl_letters =
+      (kWindowBytes - ltr_transition.size()) / hebrew_letter.size();
+  for (std::size_t index = 0; index < transition_rtl_letters; ++index)
     ltr_transition.append(hebrew_letter);
   ltr_transition += "tail";
   ltr_transition.append(280000, 'x');
@@ -481,8 +591,10 @@ int main(int argc, char **argv) {
       run_global_visual_jump_case(directory, hebrew_letter);
   const bool latest_window_visual_index_ok =
       run_latest_window_visual_index_case(directory, hebrew_letter);
+  const bool terminal_visual_index_ok =
+      run_terminal_visual_index_case(directory, hebrew_letter);
   return ltr_rtl_ok && rtl_ltr_ok && transition_ok && global_visual_jump_ok
-                 && latest_window_visual_index_ok
+                 && latest_window_visual_index_ok && terminal_visual_index_ok
              ? 0
              : 1;
 }

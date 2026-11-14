@@ -14,8 +14,11 @@ using detail::scanned_current_line_bytes;
 using detail::kMaximumOutstandingRequests;
 
 LargeDocumentSource::LargeDocumentSource(std::string path, Wakeup wakeup,
-                                         void *wakeup_data)
-    : path_(std::move(path)), wakeup_(wakeup), wakeup_data_(wakeup_data) {}
+                                         void *wakeup_data,
+                                         std::size_t
+                                             bidi_visual_index_limit_bytes)
+    : path_(std::move(path)), wakeup_(wakeup), wakeup_data_(wakeup_data),
+      bidi_visual_index_limit_bytes_(bidi_visual_index_limit_bytes) {}
 
 LargeDocumentSource::~LargeDocumentSource() {
   stop();
@@ -538,11 +541,10 @@ void LargeDocumentSource::worker_main() {
             bidi_cache_visual_index_task_queued_ = false;
           } else {
             bool visual_index_pending = false;
-            const bool visual_index_ready =
-                advance_source_bidi_visual_index(&visual_index_pending);
+            (void)advance_source_bidi_visual_index(&visual_index_pending);
             completion.source_bidi_visual_index_pending =
                 visual_index_pending;
-            if (!visual_index_pending && visual_index_ready) {
+            if (!visual_index_pending) {
               Request materialize;
               {
                 std::lock_guard lock(mutex_);

@@ -130,6 +130,14 @@ struct ViewLine final {
   std::vector<plainroot_render_text_bidi_source_visual_run_v1>
       source_bidi_visual_runs;
   bool source_bidi_global_navigation_resolved = false;
+  std::uint32_t source_bidi_global_navigation_status =
+      PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_INVALID_REQUEST;
+  bool source_bidi_global_navigation_terminal() const noexcept {
+    return source_bidi_window_resolved &&
+           !source_bidi_global_navigation_resolved &&
+           source_bidi_global_navigation_status !=
+               PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_IN_PROGRESS;
+  }
   std::vector<SourceBidiNavigationRun> source_bidi_navigation_runs;
 };
 
@@ -225,15 +233,19 @@ struct LargeDocumentMemoryProfile final {
 class LargeDocumentSource final {
 public:
   static constexpr std::uint32_t kMaximumRequestLines = 64;
-  static constexpr std::size_t kMaximumLineBytes = 6 * 1024;
+  static constexpr std::size_t kMaximumLineBytes = 3 * 1024;
   static constexpr std::size_t kMaximumResultBytes = 512 * 1024;
   static constexpr std::size_t kMaximumEditBytes = 1024 * 1024;
   static constexpr std::size_t kMaximumSearchBytes = 4096;
+  static constexpr std::size_t kDefaultBidiVisualIndexLimitBytes =
+      48 * 1024 * 1024;
 
   using Wakeup = void (*)(void *user_data);
 
   explicit LargeDocumentSource(std::string path, Wakeup wakeup = nullptr,
-                               void *wakeup_data = nullptr);
+                               void *wakeup_data = nullptr,
+                               std::size_t bidi_visual_index_limit_bytes =
+                                   kDefaultBidiVisualIndexLimitBytes);
   ~LargeDocumentSource();
 
   LargeDocumentSource(const LargeDocumentSource &) = delete;
@@ -502,6 +514,8 @@ private:
   plainroot_render_text_bidi_source_visual_index_v1 *
       bidi_cache_visual_index_ = nullptr;
   std::size_t bidi_cache_visual_index_capacity_bytes_ = 0;
+  std::size_t bidi_visual_index_limit_bytes_ =
+      kDefaultBidiVisualIndexLimitBytes;
   bool bidi_cache_visual_index_task_queued_ = false;
   bool bidi_cache_visual_index_reported_ = false;
   std::uint64_t bidi_visual_profile_slices_ = 0;

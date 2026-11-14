@@ -199,6 +199,8 @@ bool LargeDocumentSource::attach_source_bidi_navigation(ViewLine *line) {
   }
 
   line->source_bidi_global_navigation_resolved = true;
+  line->source_bidi_global_navigation_status =
+      PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_OK;
   return true;
 }
 

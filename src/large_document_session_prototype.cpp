@@ -55,9 +55,12 @@ void try_log_memory_profile(std::string_view stage,
 }  // namespace
 
 LargeDocumentSession::LargeDocumentSession(std::string path, Wakeup wakeup,
-                                           void *wakeup_data)
+                                           void *wakeup_data,
+                                           std::size_t
+                                               bidi_visual_index_limit_bytes)
     : document_id_(next_document_identity()), source_path_(path),
-      source_(std::move(path), wakeup, wakeup_data) {}
+      source_(std::move(path), wakeup, wakeup_data,
+              bidi_visual_index_limit_bytes) {}
 
 bool LargeDocumentSession::start() {
   if (!source_.start()) return false;
@@ -729,6 +732,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                 std::move(refined->source_bidi_visual_runs);
             visible->source_bidi_global_navigation_resolved =
                 refined->source_bidi_global_navigation_resolved;
+            visible->source_bidi_global_navigation_status =
+                refined->source_bidi_global_navigation_status;
             visible->source_bidi_navigation_runs =
                 std::move(refined->source_bidi_navigation_runs);
             update->viewport_changed = true;
@@ -748,8 +753,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
           completion.lines.begin(), completion.lines.end(),
           [](const ViewLine &line) {
             return line.windowed &&
-                   line.source_bidi_global_navigation_resolved &&
-                   !line.source_bidi_navigation_runs.empty();
+                   ((line.source_bidi_global_navigation_resolved &&
+                     !line.source_bidi_navigation_runs.empty()) ||
+                    line.source_bidi_global_navigation_terminal());
           });
       if (refined != completion.lines.end()) {
         const auto visible = std::find_if(
@@ -761,9 +767,14 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         if (visible != lines_.end() &&
             visible->document_byte_offset == refined->document_byte_offset &&
             visible->byte_length == refined->byte_length) {
-          visible->source_bidi_global_navigation_resolved = true;
-          visible->source_bidi_navigation_runs =
-              std::move(refined->source_bidi_navigation_runs);
+          visible->source_bidi_global_navigation_resolved =
+              refined->source_bidi_global_navigation_resolved;
+          visible->source_bidi_global_navigation_status =
+              refined->source_bidi_global_navigation_status;
+          visible->source_bidi_navigation_runs.clear();
+          if (visible->source_bidi_global_navigation_resolved)
+            visible->source_bidi_navigation_runs =
+                std::move(refined->source_bidi_navigation_runs);
           update->viewport_changed = true;
           if (large_document_profile_enabled())
             try_log_memory_profile("source-bidi-visual-index-complete", *this);

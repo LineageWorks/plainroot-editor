@@ -1,5 +1,6 @@
 #include "editor_ui.hpp"
 #include "large_document_profile.hpp"
+#include "large_document_grapheme.hpp"
 
 #include <plainroot/ui/widgets.h>
 
@@ -30,6 +31,14 @@ bool is_utf8_boundary(std::string_view text, std::size_t offset) {
   return offset <= text.size() &&
          (offset == text.size() ||
           (static_cast<unsigned char>(text[offset]) & 0xc0U) != 0x80U);
+}
+
+std::size_t profile_grapheme_midpoint(std::string_view text) {
+  std::size_t boundary = 0;
+  if (!prototype::detail::nearest_grapheme_boundary(
+          text, text.size() / 2, &boundary))
+    return 0;
+  return boundary;
 }
 
 bool file_contents_match(const std::string &path,
@@ -505,7 +514,8 @@ void EditorUi::update_large_document_line_window_profile(
             return;
           }
           const std::size_t input_cursor =
-              opened.profile_line_window_row_start + line.size() / 2;
+              opened.profile_line_window_row_start +
+              profile_grapheme_midpoint(line);
           if (!set_selection(input_cursor)) {
             fail("bidi_input_selection_failed");
             return;
@@ -569,8 +579,19 @@ void EditorUi::update_large_document_line_window_profile(
         fail("source_bidi_window_not_installed_in_ui");
         return;
       }
-      if (!view_line->source_bidi_global_navigation_resolved)
+      if (!view_line->source_bidi_global_navigation_resolved &&
+          !view_line->source_bidi_global_navigation_terminal())
         return;
+      if (view_line->source_bidi_global_navigation_terminal()) {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=line-window-source-bidi success=0 terminal=1 "
+                     "status=%u visual_runs=%zu summary_installed=1\n",
+                     view_line->source_bidi_global_navigation_status,
+                     view_line->source_bidi_visual_runs.size());
+        fail("source_bidi_global_navigation_unavailable");
+        return;
+      }
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
                    "op=line-window-source-bidi success=1 "
@@ -743,7 +764,7 @@ void EditorUi::update_large_document_line_window_profile(
                                                       "previous-window"))
       return;
     if (!set_selection(opened.profile_line_window_row_start +
-                       line.size() / 2)) {
+                       profile_grapheme_midpoint(line))) {
       fail("in_window_selection_failed");
       return;
     }
@@ -761,7 +782,8 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     const std::size_t edit_cursor =
-        opened.profile_line_window_row_start + line.size() / 2;
+        opened.profile_line_window_row_start +
+        profile_grapheme_midpoint(line);
     opened.profile_line_window_original_view = viewport_before;
     opened.profile_line_window_expected_cursor = edit_cursor + 1;
     if (!set_selection(edit_cursor)) {
@@ -782,7 +804,7 @@ void EditorUi::update_large_document_line_window_profile(
               prototype::LargeDocumentSession::kMaximumEditableLineBytes &&
           opened.profile_line_window_expected_view.size() >
               opened.profile_line_window_row_start + line.size()) {
-        // The active source window stays capped at 6 KiB; the old last byte
+        // The active source window stays capped at 3 KiB; the old last byte
         // moves beyond this view while following rows retain their contents.
         opened.profile_line_window_expected_view.erase(
             opened.profile_line_window_row_start + line.size(), 1);

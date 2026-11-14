@@ -67,7 +67,10 @@ class LargeDocumentSession final {
   static constexpr std::size_t kMaximumViewportTextBytes =
       kViewportLines * kMaximumEditableLineBytes + (kViewportLines - 1);
 
-  LargeDocumentSession(std::string path, Wakeup wakeup, void *wakeup_data);
+  LargeDocumentSession(
+      std::string path, Wakeup wakeup, void *wakeup_data,
+      std::size_t bidi_visual_index_limit_bytes =
+          LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes);
   ~LargeDocumentSession() = default;
   LargeDocumentSession(const LargeDocumentSession &) = delete;
   LargeDocumentSession &operator=(const LargeDocumentSession &) = delete;
