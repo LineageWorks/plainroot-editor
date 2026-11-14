@@ -108,9 +108,11 @@ bool viewport_matches_profile_snapshot(
 bool viewport_matches_right_clipped_profile_line(
     const prototype::LargeDocumentSession &session, std::string_view expected,
     std::size_t line_start, std::size_t maximum_clipped_bytes,
-    std::size_t *clipped_bytes) {
+    std::size_t *clipped_bytes, bool *suffix_compared) {
   if (clipped_bytes != nullptr)
     *clipped_bytes = 0;
+  if (suffix_compared != nullptr)
+    *suffix_compared = false;
   const std::string &actual = session.viewport_text();
   if (actual.size() >= expected.size() || line_start > expected.size() ||
       line_start > actual.size())
@@ -118,6 +120,26 @@ bool viewport_matches_right_clipped_profile_line(
 
   const std::size_t expected_line_end = expected.find('\n', line_start);
   const std::size_t actual_line_end = actual.find('\n', line_start);
+
+  if (expected_line_end == std::string_view::npos &&
+      actual_line_end == std::string::npos) {
+    const std::size_t clipped = expected.size() - actual.size();
+    const std::string_view actual_line(actual.data() + line_start,
+                                       actual.size() - line_start);
+    const std::string_view expected_line = expected.substr(line_start);
+    if (clipped > maximum_clipped_bytes ||
+        actual.size() + clipped != expected.size() ||
+        actual.compare(0, line_start, expected.data(), line_start) != 0 ||
+        expected_line.size() <= actual_line.size() ||
+        expected_line.compare(0, actual_line.size(), actual_line) != 0 ||
+        !is_utf8_boundary(expected_line, actual_line.size()))
+      return false;
+
+    if (clipped_bytes != nullptr)
+      *clipped_bytes = clipped;
+    return true;
+  }
+
   if (expected_line_end == std::string_view::npos ||
       actual_line_end == std::string::npos ||
       expected_line_end - line_start <= actual_line_end - line_start)
@@ -140,6 +162,8 @@ bool viewport_matches_right_clipped_profile_line(
 
   if (clipped_bytes != nullptr)
     *clipped_bytes = clipped;
+  if (suffix_compared != nullptr)
+    *suffix_compared = true;
   return true;
 }
 
@@ -720,12 +744,14 @@ void EditorUi::update_large_document_line_window_profile(
     const bool window_active =
         session.line_window_active_at(opened.profile_line_window_row_start);
     std::size_t clipped_bytes = 0;
+    bool suffix_compared = false;
     bool view_matches = viewport_matches_profile_snapshot(
         session, opened.profile_line_window_expected_view);
     if (!view_matches && window_active)
       view_matches = viewport_matches_right_clipped_profile_line(
           session, opened.profile_line_window_expected_view,
-          opened.profile_line_window_row_start, 4, &clipped_bytes);
+          opened.profile_line_window_row_start, 4, &clipped_bytes,
+          &suffix_compared);
     if (!dirty ||
         !window_active || !view_matches ||
         selection.anchor != opened.profile_line_window_expected_cursor ||
@@ -755,8 +781,8 @@ void EditorUi::update_large_document_line_window_profile(
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
                    "op=edit-window-clipped clipped_bytes=%zu "
-                   "preserved_suffix=1 valid_utf8=1\n",
-                   clipped_bytes);
+                   "suffix_compared=%u valid_utf8=1\n",
+                   clipped_bytes, suffix_compared ? 1U : 0U);
       opened.profile_line_window_expected_view = actual_view;
     }
     log_step("edit", session.viewport_text().size());
