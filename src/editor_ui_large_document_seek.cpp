@@ -1,4 +1,5 @@
 #include "editor_ui.hpp"
+#include "large_document_profile.hpp"
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/ui/widgets.h>
@@ -200,6 +201,15 @@ void EditorUi::sync_large_document_selection_from_widget() {
                              cursor_affinity);
   }
   sync_large_document_line_seek();
+  auto *opened = active_open_document_;
+  if (opened != nullptr &&
+      opened->profile_line_window_phase ==
+          LargeLineWindowProfilePhase::waiting_for_pointer_caret &&
+      opened->profile_line_window_pointer_caret_dispatched &&
+      prototype::
+          large_document_profile_line_windows_compositor_pointer_input()) {
+    update_large_document_pointer_caret_profile(*opened, *session);
+  }
 }
 
 void EditorUi::sync_large_document_line_seek() {

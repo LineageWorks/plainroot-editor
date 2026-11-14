@@ -99,6 +99,22 @@ void EditorUi::update_large_document_pointer_caret_profile(
       return;
     }
 
+    if (prototype::
+            large_document_profile_line_windows_compositor_pointer_input()) {
+      if (!opened.profile_line_window_pointer_caret_external_ready_reported) {
+        opened.profile_line_window_pointer_caret_external_ready_reported = true;
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=line-window-pointer-caret "
+                     "compositor-pointer-ready local_x=%.2f local_y=%.2f "
+                     "bounds_x=%.2f bounds_y=%.2f bounds_width=%.2f "
+                     "bounds_height=%.2f\n",
+                     pointer_x, pointer_y, bounds.x, bounds.y, bounds.width,
+                     bounds.height);
+      }
+      return;
+    }
+
     opened.profile_line_window_action_started_at =
         prototype::LargeDocumentProfileClock::now();
     opened.profile_line_window_action_started_monotonic_ns =
@@ -206,8 +222,12 @@ void EditorUi::update_large_document_pointer_caret_profile(
     std::fprintf(stderr,
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile step=pointer-caret success=1 "
-                 "input=pointer elapsed_ms=%.3f text_bytes=%zu "
+                 "input=%s elapsed_ms=%.3f text_bytes=%zu "
                  "document_offset=%llu line_offset=%llu local_cursor=%zu\n",
+                 prototype::
+                         large_document_profile_line_windows_compositor_pointer_input()
+                     ? "compositor-virtual-pointer"
+                     : "ui-synthetic-pointer",
                  elapsed_ms, session.viewport_text().size(),
                  static_cast<unsigned long long>(selection.cursor),
                  static_cast<unsigned long long>(info.cursor_offset),

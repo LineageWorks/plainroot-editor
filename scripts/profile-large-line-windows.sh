@@ -23,6 +23,7 @@ REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 PROFILE_SEEK="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK:-0}"
 PROFILE_SEEK_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK_INPUT:-keyboard}"
+PROFILE_SEEK_CARET_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK_CARET_INPUT:-widget}"
 MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
 REQUIRE_EARLY_INDEX="${PLAINROOT_LINE_WINDOW_REQUIRE_EARLY_INDEX:-0}"
@@ -63,8 +64,22 @@ if [[ "$PROFILE_SEEK_INPUT" != keyboard && "$PROFILE_SEEK_INPUT" != pointer ]]; 
   printf 'error: slider seek input must be keyboard or pointer\n' >&2
   exit 2
 fi
+if [[ "$PROFILE_SEEK_CARET_INPUT" != widget &&
+      "$PROFILE_SEEK_CARET_INPUT" != compositor ]]; then
+  printf 'error: text-area pointer input must be widget or compositor\n' >&2
+  exit 2
+fi
 if [[ "$PROFILE_SEEK" != 1 && "$PROFILE_SEEK_INPUT" != keyboard ]]; then
   printf 'error: slider seek input can be selected only when slider seeking is enabled\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor &&
+      ( "$PROFILE_SEEK" != 1 || "$PROFILE_SEEK_INPUT" != pointer ) ]]; then
+  printf 'error: compositor text-area input requires pointer slider seeking\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor && "$PROFILE_RUNS" != 1 ]]; then
+  printf 'error: compositor-routed pointer validation supports one editor run per nested session; set PLAINROOT_LINE_WINDOW_PROFILE_RUNS=1\n' >&2
   exit 2
 fi
 if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
@@ -231,6 +246,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT="$PROFILE_SEEK_INPUT" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_CARET_INPUT="$PROFILE_SEEK_CARET_INPUT" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN="$MEMORY_BASELINE" \
       PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS=500 \
@@ -351,14 +367,19 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" "$PROFILE_SEEK_INPUT" >&2
     exit 1
   fi
-  if [[ "$PROFILE_SEEK" == 1 && "$PROFILE_SEEK_INPUT" == pointer ]] && \
-      ! rg -q -F \
-          'op=line-window-key-profile step=pointer-caret success=1 input=pointer ' \
-          "$log_file"; then
-    cat -- "$log_file" >&2
-    printf 'error: editor profile process %u did not map a text-area pointer click into the remote long-line window\n' \
-      "$run" >&2
-    exit 1
+  if [[ "$PROFILE_SEEK" == 1 && "$PROFILE_SEEK_INPUT" == pointer ]]; then
+    caret_input=ui-synthetic-pointer
+    if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor ]]; then
+      caret_input=compositor-virtual-pointer
+    fi
+    if ! rg -q -F \
+        "op=line-window-key-profile step=pointer-caret success=1 input=$caret_input " \
+        "$log_file"; then
+      cat -- "$log_file" >&2
+      printf 'error: editor profile process %u did not map the %s text-area pointer click into the remote long-line window\n' \
+        "$run" "$caret_input" >&2
+      exit 1
+    fi
   fi
   if [[ "$PROFILE_SEEK" == 1 && "$WAIT_FOR_INDEX" != 1 ]] && ! rg -q -F \
       'step=index-after-edit success=1' "$log_file"; then
@@ -415,7 +436,7 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
     "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" \
-    "$PROFILE_SEEK_INPUT" <<'PY'
+    "$PROFILE_SEEK_INPUT" "$PROFILE_SEEK_CARET_INPUT" <<'PY'
 import csv
 import re
 import sys
@@ -437,6 +458,7 @@ unicode_stress = sys.argv[14] == "1"
 editable_window_bytes = int(sys.argv[15])
 require_early_index = sys.argv[16] == "1"
 profile_seek_input = sys.argv[17]
+profile_seek_caret_input = sys.argv[18]
 step_names = [
     "enter",
     "next-window",
@@ -512,6 +534,7 @@ print(
         f"editable_window_bytes={editable_window_bytes} "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
     f"slider_seek_input={profile_seek_input} "
+    f"text_area_pointer_input={profile_seek_caret_input} "
     f"mixed_script={int(profile_mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
     f"editor_binary={sys.argv[5]}"

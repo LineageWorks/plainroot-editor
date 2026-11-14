@@ -77,6 +77,40 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  auto *opened = self->active_open_document_;
+  if (opened != nullptr &&
+      opened->profile_line_window_phase ==
+          LargeLineWindowProfilePhase::waiting_for_pointer_caret &&
+      prototype::
+          large_document_profile_line_windows_compositor_pointer_input()) {
+    if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN &&
+        !opened->profile_line_window_pointer_caret_dispatched) {
+      opened->profile_line_window_pointer_caret_external_down = true;
+      opened->profile_line_window_action_started_at =
+          prototype::LargeDocumentProfileClock::now();
+      opened->profile_line_window_action_started_monotonic_ns =
+          prototype::large_document_profile_monotonic_ns();
+      opened->profile_line_window_presentation_baseline =
+          opened->profile_line_window_require_presentations &&
+                  self->window_ != nullptr
+              ? plainroot_toolkit_window_last_frame_sequence_v1(self->window_)
+              : 0;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-pointer-caret "
+                   "compositor-pointer-down x=%.2f y=%.2f\n",
+                   event->x, event->y);
+    } else if (event->type == PLAINROOT_UI_EVENT_POINTER_UP &&
+               opened->profile_line_window_pointer_caret_external_down) {
+      opened->profile_line_window_pointer_caret_external_down = false;
+      opened->profile_line_window_pointer_caret_dispatched = true;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-pointer-caret "
+                   "compositor-pointer-up x=%.2f y=%.2f\n",
+                   event->x, event->y);
+    }
+  }
   if (self->active_open_document_ != nullptr &&
       self->active_open_document_->pending_large_clipboard_fd >= 0) {
     if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&

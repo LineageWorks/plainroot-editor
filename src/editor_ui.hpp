@@ -218,6 +218,8 @@ class EditorUi final {
     bool profile_line_window_visible_reported = false;
     bool profile_line_window_bidi_input_checked = false;
     bool profile_line_window_pointer_caret_dispatched = false;
+    bool profile_line_window_pointer_caret_external_ready_reported = false;
+    bool profile_line_window_pointer_caret_external_down = false;
     std::size_t profile_line_window_pointer_previous_local_cursor = 0;
     std::uint64_t profile_line_window_seek_line = 0;
     std::uint64_t profile_line_window_seek_document_base = 0;

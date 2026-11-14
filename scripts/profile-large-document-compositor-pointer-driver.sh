@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
+HELPER="${PLAINROOT_EDITOR_VIRTUAL_POINTER_HELPER:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor-virtual-pointer}"
+TIMEOUT_SECONDS="${PLAINROOT_EDITOR_VIRTUAL_POINTER_TIMEOUT_SECONDS:-300}"
+
+if (($# != 1)); then
+  printf 'Usage: %s FIXTURE\n' "${0##*/}" >&2
+  exit 2
+fi
+fixture=$1
+wayland_socket="${WAYLAND_DISPLAY:-}"
+if [[ "$wayland_socket" != /* ]]; then
+  wayland_socket="${XDG_RUNTIME_DIR:-}/${wayland_socket}"
+fi
+runtime_realpath=$(realpath -e -- "${XDG_RUNTIME_DIR:-/nonexistent}" 2>/dev/null || true)
+wayland_socket_realpath=$(realpath -e -- "$wayland_socket" 2>/dev/null || true)
+if [[ "$EDITOR" != /* ]]; then
+  EDITOR="$WORKSPACE_ROOT/$EDITOR"
+fi
+if [[ "$HELPER" != /* ]]; then
+  HELPER="$WORKSPACE_ROOT/$HELPER"
+fi
+if [[ -z "${PLAINROOT_DEBUG_SESSION_LOG:-}" ||
+      -z "${PLAINROOT_DEBUG_SESSION_RUNTIME_DIR:-}" ||
+      "${XDG_RUNTIME_DIR:-}" != "$PLAINROOT_DEBUG_SESSION_RUNTIME_DIR" ||
+      -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ||
+      ! "${HYPRLAND_INSTANCE_SIGNATURE:-}" =~ ^[A-Za-z0-9_]+$ ||
+      ! -S "$XDG_RUNTIME_DIR/hypr/$HYPRLAND_INSTANCE_SIGNATURE/.socket.sock" ||
+      -z "$runtime_realpath" || -z "$wayland_socket_realpath" ||
+      "${wayland_socket_realpath%/*}" != "$runtime_realpath" ||
+      ! -S "$wayland_socket_realpath" ]]; then
+  printf 'error: run this driver only inside its isolated nested debug session\n' >&2
+  exit 2
+fi
+if [[ ! -x "$EDITOR" || ! -x "$HELPER" || ! -f "$fixture" ]]; then
+  printf 'error: editor, virtual-pointer helper, or fixture is unavailable\n' >&2
+  exit 2
+fi
+if [[ ! "$TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  printf 'error: virtual-pointer timeout must be a positive number of seconds\n' >&2
+  exit 2
+fi
+if ! command -v hyprctl >/dev/null 2>&1; then
+  printf 'error: hyprctl is required to locate the nested editor window\n' >&2
+  exit 2
+fi
+
+editor_log="$XDG_RUNTIME_DIR/plainroot-editor-compositor-pointer-$$.log"
+editor_pid=''
+cleanup() {
+  if [[ -n "$editor_pid" ]] && kill -0 "$editor_pid" 2>/dev/null; then
+    kill -TERM "$editor_pid" 2>/dev/null || true
+    wait "$editor_pid" 2>/dev/null || true
+  fi
+  rm -f -- "$editor_log"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+"$EDITOR" "$fixture" >"$editor_log" 2>&1 &
+editor_pid=$!
+ready=0
+for ((attempt = 0; attempt < TIMEOUT_SECONDS * 10; ++attempt)); do
+  if rg -q -F 'compositor-pointer-ready' "$editor_log"; then
+    ready=1
+    break
+  fi
+  if ! kill -0 "$editor_pid" 2>/dev/null; then
+    cat -- "$editor_log" >&2
+    printf 'error: editor exited before the compositor pointer target was ready\n' >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+if ((ready == 0)); then
+  cat -- "$editor_log" >&2
+  printf 'error: timed out waiting for the editor pointer target\n' >&2
+  exit 1
+fi
+
+ready_line=$(rg -m 1 -F 'compositor-pointer-ready' "$editor_log")
+client_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients)
+monitor_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j monitors)
+geometry=$(python3 - "$editor_pid" "$ready_line" "$client_json" "$monitor_json" <<'PY'
+import json
+import math
+import sys
+
+pid = int(sys.argv[1])
+fields = dict(
+    field.split("=", 1)
+    for field in sys.argv[2].split()
+    if "=" in field
+)
+local_x = float(fields["local_x"])
+local_y = float(fields["local_y"])
+clients = json.loads(sys.argv[3])
+monitors = json.loads(sys.argv[4])
+windows = [client for client in clients if int(client.get("pid", -1)) == pid]
+focused_monitors = [monitor for monitor in monitors if monitor.get("focused")]
+if len(windows) != 1 or len(monitors) != 1 or len(focused_monitors) != 1:
+    raise SystemExit(
+        f"expected one editor window and one monitor; windows={len(windows)} "
+        f"monitors={len(monitors)} focused={len(focused_monitors)}"
+    )
+window = windows[0]
+monitor = focused_monitors[0]
+at = window.get("at")
+if not isinstance(at, list) or len(at) != 2:
+    raise SystemExit("Hyprland did not report the editor window position")
+width = int(monitor["width"])
+height = int(monitor["height"])
+x = round(float(at[0]) + local_x - float(monitor.get("x", 0)))
+y = round(float(at[1]) + local_y - float(monitor.get("y", 0)))
+if not (0 <= x < width and 0 <= y < height):
+    raise SystemExit(
+        f"editor pointer target lies outside the focused output: "
+        f"point={x},{y} extent={width}x{height}"
+    )
+print(x, y, width, height)
+PY
+)
+read -r x y width height <<<"$geometry"
+printf 'Sending nested compositor pointer click at %s,%s on %sx%s\n' \
+  "$x" "$y" "$width" "$height"
+"$HELPER" "$x" "$y" "$width" "$height"
+
+editor_status=0
+wait "$editor_pid" || editor_status=$?
+editor_pid=''
+cat -- "$editor_log"
+exit "$editor_status"

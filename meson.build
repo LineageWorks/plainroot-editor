@@ -47,6 +47,7 @@ editor_cpp_args = []
 
 large_document_source_files = []
 if get_option('build_large_document_prototype')
+  add_languages('c', native: true)
   if not core_dep.version().version_compare('>=0.10.0')
     error('The large-document editor requires plainroot-core >= 0.10.0')
   endif
@@ -61,6 +62,8 @@ if get_option('build_large_document_prototype')
     'plainroot-render',
     version: '>= 0.16.0',
   )
+  virtual_pointer_wayland_dep = dependency('wayland-client', native: true)
+  virtual_pointer_wayland_scanner = find_program('wayland-scanner')
   large_document_dependencies = [
     core_dep,
     large_document_render_dep,
@@ -68,6 +71,42 @@ if get_option('build_large_document_prototype')
     large_document_icu_dep,
     large_document_icu_uc_dep,
   ]
+  virtual_pointer_protocol = files(
+    'tests/protocols/wlr-virtual-pointer-unstable-v1.xml',
+  )
+  virtual_pointer_protocol_header = custom_target(
+    'plainroot-editor-wlr-virtual-pointer-header',
+    input: virtual_pointer_protocol,
+    output: 'wlr-virtual-pointer-unstable-v1-client-protocol.h',
+    command: [
+      virtual_pointer_wayland_scanner,
+      'client-header',
+      '@INPUT@',
+      '@OUTPUT@',
+    ],
+  )
+  virtual_pointer_protocol_code = custom_target(
+    'plainroot-editor-wlr-virtual-pointer-code',
+    input: virtual_pointer_protocol,
+    output: 'wlr-virtual-pointer-unstable-v1-protocol.c',
+    command: [
+      virtual_pointer_wayland_scanner,
+      'private-code',
+      '@INPUT@',
+      '@OUTPUT@',
+    ],
+  )
+  executable(
+    'plainroot-editor-virtual-pointer',
+    [
+      'tests/virtual_pointer_client.cpp',
+      virtual_pointer_protocol_header,
+      virtual_pointer_protocol_code,
+    ],
+    dependencies: [virtual_pointer_wayland_dep],
+    native: true,
+    install: false,
+  )
   large_document_paragraph_summary_test = executable(
     'plainroot-editor-large-document-paragraph-summary-test',
     [
