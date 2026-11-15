@@ -176,7 +176,10 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
           opened->profile_line_window_action_started_monotonic_ns) /
       1'000'000.0;
   const char* input_kind =
-      opened->profile_line_window_presentation_step == "source-bidi-refined"
+      opened->profile_line_window_compositor_key_input &&
+              opened->profile_line_window_presentation_step == "next-window"
+          ? "compositor-routed-key"
+          : opened->profile_line_window_presentation_step == "source-bidi-refined"
           ? "source-bidi-ui-sync"
           : opened->profile_line_window_presentation_step == "slider-seek"
               ? (prototype::large_document_profile_line_windows_seek_pointer_input()

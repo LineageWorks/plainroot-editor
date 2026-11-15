@@ -101,11 +101,14 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
       prototype::large_document_profile_line_windows_wait_for_index();
   destination->profile_line_window_require_presentations =
       prototype::large_document_profile_line_windows_presentations();
+  destination->profile_line_window_compositor_key_input =
+      prototype::large_document_profile_line_windows_compositor_key_input();
   destination->profile_line_window_presentation_waiting = false;
   destination->profile_line_window_presentation_complete = false;
   destination->profile_line_window_provisional_presented = false;
   destination->profile_line_window_presentation_baseline = 0;
   destination->profile_line_window_action_started_monotonic_ns = 0;
+  destination->profile_line_window_compositor_key = 0;
   destination->profile_line_window_source_bidi_summary_installed = false;
   destination->profile_line_window_pointer_caret_dispatched = false;
   destination->profile_line_window_pointer_caret_external_ready_reported =

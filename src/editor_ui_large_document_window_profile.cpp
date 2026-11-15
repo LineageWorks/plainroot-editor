@@ -640,6 +640,22 @@ void EditorUi::update_large_document_line_window_profile(
                  "op=line-window-key-profile navigation=next-window "
                  "physical_key=%s boundary_rtl=%u\n",
                  boundary_rtl ? "left" : "right", boundary_rtl ? 1U : 0U);
+    if (opened.profile_line_window_compositor_key_input) {
+      if (plainroot_ui_widget_accessibility_perform_action_v1(
+              text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS) !=
+          PLAINROOT_UI_RESULT_OK) {
+        fail("compositor_key_focus_failed");
+        return;
+      }
+      opened.profile_line_window_compositor_key = next_window_key;
+      opened.profile_line_window_phase = Phase::waiting_for_compositor_key;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-compositor-key-ready "
+                   "action=next-window key=%s boundary_rtl=%u\n",
+                   boundary_rtl ? "left" : "right", boundary_rtl ? 1U : 0U);
+      return;
+    }
     begin_action();
     if (!send_key(next_window_key, 0) || !session.viewport_pending()) {
       fail("forward_key_did_not_request_next_window");
@@ -648,6 +664,9 @@ void EditorUi::update_large_document_line_window_profile(
     opened.profile_line_window_phase = Phase::waiting_for_next_window;
     return;
   }
+
+  case Phase::waiting_for_compositor_key:
+    return;
 
   case Phase::waiting_for_next_window: {
     if (session.viewport_pending())

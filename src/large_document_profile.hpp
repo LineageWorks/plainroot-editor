@@ -92,6 +92,13 @@ inline bool large_document_profile_line_windows_presentations() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_line_windows_compositor_key_input() {
+  if (!large_document_profile_line_windows()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_KEY_INPUT");
+  return value != nullptr && std::string_view(value) == "compositor";
+}
+
 inline bool large_document_profile_line_windows_require_source_bidi() {
   if (!large_document_profile_line_windows())
     return false;

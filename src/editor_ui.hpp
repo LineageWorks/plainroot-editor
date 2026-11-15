@@ -38,6 +38,7 @@ enum class LargeHistoryProfilePhase { edit, undo, redo };
 enum class LargeLineWindowProfilePhase {
   waiting_for_placeholder,
   waiting_for_first_window,
+  waiting_for_compositor_key,
   waiting_for_next_window,
   waiting_for_previous_window,
   waiting_for_edit,
@@ -203,6 +204,7 @@ class EditorUi final {
     LargeLineWindowProfilePhase profile_line_window_phase =
         LargeLineWindowProfilePhase::waiting_for_placeholder;
     std::size_t profile_line_window_row_start = 0;
+    std::uint32_t profile_line_window_compositor_key = 0;
     std::size_t profile_line_window_expected_cursor = 0;
     std::uint64_t profile_line_window_next_window_document_offset = 0;
     std::uint64_t profile_line_window_expected_insert_offset = 0;
@@ -210,6 +212,7 @@ class EditorUi final {
     bool profile_line_window_require_source_bidi = false;
     bool profile_line_window_wait_for_index = false;
     bool profile_line_window_require_presentations = false;
+    bool profile_line_window_compositor_key_input = false;
     bool profile_line_window_presentation_waiting = false;
     bool profile_line_window_presentation_complete = false;
     bool profile_line_window_provisional_presented = false;

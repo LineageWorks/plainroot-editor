@@ -111,6 +111,44 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
                    event->x, event->y);
     }
   }
+  if (opened != nullptr &&
+      opened->profile_line_window_compositor_key_input &&
+      opened->profile_line_window_phase ==
+          LargeLineWindowProfilePhase::waiting_for_compositor_key &&
+      event->type == PLAINROOT_UI_EVENT_KEY_DOWN) {
+    if (event->key != opened->profile_line_window_compositor_key ||
+        event->modifiers != 0) {
+      *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT_NO_REDRAW;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-compositor-key-ignored "
+                   "key=%u expected_key=%u modifiers=%u\n",
+                   event->key, opened->profile_line_window_compositor_key,
+                   event->modifiers);
+      return PLAINROOT_UI_RESULT_OK;
+    }
+    opened->profile_line_window_action_started_at =
+        prototype::LargeDocumentProfileClock::now();
+    opened->profile_line_window_action_started_monotonic_ns =
+        prototype::large_document_profile_monotonic_ns();
+    opened->profile_line_window_presentation_baseline =
+        opened->profile_line_window_require_presentations &&
+                self->window_ != nullptr
+            ? plainroot_toolkit_window_last_frame_sequence_v1(self->window_)
+            : 0;
+    opened->profile_line_window_phase =
+        LargeLineWindowProfilePhase::waiting_for_next_window;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-compositor-key-received "
+                 "key=%u action_started_ns=%llu "
+                 "baseline_frame_sequence=%llu\n",
+                 event->key,
+                 static_cast<unsigned long long>(
+                     opened->profile_line_window_action_started_monotonic_ns),
+                 static_cast<unsigned long long>(
+                     opened->profile_line_window_presentation_baseline));
+  }
   if (self->active_open_document_ != nullptr &&
       self->active_open_document_->pending_large_clipboard_fd >= 0) {
     if (event->type == PLAINROOT_UI_EVENT_KEY_DOWN &&
