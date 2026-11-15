@@ -210,6 +210,53 @@ bool test_piece_table_snapshots() {
   return true;
 }
 
+bool test_append_history_retention() {
+  const std::string original = "seed";
+  LargeDocumentPieceTable table(
+      original.size(),
+      [&original](std::uint64_t offset, std::span<char> output,
+                  std::size_t *bytes_read, std::int32_t *) {
+        if (bytes_read == nullptr || offset > original.size())
+          return plainroot::editor::prototype::SourceError::out_of_range;
+        const std::size_t count = std::min<std::size_t>(
+            output.size(), original.size() - static_cast<std::size_t>(offset));
+        std::memcpy(output.data(), original.data() + offset, count);
+        *bytes_read = count;
+        return plainroot::editor::prototype::SourceError::none;
+      });
+
+  constexpr std::size_t edit_count = 1000;
+  for (std::size_t edit = 0; edit < edit_count; ++edit) {
+    const auto inserted = table.replace(table.size_bytes(), 0, "x",
+                                        table.revision());
+    if (!check(inserted.result == EditResult::applied && inserted.undoable,
+               "An append edit was rejected or not recorded in history"))
+      return false;
+  }
+  if (!check(table.undo_count() == edit_count,
+             "Append edits consumed history budget through empty removals"))
+    return false;
+
+  for (std::size_t edit = 0; edit < edit_count; ++edit) {
+    const auto undone = table.undo(table.revision());
+    if (!check(undone.result == EditResult::applied,
+               "An append edit could not be undone"))
+      return false;
+  }
+  if (!check(read_table(table) == original,
+             "Undoing appended edits did not restore the source"))
+    return false;
+
+  for (std::size_t edit = 0; edit < edit_count; ++edit) {
+    const auto redone = table.redo(table.revision());
+    if (!check(redone.result == EditResult::applied,
+               "An append edit could not be redone"))
+      return false;
+  }
+  return check(read_table(table) == original + std::string(edit_count, 'x'),
+               "Redoing appended edits did not restore the edited text");
+}
+
 bool test_async_chunk_boundary(const std::filesystem::path &build_dir) {
   const auto source_path = build_dir / "large-document-replace-all.txt";
   const auto replaced_path = build_dir / "large-document-replace-all-saved.txt";
@@ -443,7 +490,7 @@ int main(int argc, char **argv) {
                  "[--256m-profile]\n";
     return 2;
   }
-  if (!test_piece_table_snapshots() ||
+  if (!test_piece_table_snapshots() || !test_append_history_retention() ||
       !test_async_chunk_boundary(std::filesystem::path(argv[1])))
     return 1;
   std::cout << "large-document atomic Replace All contract passed\n";

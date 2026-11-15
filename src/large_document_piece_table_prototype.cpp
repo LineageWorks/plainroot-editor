@@ -371,7 +371,6 @@ SourceError LargeDocumentPieceTable::build_splice(
   result->clear();
   const std::uint64_t remove_end = offset + remove_bytes;
   try {
-    removed->reserve(pieces_.size() + 1);
     result->reserve(pieces_.size() + replacement.size() + 2);
     std::vector<Piece> before;
     std::vector<Piece> after;
