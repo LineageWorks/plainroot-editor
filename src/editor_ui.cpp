@@ -22,6 +22,43 @@ void set_error(std::string* error, const char* message) {
   if (error != nullptr) *error = message;
 }
 
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+std::shared_ptr<plainroot_render_text_context> create_shaping_context(
+    const plainroot_toolkit_font_set* fonts) {
+  if (fonts == nullptr)
+    return {};
+  try {
+    std::vector<plainroot_render_text_font_source_v1> sources;
+    const std::size_t face_count =
+        plainroot_toolkit_font_set_face_count(fonts);
+    sources.reserve(face_count);
+    for (std::size_t index = 0; index < face_count; ++index) {
+      plainroot_toolkit_font_face_info_v1 face{};
+      face.struct_size = sizeof(face);
+      if (!plainroot_toolkit_font_set_face_v1(fonts, index, &face))
+        return {};
+      plainroot_render_text_font_source_v1 source{};
+      source.struct_size = sizeof(source);
+      source.font_data = face.font_data;
+      source.font_data_size = face.font_data_size;
+      source.face_index = face.face_index;
+      sources.push_back(source);
+    }
+    plainroot_render_text_context_options_v3 options{};
+    options.struct_size = sizeof(options);
+    options.fonts = sources.data();
+    options.font_count = sources.size();
+    auto* context = plainroot_render_text_context_create_v3(&options);
+    return context == nullptr
+               ? std::shared_ptr<plainroot_render_text_context>{}
+               : std::shared_ptr<plainroot_render_text_context>(
+                     context, plainroot_render_text_context_destroy);
+  } catch (...) {
+    return {};
+  }
+}
+#endif
+
 }  // namespace
 
 EditorUi::~EditorUi() {
@@ -104,8 +141,21 @@ bool EditorUi::initialize(const std::string& font_path,
     return false;
   }
   context_ = plainroot_toolkit_ui_context_create_with_fonts_v1(fonts, &v5);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  large_document_shaping_context_ = create_shaping_context(fonts);
+  large_document_shaping_language_ =
+      language_tag != nullptr && language_tag[0] != '\0' ? language_tag : "und";
+#endif
   plainroot_toolkit_font_set_destroy(fonts);
-  if (context_ == nullptr) {
+  if (context_ == nullptr
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+      || large_document_shaping_context_ == nullptr
+#endif
+  ) {
+    if (context_ != nullptr) {
+      plainroot_ui_context_destroy(context_);
+      context_ = nullptr;
+    }
     set_error(error, _("Unable to create the editor interface."));
     return false;
   }

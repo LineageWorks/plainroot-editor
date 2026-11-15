@@ -38,7 +38,7 @@ struct RenderLayoutDeleter final {
 };
 
 using RenderContext =
-    std::unique_ptr<plainroot_render_text_context, RenderContextDeleter>;
+    std::shared_ptr<plainroot_render_text_context>;
 using RenderLayout =
     std::unique_ptr<plainroot_render_text_layout, RenderLayoutDeleter>;
 
@@ -79,7 +79,8 @@ RenderContext create_render_context(const std::vector<char> &font_bytes) {
   options.struct_size = sizeof(options);
   options.font_data = font_bytes.data();
   options.font_data_size = font_bytes.size();
-  return RenderContext(plainroot_render_text_context_create_v1(&options));
+  return RenderContext(plainroot_render_text_context_create_v1(&options),
+                       RenderContextDeleter{});
 }
 
 bool write_fixture(const std::filesystem::path &path,
@@ -270,7 +271,9 @@ bool run_case(const std::filesystem::path &path,
                     std::istreambuf_iterator<char>());
   }
 
-  LargeDocumentSource source(path.string());
+  LargeDocumentSource source(
+      path.string(), nullptr, nullptr,
+      LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, context, "ar");
   if (!check(source.start(), "starts the file-backed source") ||
       !check(source.wait_for_index(15s) && source.progress().index_complete,
              combining_fixture ? "indexes the continuous combining paragraph"

@@ -15,6 +15,7 @@
 #include <plainroot/ui/tree.h>
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
 #include <plainroot/ui/widgets.h>
+#include <plainroot/render/text.h>
 #endif
 
 #include <atomic>
@@ -487,6 +488,11 @@ class EditorUi final {
   void go_to_line();
 
   Document* document_ = nullptr;
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  std::shared_ptr<plainroot_render_text_context>
+      large_document_shaping_context_;
+  std::string large_document_shaping_language_ = "und";
+#endif
   std::vector<std::unique_ptr<OpenDocument>> open_documents_;
   OpenDocument* active_open_document_ = nullptr;
   std::uint64_t next_open_document_id_ = 1;

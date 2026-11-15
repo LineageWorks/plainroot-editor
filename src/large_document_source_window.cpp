@@ -1,5 +1,6 @@
 #include "large_document_grapheme.hpp"
 #include "large_document_piece_table_prototype.hpp"
+#include "large_document_shaping_window.hpp"
 #include "large_document_source_prototype.hpp"
 
 #include <algorithm>
@@ -298,6 +299,22 @@ SourceError LargeDocumentSource::read_line_window(
             std::numeric_limits<std::uint64_t>::max() - kWindowBytes)
       return SourceError::io_error;
     end_in_segment = window_end;
+  }
+  if (shaping_context_ != nullptr) {
+    const std::uint32_t paragraph_direction =
+        paragraph_summary != nullptr &&
+                paragraph_summary->base_direction == 2
+            ? PLAINROOT_RENDER_TEXT_RTL
+            : PLAINROOT_RENDER_TEXT_LTR;
+    const auto alignment = detail::align_shaping_window(
+        shaping_context_.get(), segment, paragraph_direction,
+        shaping_language_.c_str(), requested_in_segment, kWindowBytes,
+        &start_in_segment, &end_in_segment);
+    if (alignment == detail::ShapingWindowResult::window_too_large)
+      return SourceError::result_too_large;
+    if (alignment != detail::ShapingWindowResult::aligned)
+      return SourceError::out_of_memory;
+    actual_start = segment_offset + start_in_segment;
   }
   if (end_in_segment <= start_in_segment)
     return SourceError::result_too_large;

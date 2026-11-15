@@ -57,10 +57,15 @@ void try_log_memory_profile(std::string_view stage,
 LargeDocumentSession::LargeDocumentSession(std::string path, Wakeup wakeup,
                                            void *wakeup_data,
                                            std::size_t
-                                               bidi_visual_index_limit_bytes)
+                                               bidi_visual_index_limit_bytes,
+                                           std::shared_ptr<
+                                               plainroot_render_text_context>
+                                               shaping_context,
+                                           std::string shaping_language)
     : document_id_(next_document_identity()), source_path_(path),
       source_(std::move(path), wakeup, wakeup_data,
-              bidi_visual_index_limit_bytes) {}
+              bidi_visual_index_limit_bytes, std::move(shaping_context),
+              std::move(shaping_language)) {}
 
 bool LargeDocumentSession::start() {
   if (!source_.start()) return false;

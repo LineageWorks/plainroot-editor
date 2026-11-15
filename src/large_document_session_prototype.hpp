@@ -70,7 +70,9 @@ class LargeDocumentSession final {
   LargeDocumentSession(
       std::string path, Wakeup wakeup, void *wakeup_data,
       std::size_t bidi_visual_index_limit_bytes =
-          LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes);
+          LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes,
+      std::shared_ptr<plainroot_render_text_context> shaping_context = {},
+      std::string shaping_language = "und");
   ~LargeDocumentSession() = default;
   LargeDocumentSession(const LargeDocumentSession &) = delete;
   LargeDocumentSession &operator=(const LargeDocumentSession &) = delete;

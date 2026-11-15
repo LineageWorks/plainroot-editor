@@ -245,7 +245,10 @@ public:
   explicit LargeDocumentSource(std::string path, Wakeup wakeup = nullptr,
                                void *wakeup_data = nullptr,
                                std::size_t bidi_visual_index_limit_bytes =
-                                   kDefaultBidiVisualIndexLimitBytes);
+                                   kDefaultBidiVisualIndexLimitBytes,
+                               std::shared_ptr<plainroot_render_text_context>
+                                   shaping_context = {},
+                               std::string shaping_language = "und");
   ~LargeDocumentSource();
 
   LargeDocumentSource(const LargeDocumentSource &) = delete;
@@ -469,6 +472,8 @@ private:
   void notify_wakeup();
 
   const std::string path_;
+  std::shared_ptr<plainroot_render_text_context> shaping_context_;
+  const std::string shaping_language_;
   Wakeup wakeup_ = nullptr;
   void *wakeup_data_ = nullptr;
   mutable std::mutex mutex_;

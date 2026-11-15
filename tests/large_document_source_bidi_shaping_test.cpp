@@ -1,4 +1,5 @@
 #include "large_document_source_prototype.hpp"
+#include "large_document_shaping_window.hpp"
 
 #include <plainroot/render/render.h>
 #include <plainroot/render/text.h>
@@ -53,8 +54,7 @@ struct CommandListDeleter final {
   }
 };
 
-using RenderContext =
-    std::unique_ptr<plainroot_render_text_context, RenderContextDeleter>;
+using RenderContext = std::shared_ptr<plainroot_render_text_context>;
 using RenderLayout =
     std::unique_ptr<plainroot_render_text_layout, RenderLayoutDeleter>;
 using UiContext = std::unique_ptr<plainroot_ui_context, UiContextDeleter>;
@@ -76,6 +76,41 @@ bool check(bool condition, std::string_view message) {
   if (!condition)
     std::cerr << "FAIL: " << message << '\n';
   return condition;
+}
+
+bool verify_glyph_cluster_window_edges(const RenderContext &context) {
+  constexpr std::string_view text = "office ffi";
+  std::size_t start = 0;
+  std::size_t end = 8;
+  auto result = plainroot::editor::prototype::detail::align_shaping_window(
+      context.get(), text, PLAINROOT_RENDER_TEXT_LTR, "en", 6, 8, &start, &end);
+  if (!check(result == plainroot::editor::prototype::detail::
+                           ShapingWindowResult::aligned &&
+                 start == 0 && end == 7,
+             "trims a window end before a split ffi glyph cluster"))
+    return false;
+
+  start = 8;
+  end = 9;
+  result = plainroot::editor::prototype::detail::align_shaping_window(
+      context.get(), text, PLAINROOT_RENDER_TEXT_LTR, "en", 8, 8, &start, &end);
+  if (!check(result == plainroot::editor::prototype::detail::
+                           ShapingWindowResult::aligned &&
+                 start == 7 && end == text.size(),
+             "expands a window start and end around the complete ffi cluster"))
+    return false;
+
+  constexpr std::string_view tab_text = "office\tffi";
+  start = 8;
+  end = 9;
+  result = plainroot::editor::prototype::detail::align_shaping_window(
+      context.get(), tab_text, PLAINROOT_RENDER_TEXT_LTR, "en", 8, 8, &start,
+      &end);
+  return check(
+      result == plainroot::editor::prototype::detail::ShapingWindowResult::
+                    aligned &&
+          start == 7 && end == tab_text.size(),
+      "aligns glyph clusters around a tab without shaping the control");
 }
 
 struct RemoveFixture final {
@@ -112,7 +147,8 @@ RenderContext create_render_context(const std::vector<char> &font_bytes) {
   options.struct_size = sizeof(options);
   options.font_data = font_bytes.data();
   options.font_data_size = font_bytes.size();
-  return RenderContext(plainroot_render_text_context_create_v1(&options));
+  return RenderContext(plainroot_render_text_context_create_v1(&options),
+                       RenderContextDeleter{});
 }
 
 bool write_fixture(const std::filesystem::path &path) {
@@ -121,9 +157,9 @@ bool write_fixture(const std::filesystem::path &path) {
   constexpr std::string_view mixed_script_unit =
       "\xd8\xa8\xd9\x91"  // Arabic beh + shadda
       "\xd7\x91\xd6\xb8"  // Hebrew bet + qamats
-      "office ffi"
+      "(office ffi)"
       "\xf0\x9f\x91\xa9\xe2\x80\x8d\xf0\x9f\x92\xbb"  // woman technologist
-      "   ";
+      " ";
   static_assert(mixed_script_unit.size() == 32);
   const std::size_t content_bytes =
       requested_bytes - requested_bytes % mixed_script_unit.size();
@@ -489,8 +525,13 @@ bool layout_matches_full_paragraph(const ViewLine &line,
       plainroot_render_text_layout_glyph_count(window.get());
   if (!check(!expected_glyphs.empty() &&
                  expected_glyphs.size() == actual_glyph_count,
-             "full and source-window layouts contain the same visible glyphs"))
+             "full and source-window layouts contain the same visible glyphs")) {
+    std::cerr << "  window offset=" << line.window_offset
+              << " bytes=" << line.utf8.size()
+              << " expected glyphs=" << expected_glyphs.size()
+              << " actual glyphs=" << actual_glyph_count << '\n';
     return false;
+  }
 
   std::vector<std::size_t> logical_run_order(
       line.source_bidi_visual_runs.size());
@@ -666,6 +707,7 @@ int main(int argc, char **argv) {
   const RenderContext context = create_render_context(font);
   if (!check(static_cast<bool>(context), "creates the text render context"))
     return 1;
+  if (!verify_glyph_cluster_window_edges(context)) return 1;
 
   std::string document;
   {
@@ -681,7 +723,9 @@ int main(int argc, char **argv) {
              "shapes the complete mixed-direction reference paragraph"))
     return 1;
 
-  LargeDocumentSource source(path.string());
+  LargeDocumentSource source(
+      path.string(), nullptr, nullptr,
+      LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, context, "ar");
   if (!check(source.start(), "starts the file-backed source") ||
       !check(source.wait_for_index(15s) && source.progress().index_complete,
              "indexes the oversized mixed-script paragraph"))
@@ -744,10 +788,58 @@ int main(int argc, char **argv) {
     next_window_offset = window_end;
     ++window_count;
   }
+
+  bool targeted_seams_resolved = windows_resolved;
+  const auto verify_targeted_seam = [&](std::string_view label,
+                                        std::string_view token,
+                                        std::size_t request_delta,
+                                        std::size_t expected_start_delta) {
+    const std::size_t token_start = document.find(token);
+    if (!check(token_start != std::string::npos,
+               std::string(label) + " occurs in the fixture"))
+      return false;
+
+    const std::size_t requested_offset = token_start + request_delta;
+    ViewLine line;
+    if (!check(await_source_window(source, requested_offset, &line),
+               std::string(label) + " resolves at a targeted source offset"))
+      return false;
+
+    std::cerr << "Checking " << label << " at source byte "
+              << requested_offset << " (window starts " << line.window_offset
+              << ")\n";
+
+    if (!check(line.window_offset == token_start + expected_start_delta,
+               std::string(label) + " starts at the expected glyph-cluster edge") ||
+        !check(requested_offset >= line.window_offset &&
+                   requested_offset < line.window_offset + line.utf8.size(),
+               std::string(label) + " target remains inside its source window"))
+      return false;
+
+    return layout_matches_full_paragraph(line, context.get(), full.get(), font) &&
+           check(true, std::string(label) +
+                           " glyphs, caret stops, and pointer hits match the full paragraph");
+  };
+
+  if (targeted_seams_resolved) {
+    targeted_seams_resolved =
+        verify_targeted_seam("Arabic base-plus-mark cluster",
+                             "\xd8\xa8\xd9\x91", 3, 0) &&
+        verify_targeted_seam("Hebrew base-plus-mark cluster",
+                             "\xd7\x91\xd6\xb8", 3, 0) &&
+        verify_targeted_seam("emoji ZWJ cluster",
+                             "\xf0\x9f\x91\xa9\xe2\x80\x8d"
+                             "\xf0\x9f\x92\xbb",
+                             5, 0) &&
+        verify_targeted_seam("Latin ffi ligature context", "ffi", 2, 0) &&
+        verify_targeted_seam("paired-bracket context", "(office ffi)", 1, 1);
+  }
+
   source.stop();
-  if (!check(windows_resolved && next_window_offset == document.size() &&
+  if (!check(targeted_seams_resolved &&
+                 next_window_offset == document.size() &&
                  window_count >= 2,
-             "shapes every mixed-script window across the oversized line"))
+             "shapes sequential and targeted mixed-script windows across the oversized line"))
     return 1;
   return 0;
 }

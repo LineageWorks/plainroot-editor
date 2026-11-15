@@ -1,0 +1,164 @@
+#include "large_document_shaping_window.hpp"
+
+#include <algorithm>
+#include <limits>
+#include <memory>
+#include <vector>
+
+#include <unicode/utf8.h>
+
+namespace plainroot::editor::prototype::detail {
+namespace {
+
+struct LayoutDeleter final {
+  void operator()(plainroot_render_text_layout *layout) const {
+    plainroot_render_text_layout_destroy(layout);
+  }
+};
+
+using Layout = std::unique_ptr<plainroot_render_text_layout, LayoutDeleter>;
+
+bool renderable_codepoint(UChar32 codepoint) {
+  return codepoint >= 0x20 && !(codepoint >= 0x7f && codepoint <= 0x9f) &&
+         codepoint != 0x2028 && codepoint != 0x2029;
+}
+
+bool append_run_boundaries(const plainroot_render_text_context *context,
+                           std::string_view text, std::size_t run_start,
+                           std::size_t run_end,
+                           std::uint32_t paragraph_direction,
+                           const char *language,
+                           std::vector<std::size_t> *boundaries) {
+  if (boundaries == nullptr || run_start > run_end || run_end > text.size())
+    return false;
+  if (run_start == run_end)
+    return true;
+  if (run_end - run_start > UINT32_MAX)
+    return false;
+
+  plainroot_render_text_layout_options_v2 options{};
+  options.struct_size = sizeof(options);
+  options.base.struct_size = sizeof(options.base);
+  options.base.utf8 = text.data() + run_start;
+  options.base.utf8_length = static_cast<std::uint32_t>(run_end - run_start);
+  options.base.font_size = 16.0F;
+  options.base.direction = paragraph_direction;
+  options.base.language =
+      language != nullptr && language[0] != '\0' ? language : "und";
+  options.font_weight = 400.0F;
+  Layout layout(plainroot_render_text_layout_create_v2(context, &options));
+  if (layout == nullptr)
+    return false;
+
+  try {
+    boundaries->push_back(run_start);
+    boundaries->push_back(run_end);
+    for (std::size_t index = 0;
+         index < plainroot_render_text_layout_glyph_count(layout.get());
+         ++index) {
+      plainroot_render_text_glyph_v1 glyph{};
+      glyph.struct_size = sizeof(glyph);
+      if (!plainroot_render_text_layout_glyph_v1(layout.get(), index, &glyph) ||
+          glyph.cluster > run_end - run_start)
+        return false;
+      boundaries->push_back(run_start + glyph.cluster);
+    }
+  } catch (...) {
+    return false;
+  }
+  return true;
+}
+
+std::size_t boundary_before(const std::vector<std::size_t> &boundaries,
+                            std::size_t offset) {
+  const auto after =
+      std::upper_bound(boundaries.begin(), boundaries.end(), offset);
+  return after == boundaries.begin() ? 0 : *std::prev(after);
+}
+
+std::size_t boundary_after(const std::vector<std::size_t> &boundaries,
+                           std::size_t offset) {
+  const auto at_or_after =
+      std::lower_bound(boundaries.begin(), boundaries.end(), offset);
+  return at_or_after == boundaries.end() ? boundaries.back() : *at_or_after;
+}
+
+} // namespace
+
+ShapingWindowResult
+align_shaping_window(const plainroot_render_text_context *context,
+                     std::string_view text, std::uint32_t paragraph_direction,
+                     const char *language, std::size_t requested_offset,
+                     std::size_t maximum_window_bytes,
+                     std::size_t *window_start, std::size_t *window_end) {
+  if (context == nullptr || text.empty() || window_start == nullptr ||
+      window_end == nullptr ||
+      text.size() > static_cast<std::size_t>(INT32_MAX) ||
+      requested_offset >= text.size() || maximum_window_bytes == 0 ||
+      *window_start > requested_offset || *window_end <= requested_offset ||
+      *window_end > text.size() ||
+      (paragraph_direction != PLAINROOT_RENDER_TEXT_LTR &&
+       paragraph_direction != PLAINROOT_RENDER_TEXT_RTL))
+    return ShapingWindowResult::layout_failed;
+
+  try {
+    std::vector<std::size_t> boundaries;
+    boundaries.push_back(0);
+
+    const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
+    const auto length = static_cast<std::int32_t>(text.size());
+    std::int32_t cursor = 0;
+    std::size_t run_start = 0;
+    while (cursor < length) {
+      const std::int32_t codepoint_start = cursor;
+      UChar32 codepoint = 0;
+      U8_NEXT(bytes, cursor, length, codepoint);
+      if (codepoint < 0)
+        return ShapingWindowResult::layout_failed;
+      if (renderable_codepoint(codepoint))
+        continue;
+
+      const std::size_t control_start =
+          static_cast<std::size_t>(codepoint_start);
+      const std::size_t control_end = static_cast<std::size_t>(cursor);
+      if (!append_run_boundaries(context, text, run_start, control_start,
+                                 paragraph_direction, language, &boundaries))
+        return ShapingWindowResult::layout_failed;
+      boundaries.push_back(control_start);
+      boundaries.push_back(control_end);
+      run_start = control_end;
+    }
+    if (!append_run_boundaries(context, text, run_start, text.size(),
+                               paragraph_direction, language, &boundaries))
+      return ShapingWindowResult::layout_failed;
+
+    boundaries.push_back(text.size());
+    std::sort(boundaries.begin(), boundaries.end());
+    boundaries.erase(std::unique(boundaries.begin(), boundaries.end()),
+                     boundaries.end());
+
+    std::size_t start = boundary_before(boundaries, *window_start);
+    std::size_t end = boundary_before(boundaries, *window_end);
+    if (end <= requested_offset)
+      end = boundary_after(boundaries, requested_offset);
+    if (start > requested_offset || end <= requested_offset || end <= start)
+      return ShapingWindowResult::window_too_large;
+
+    if (end - start > maximum_window_bytes) {
+      const std::size_t end_limit = start + maximum_window_bytes;
+      end = boundary_before(boundaries, end_limit);
+      if (end <= requested_offset)
+        end = boundary_after(boundaries, requested_offset);
+      if (end - start > maximum_window_bytes)
+        return ShapingWindowResult::window_too_large;
+    }
+
+    *window_start = start;
+    *window_end = end;
+    return ShapingWindowResult::aligned;
+  } catch (...) {
+    return ShapingWindowResult::layout_failed;
+  }
+}
+
+} // namespace plainroot::editor::prototype::detail

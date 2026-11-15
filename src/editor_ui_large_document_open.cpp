@@ -32,7 +32,9 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   std::unique_ptr<prototype::LargeDocumentSession> session;
   try {
     session = std::make_unique<prototype::LargeDocumentSession>(
-        path, filesystem_wakeup, this);
+        path, filesystem_wakeup, this,
+        prototype::LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes,
+        large_document_shaping_context_, large_document_shaping_language_);
   } catch (...) {
     set_status(_("Unable to display the document."));
     return true;
