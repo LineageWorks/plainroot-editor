@@ -210,6 +210,38 @@ bool test_piece_table_snapshots() {
   return true;
 }
 
+bool test_indexed_full_document_replace_skips_old_content_scan() {
+  const std::string original = "first\nsecond\r\nthird";
+  const std::string replacement = "new\r\nrow\nlast\r\n";
+  std::uint64_t original_bytes_read = 0;
+  LargeDocumentPieceTable table(
+      original.size(),
+      [&original, &original_bytes_read](std::uint64_t offset,
+                                        std::span<char> output,
+                                        std::size_t *bytes_read,
+                                        std::int32_t *) {
+        if (bytes_read == nullptr || offset > original.size())
+          return plainroot::editor::prototype::SourceError::out_of_range;
+        const std::size_t count = std::min<std::size_t>(
+            output.size(), original.size() - static_cast<std::size_t>(offset));
+        std::memcpy(output.data(), original.data() + offset, count);
+        *bytes_read = count;
+        original_bytes_read += count;
+        return plainroot::editor::prototype::SourceError::none;
+      });
+  table.set_line_count(3);
+  const auto replaced = table.replace(0, original.size(), replacement, 1);
+  if (!check(replaced.result == EditResult::applied &&
+                 table.line_count_exact() && table.line_count() == 4 &&
+                 original_bytes_read == 0,
+             "indexed whole-document replacement scanned old content or "
+             "miscounted CRLF/CR/LF lines"))
+    return false;
+  return check(read_table(table) == replacement && original_bytes_read == 0,
+               "indexed whole-document replacement did not preserve bytes "
+               "without rereading the original");
+}
+
 bool test_append_history_retention() {
   const std::string original = "seed";
   LargeDocumentPieceTable table(
@@ -590,7 +622,9 @@ int main(int argc, char **argv) {
                  "[--256m-profile]\n";
     return 2;
   }
-  if (!test_piece_table_snapshots() || !test_append_history_retention() ||
+  if (!test_piece_table_snapshots() ||
+      !test_indexed_full_document_replace_skips_old_content_scan() ||
+      !test_append_history_retention() ||
       !test_mixed_history_retention_on_large_source() ||
       !test_async_chunk_boundary(std::filesystem::path(argv[1])))
     return 1;

@@ -419,6 +419,8 @@ EditResult LargeDocumentPieceTable::line_count_after(
   const std::uint64_t removed_end = offset + remove_bytes;
   const std::uint64_t context_end =
       removed_end == size_bytes_ ? size_bytes_ : removed_end + 1;
+  const bool replacing_indexed_document =
+      offset == 0 && remove_bytes == size_bytes_ && line_count_exact_;
   struct BreakCounter final {
     std::uint64_t breaks = 0;
     bool pending_cr = false;
@@ -470,9 +472,13 @@ EditResult LargeDocumentPieceTable::line_count_after(
 
   BreakCounter old_counter;
   BreakCounter new_counter;
-  const EditResult old_count_result = count_current_range(
-      context_start, context_end - context_start, &old_counter);
-  if (old_count_result != EditResult::applied) return old_count_result;
+  if (replacing_indexed_document) {
+    old_counter.breaks = line_count_ - 1;
+  } else {
+    const EditResult old_count_result = count_current_range(
+        context_start, context_end - context_start, &old_counter);
+    if (old_count_result != EditResult::applied) return old_count_result;
+  }
 
   const std::uint64_t left_bytes = offset - context_start;
   const std::uint64_t right_bytes = context_end - removed_end;
