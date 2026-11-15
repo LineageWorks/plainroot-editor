@@ -127,7 +127,10 @@ void EditorUi::dispatch_large_document_completions() {
                                     : static_cast<unsigned char>(viewport[0]);
         std::fprintf(stderr,
                      "plainroot-editor-large-profile op=viewport-content "
-                     "bytes=%zu newlines=%zu first_byte=%u\n",
+                     "monotonic_ns=%llu bytes=%zu newlines=%zu "
+                     "first_byte=%u\n",
+                     static_cast<unsigned long long>(
+                         prototype::large_document_profile_monotonic_ns()),
                      viewport.size(), newline_count, first_byte);
       }
       if (!update.preserve_optimistic_edit) update_status_position();
