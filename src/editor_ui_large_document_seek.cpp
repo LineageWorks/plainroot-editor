@@ -71,6 +71,38 @@ plainroot_ui_result_v1 EditorUi::large_document_line_seek_input(
     return PLAINROOT_UI_RESULT_OK;
   }
 
+  if (opened->profile_line_window_phase ==
+          LargeLineWindowProfilePhase::waiting_for_slider_pointer &&
+      prototype::
+          large_document_profile_line_windows_seek_compositor_input()) {
+    if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN &&
+        !opened->profile_line_window_slider_pointer_down) {
+      opened->profile_line_window_slider_pointer_down = true;
+      opened->profile_line_window_action_started_at =
+          prototype::LargeDocumentProfileClock::now();
+      opened->profile_line_window_action_started_monotonic_ns =
+          prototype::large_document_profile_monotonic_ns();
+      opened->profile_line_window_presentation_baseline =
+          opened->profile_line_window_require_presentations &&
+                  self->window_ != nullptr
+              ? plainroot_toolkit_window_last_frame_sequence_v1(self->window_)
+              : 0;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-slider-profile "
+                   "compositor-pointer-down x=%.2f y=%.2f\n",
+                   event->x, event->y);
+    } else if (event->type == PLAINROOT_UI_EVENT_POINTER_UP &&
+               opened->profile_line_window_slider_pointer_down) {
+      opened->profile_line_window_slider_pointer_up = true;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-slider-profile "
+                   "compositor-pointer-up x=%.2f y=%.2f\n",
+                   event->x, event->y);
+    }
+  }
+
   const bool seek_in_flight =
       session->viewport_pending() && opened->large_document_line_seek_in_flight;
   if (session->operation_pending() || session->save_pending() ||

@@ -1174,6 +1174,7 @@ void EditorUi::update_large_document_line_window_profile(
   }
 
   case Phase::waiting_for_slider_seek:
+  case Phase::waiting_for_slider_pointer:
   case Phase::waiting_for_pointer_caret:
     update_large_document_line_seek_profile(opened, session);
     return;

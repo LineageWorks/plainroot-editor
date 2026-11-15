@@ -234,7 +234,11 @@ void EditorUi::update_large_document_pointer_caret_profile(
                  local_cursor);
     opened.profile_line_window_action_started_at.reset();
   }
-  complete_large_document_line_seek_profile(opened, session, "pointer");
+  const char *seek_input =
+      prototype::large_document_profile_line_windows_seek_compositor_input()
+          ? "compositor"
+          : "pointer";
+  complete_large_document_line_seek_profile(opened, session, seek_input);
 }
 
 } // namespace plainroot::editor

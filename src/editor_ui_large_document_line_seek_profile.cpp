@@ -72,7 +72,11 @@ void EditorUi::update_large_document_line_seek_profile(
   using Phase = LargeLineWindowProfilePhase;
   const bool pointer_input =
       prototype::large_document_profile_line_windows_seek_pointer_input();
-  const char *input_name = pointer_input ? "pointer" : "keyboard";
+  const bool compositor_pointer_input =
+      prototype::large_document_profile_line_windows_seek_compositor_input();
+  const char *input_name = compositor_pointer_input
+                               ? "compositor"
+                               : pointer_input ? "pointer" : "keyboard";
   const auto fail = [this, &opened, input_name](const char *reason) {
     opened.profile_line_window_phase = Phase::failed;
     std::fprintf(stderr,
@@ -92,6 +96,52 @@ void EditorUi::update_large_document_line_seek_profile(
   if (opened.profile_line_window_phase == Phase::waiting_for_pointer_caret) {
     update_large_document_pointer_caret_profile(opened, session);
     return;
+  }
+
+  if (opened.profile_line_window_phase == Phase::waiting_for_slider_pointer) {
+    if (!opened.profile_line_window_slider_pointer_down ||
+        !opened.profile_line_window_slider_pointer_up)
+      return;
+    uint8_t visible = 0;
+    double changed_value = 0.0;
+    if (!line_seek_slider_state(large_document_line_seek_slider_, &visible,
+                                &changed_value, nullptr) ||
+        visible == 0) {
+      fail("compositor_slider_state_unavailable");
+      return;
+    }
+    prototype::LineWindowSeekInfo info;
+    if (!session.line_window_seek_info(&info) || info.byte_length <= 1) {
+      fail("compositor_slider_seek_info_unavailable");
+      return;
+    }
+    const long double scaled =
+        static_cast<long double>(changed_value) *
+        static_cast<long double>(info.byte_length - 1);
+    const auto changed_offset = static_cast<std::uint64_t>(
+        std::floor(scaled + 0.5L));
+    if (changed_offset <= opened.profile_line_window_seek_previous_window_end ||
+        changed_offset >= info.byte_length) {
+      fail("compositor_slider_did_not_target_remote_window");
+      return;
+    }
+    opened.profile_line_window_seek_requested_offset = changed_offset;
+    opened.profile_line_window_phase = Phase::waiting_for_slider_seek;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-slider-profile input=compositor "
+                 "action=pointer-seek-compositor requested_value=%.9f "
+                 "requested_offset=%llu line=%llu pending=%u completed=%u "
+                 "redraw_deferred=%u\n",
+                 changed_value,
+                 static_cast<unsigned long long>(changed_offset),
+                 static_cast<unsigned long long>(info.line_number),
+                 session.viewport_pending() ? 1U : 0U,
+                 session.viewport_pending() ? 0U : 1U,
+                 session.viewport_pending() &&
+                         opened.large_document_line_seek_in_flight
+                     ? 1U
+                     : 0U);
   }
 
   if (opened.profile_line_window_phase == Phase::waiting_for_index_completion ||
@@ -199,6 +249,50 @@ void EditorUi::update_large_document_line_seek_profile(
     opened.profile_line_window_seek_document_base =
         selection.cursor - info.cursor_offset;
     opened.profile_line_window_seek_previous_window_end = window_end;
+    if (compositor_pointer_input) {
+      if (window_ == nullptr || context_ == nullptr) {
+        fail("slider_pointer_layout_unavailable");
+        return;
+      }
+      plainroot_ui_rect_v1 content_bounds{};
+      content_bounds.struct_size = sizeof(content_bounds);
+      if (plainroot_toolkit_window_get_content_bounds_v1(
+              window_, &content_bounds) != PLAINROOT_TOOLKIT_RESULT_OK ||
+          content_bounds.width <= 0.0F || content_bounds.height <= 0.0F ||
+          plainroot_ui_context_layout_v1(context_, &content_bounds) !=
+              PLAINROOT_UI_RESULT_OK) {
+        fail("slider_pointer_layout_unavailable");
+        return;
+      }
+      plainroot_ui_rect_v1 bounds{};
+      bounds.struct_size = sizeof(bounds);
+      if (plainroot_ui_widget_bounds_v1(large_document_line_seek_slider_,
+                                        &bounds) != PLAINROOT_UI_RESULT_OK ||
+          !std::isfinite(bounds.x) || !std::isfinite(bounds.y) ||
+          !std::isfinite(bounds.width) || !std::isfinite(bounds.height) ||
+          bounds.width <= 14.0F || bounds.height <= 0.0F) {
+        fail("slider_pointer_bounds_unavailable");
+        return;
+      }
+      opened.profile_line_window_slider_pointer_down = false;
+      opened.profile_line_window_slider_pointer_up = false;
+      opened.profile_line_window_phase = Phase::waiting_for_slider_pointer;
+      const float pointer_x =
+          bounds.x + 7.0F + static_cast<float>(requested_value) *
+                                  (bounds.width - 14.0F);
+      const float pointer_y = bounds.y + bounds.height * 0.5F;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-slider-profile "
+                   "compositor-slider-pointer-ready local_x=%.2f "
+                   "local_y=%.2f bounds_x=%.2f bounds_y=%.2f "
+                   "bounds_width=%.2f bounds_height=%.2f "
+                   "requested_value=%.9f requested_offset=%llu\n",
+                   pointer_x, pointer_y, bounds.x, bounds.y, bounds.width,
+                   bounds.height, requested_value,
+                   static_cast<unsigned long long>(requested_offset));
+      return;
+    }
     opened.profile_line_window_action_started_at =
         prototype::LargeDocumentProfileClock::now();
     opened.profile_line_window_action_started_monotonic_ns =

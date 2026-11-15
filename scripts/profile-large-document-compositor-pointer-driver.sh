@@ -89,31 +89,42 @@ editor_pid=$!
 if [[ -n "$profile_target_pid_file" ]]; then
   printf '%s\n' "$editor_pid" >"$profile_target_pid_file"
 fi
-ready=0
-for ((attempt = 0; attempt < TIMEOUT_SECONDS * 10; ++attempt)); do
-  if rg -q -F 'compositor-pointer-ready' "$editor_log"; then
-    ready=1
-    break
-  fi
-  if ! kill -0 "$editor_pid" 2>/dev/null; then
+wait_for_ready_line() {
+  local marker=$1
+  local ready=0
+  for ((attempt = 0; attempt < TIMEOUT_SECONDS * 10; ++attempt)); do
+    if rg -q -F "$marker" "$editor_log"; then
+      ready=1
+      break
+    fi
+    if ! kill -0 "$editor_pid" 2>/dev/null; then
+      cat -- "$editor_log" >&2
+      printf 'error: editor exited before pointer target %s was ready\n' \
+        "$marker" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+  if ((ready == 0)); then
     cat -- "$editor_log" >&2
-    printf 'error: editor exited before the compositor pointer target was ready\n' >&2
+    printf 'error: timed out waiting for pointer target %s\n' "$marker" >&2
     exit 1
   fi
-  sleep 0.1
-done
-if ((ready == 0)); then
-  cat -- "$editor_log" >&2
-  printf 'error: timed out waiting for the editor pointer target\n' >&2
-  exit 1
-fi
+  rg -m 1 -F "$marker" "$editor_log"
+}
 
-ready_line=$(rg -m 1 -F 'compositor-pointer-ready' "$editor_log")
-client_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients)
-monitor_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j monitors)
-geometry=$(python3 - "$editor_pid" "$ready_line" "$client_json" "$monitor_json" <<'PY'
+send_click_for_target() {
+  local marker=$1
+  local ready_line
+  local client_json
+  local monitor_json
+  local geometry
+  local x y width height
+  ready_line=$(wait_for_ready_line "$marker")
+  client_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients)
+  monitor_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j monitors)
+  geometry=$(python3 - "$editor_pid" "$ready_line" "$client_json" "$monitor_json" <<'PY'
 import json
-import math
 import sys
 
 pid = int(sys.argv[1])
@@ -150,11 +161,11 @@ if not (0 <= x < width and 0 <= y < height):
 print(x, y, width, height)
 PY
 )
-read -r x y width height <<<"$geometry"
-printf 'Sending nested compositor pointer click at %s,%s on %sx%s\n' \
-  "$x" "$y" "$width" "$height"
-if [[ -n "$POINTER_SOCKET" ]]; then
-  python3 - "$pointer_socket_realpath" "$x" "$y" "$width" "$height" <<'PY'
+  read -r x y width height <<<"$geometry"
+  printf 'Sending nested compositor pointer click for %s at %s,%s on %sx%s\n' \
+    "$marker" "$x" "$y" "$width" "$height"
+  if [[ -n "$POINTER_SOCKET" ]]; then
+    python3 - "$pointer_socket_realpath" "$x" "$y" "$width" "$height" <<'PY'
 import socket
 import sys
 
@@ -168,9 +179,15 @@ if response != b"ok\n":
     raise SystemExit(f"error: persistent pointer server rejected the click: {response!r}")
 print(f"virtual pointer click sent at {x},{y} on {width}x{height} output")
 PY
-else
-  "$HELPER" "$x" "$y" "$width" "$height"
+  else
+    "$HELPER" "$x" "$y" "$width" "$height"
+  fi
+}
+
+if [[ "${PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT:-}" == "compositor" ]]; then
+  send_click_for_target 'compositor-slider-pointer-ready'
 fi
+send_click_for_target 'compositor-pointer-ready'
 
 editor_status=0
 wait "$editor_pid" || editor_status=$?

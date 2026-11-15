@@ -240,6 +240,9 @@ void EditorUi::complete_large_document_save_profile(
   const bool passed = profile_waiting && !stats.failed &&
                       stats.pending_samples == 0 && stats.samples >= 2;
   const bool target_passed = stats.p95_ms <= 16.7 && stats.p99_ms <= 33.4;
+  // This record is emitted in pieces while the renderer worker can also log.
+  // Hold stderr's stream lock so another thread cannot split the profile row.
+  flockfile(stderr);
   std::fprintf(stderr,
                "plainroot-editor-large-profile "
                "op=save-event-loop-responsiveness samples=%zu pending=%zu "
@@ -253,6 +256,7 @@ void EditorUi::complete_large_document_save_profile(
     std::fprintf(stderr, "%s%.3f", i == 0 ? "" : ",",
                  stats.sample_delays_ms[i]);
   std::fprintf(stderr, " success=%u\n", passed ? 1U : 0U);
+  funlockfile(stderr);
 
   if (!passed) {
     if (opened != nullptr)

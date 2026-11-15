@@ -61,22 +61,14 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
   exit 2
 fi
-if [[ "$PROFILE_SEEK_INPUT" != keyboard && "$PROFILE_SEEK_INPUT" != pointer ]]; then
-  printf 'error: slider seek input must be keyboard or pointer\n' >&2
+if [[ "$PROFILE_SEEK_INPUT" != keyboard && "$PROFILE_SEEK_INPUT" != pointer &&
+      "$PROFILE_SEEK_INPUT" != compositor ]]; then
+  printf 'error: slider seek input must be keyboard, pointer, or compositor\n' >&2
   exit 2
 fi
 if [[ "$PROFILE_SEEK_CARET_INPUT" != widget &&
       "$PROFILE_SEEK_CARET_INPUT" != compositor ]]; then
   printf 'error: text-area pointer input must be widget or compositor\n' >&2
-  exit 2
-fi
-if [[ "$PROFILE_SEEK" != 1 && "$PROFILE_SEEK_INPUT" != keyboard ]]; then
-  printf 'error: slider seek input can be selected only when slider seeking is enabled\n' >&2
-  exit 2
-fi
-if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor &&
-      ( "$PROFILE_SEEK" != 1 || "$PROFILE_SEEK_INPUT" != pointer ) ]]; then
-  printf 'error: compositor text-area input requires pointer slider seeking\n' >&2
   exit 2
 fi
 if [[ "$PROFILE_KEY_INPUT" != none && "$PROFILE_KEY_INPUT" != compositor ]]; then
@@ -86,6 +78,22 @@ fi
 if [[ "$PROFILE_KEY_INPUT" == compositor &&
       "$EDITOR_LAUNCHER" == "$EDITOR" ]]; then
   printf 'error: compositor key input requires the compositor-key profile launcher\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK" != 1 && "$PROFILE_SEEK_INPUT" != keyboard ]]; then
+  printf 'error: slider seek input can be selected only when slider seeking is enabled\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor &&
+      ( "$PROFILE_SEEK" != 1 ||
+        ( "$PROFILE_SEEK_INPUT" != pointer &&
+          "$PROFILE_SEEK_INPUT" != compositor ) ) ]]; then
+  printf 'error: compositor text-area input requires pointer slider seeking\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_SEEK_INPUT" == compositor &&
+      "$PROFILE_SEEK_CARET_INPUT" != compositor ]]; then
+  printf 'error: compositor slider seeking also requires compositor text-area input\n' >&2
   exit 2
 fi
 if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
@@ -419,7 +427,8 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
     fi
     if [[ "$PROFILE_SEEK" == 1 ]]; then
       presented_steps+=(slider-seek)
-      if [[ "$PROFILE_SEEK_INPUT" == pointer ]]; then
+      if [[ "$PROFILE_SEEK_INPUT" == pointer ||
+            "$PROFILE_SEEK_INPUT" == compositor ]]; then
         presented_steps+=(pointer-caret)
       fi
     fi
@@ -455,7 +464,9 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" "$PROFILE_SEEK_INPUT" >&2
     exit 1
   fi
-  if [[ "$PROFILE_SEEK" == 1 && "$PROFILE_SEEK_INPUT" == pointer ]]; then
+  if [[ "$PROFILE_SEEK" == 1 &&
+        ( "$PROFILE_SEEK_INPUT" == pointer ||
+          "$PROFILE_SEEK_INPUT" == compositor ) ]]; then
     caret_input=ui-synthetic-pointer
     if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor ]]; then
       caret_input=compositor-virtual-pointer
@@ -567,7 +578,7 @@ if profile_seek:
     if "index-after-edit" not in step_names:
         step_names.append("index-after-edit")
     step_names.append("slider-seek")
-    if profile_seek_input == "pointer":
+    if profile_seek_input in ("pointer", "compositor"):
         step_names.append("pointer-caret")
 steps = {
     name: [] for name in step_names
@@ -584,7 +595,7 @@ if require_source_bidi:
     ]
 if profile_seek:
     presentation_step_names.append("slider-seek")
-    if profile_seek_input == "pointer":
+    if profile_seek_input in ("pointer", "compositor"):
         presentation_step_names.append("pointer-caret")
 presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
@@ -652,6 +663,8 @@ if require_presentations:
 
         if step == "source-bidi-refined":
             metric = "source_bidi_refinement_sync_to_presented"
+        elif step == "slider-seek" and profile_seek_input == "compositor":
+            metric = "compositor_slider_seek_to_presented"
         elif step == "pointer-caret" and profile_seek_caret_input == "compositor":
             metric = "compositor_pointer_action_to_presented"
         else:
@@ -666,7 +679,9 @@ if require_presentations:
             if (presented_percentile(95) > 50.0 or
                     presented_percentile(99) > 66.7):
                 action = (
-                    "compositor pointer-caret"
+                    "compositor slider seek"
+                    if step == "slider-seek" and profile_seek_input == "compositor"
+                    else "compositor pointer-caret"
                     if step == "pointer-caret" and profile_seek_caret_input == "compositor"
                     else step
                 )
