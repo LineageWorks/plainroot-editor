@@ -189,19 +189,48 @@ align_shaping_window(const plainroot_render_text_context *context,
 
     const std::size_t start_padding =
         std::min(kClusterProbePaddingBytes, *window_start);
-    const std::size_t probe_start = *window_start - start_padding;
+    std::size_t start_probe_start = *window_start - start_padding;
+    const std::size_t start_probe_end =
+        *window_start +
+        std::min(kClusterProbePaddingBytes, text.size() - *window_start);
     const std::size_t end_padding =
         std::min(kClusterProbePaddingBytes, text.size() - *window_end);
-    std::size_t probe_end = *window_end + end_padding;
+    std::size_t end_probe_start = *window_end - end_padding;
+    std::size_t end_probe_end = *window_end + end_padding;
     const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
-    std::size_t aligned_probe_start = probe_start;
-    while (aligned_probe_start > 0 &&
-           (static_cast<unsigned char>(text[aligned_probe_start]) & 0xc0U) ==
+    while (start_probe_start > 0 &&
+           (static_cast<unsigned char>(text[start_probe_start]) & 0xc0U) ==
                0x80U)
-      --aligned_probe_start;
-    while (probe_end < text.size() &&
-           (static_cast<unsigned char>(text[probe_end]) & 0xc0U) == 0x80U)
-      ++probe_end;
+      --start_probe_start;
+    std::size_t aligned_start_probe_end = start_probe_end;
+    while (aligned_start_probe_end < text.size() &&
+           (static_cast<unsigned char>(text[aligned_start_probe_end]) &
+            0xc0U) == 0x80U)
+      ++aligned_start_probe_end;
+    while (end_probe_start > 0 && end_probe_start < text.size() &&
+           (static_cast<unsigned char>(text[end_probe_start]) & 0xc0U) ==
+               0x80U)
+      --end_probe_start;
+    while (end_probe_end < text.size() &&
+           (static_cast<unsigned char>(text[end_probe_end]) & 0xc0U) == 0x80U)
+      ++end_probe_end;
+    const bool edge_probes_overlap =
+        aligned_start_probe_end >= end_probe_start;
+    const auto append_run_probe_boundaries =
+        [&](std::size_t run_start, std::size_t run_end) {
+          if (edge_probes_overlap)
+            return append_run_boundaries(
+                context, text, run_start, run_end, start_probe_start,
+                end_probe_end, paragraph_direction, language, &boundaries);
+          return append_run_boundaries(
+                     context, text, run_start, run_end, start_probe_start,
+                     aligned_start_probe_end, paragraph_direction, language,
+                     &boundaries) &&
+                 append_run_boundaries(
+                     context, text, run_start, run_end, end_probe_start,
+                     end_probe_end, paragraph_direction, language,
+                     &boundaries);
+        };
 
     const auto length = static_cast<std::int32_t>(text.size());
     std::int32_t cursor = 0;
@@ -218,17 +247,13 @@ align_shaping_window(const plainroot_render_text_context *context,
       const std::size_t control_start =
           static_cast<std::size_t>(codepoint_start);
       const std::size_t control_end = static_cast<std::size_t>(cursor);
-      if (!append_run_boundaries(context, text, run_start, control_start,
-                                 aligned_probe_start, probe_end,
-                                 paragraph_direction, language, &boundaries))
+      if (!append_run_probe_boundaries(run_start, control_start))
         return ShapingWindowResult::layout_failed;
       boundaries.push_back(control_start);
       boundaries.push_back(control_end);
       run_start = control_end;
     }
-    if (!append_run_boundaries(context, text, run_start, text.size(),
-                               aligned_probe_start, probe_end,
-                               paragraph_direction, language, &boundaries))
+    if (!append_run_probe_boundaries(run_start, text.size()))
       return ShapingWindowResult::layout_failed;
 
     boundaries.push_back(text.size());

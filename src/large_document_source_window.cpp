@@ -1,9 +1,11 @@
 #include "large_document_grapheme.hpp"
+#include "large_document_profile.hpp"
 #include "large_document_piece_table_prototype.hpp"
 #include "large_document_shaping_window.hpp"
 #include "large_document_source_prototype.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <iterator>
 #include <limits>
 #include <span>
@@ -126,6 +128,13 @@ SourceError LargeDocumentSource::read_line_window(
     *actual_offset = requested_offset;
     return SourceError::none;
   }
+  const bool profile_line_window =
+      line_length_known && line_length > kMaximumLineBytes &&
+      large_document_profile_enabled();
+  const auto profile_started =
+      profile_line_window ? std::chrono::steady_clock::now()
+                          : std::chrono::steady_clock::time_point{};
+  double profile_alignment_ms = 0.0;
 
   const bool complete_paragraph_context =
       line_length_known && line_length <= kMaximumCompleteParagraphBytes;
@@ -306,10 +315,18 @@ SourceError LargeDocumentSource::read_line_window(
                 paragraph_summary->base_direction == 2
             ? PLAINROOT_RENDER_TEXT_RTL
             : PLAINROOT_RENDER_TEXT_LTR;
+    const auto alignment_started =
+        profile_line_window ? std::chrono::steady_clock::now()
+                            : std::chrono::steady_clock::time_point{};
     const auto alignment = detail::align_shaping_window(
         shaping_context_.get(), segment, paragraph_direction,
         shaping_language_.c_str(), requested_in_segment, kWindowBytes,
         &start_in_segment, &end_in_segment);
+    if (profile_line_window)
+      profile_alignment_ms = std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() -
+                                 alignment_started)
+                                 .count();
     if (alignment == detail::ShapingWindowResult::window_too_large)
       return SourceError::result_too_large;
     if (alignment != detail::ShapingWindowResult::aligned)
@@ -348,6 +365,20 @@ SourceError LargeDocumentSource::read_line_window(
   *shaping_context_is_complete_paragraph = complete_paragraph_context &&
                                            segment_offset == 0 &&
                                            content_bytes == line_length;
+  if (profile_line_window) {
+    const double total_ms = std::chrono::duration<double, std::milli>(
+                                std::chrono::steady_clock::now() -
+                                profile_started)
+                                .count();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-read-profile requested_offset=%llu "
+                 "actual_offset=%llu text_bytes=%zu context_bytes=%zu "
+                 "alignment_ms=%.3f total_ms=%.3f\n",
+                 static_cast<unsigned long long>(requested_offset),
+                 static_cast<unsigned long long>(actual_start), text->size(),
+                 shaping_context->size(), profile_alignment_ms, total_ms);
+  }
   return SourceError::none;
 }
 

@@ -6,6 +6,7 @@
 #include <plainroot/render/text_bidi_source_prototype.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <limits>
 #include <span>
@@ -185,6 +186,13 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
   }
 
   const bool profile_bidi = large_document_profile_enabled();
+  const auto source_window_profile_started =
+      profile_bidi ? std::chrono::steady_clock::now()
+                   : std::chrono::steady_clock::time_point{};
+  double window_resolve_ms = 0.0;
+  double window_edges_ms = 0.0;
+  double window_run_copy_ms = 0.0;
+  double visual_navigation_ms = 0.0;
   const auto analysis_wall_started =
       profile_bidi ? std::chrono::steady_clock::now()
                    : std::chrono::steady_clock::time_point{};
@@ -256,12 +264,20 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
     bidi_cache_index_reported_ = true;
   }
 
+  const auto window_resolve_started =
+      profile_bidi ? std::chrono::steady_clock::now()
+                   : std::chrono::steady_clock::time_point{};
   std::unique_ptr<plainroot_render_text_bidi_source_window_v1,
                   decltype(&plainroot_render_text_bidi_source_window_destroy_v1)>
       window(plainroot_render_text_bidi_source_analysis_resolve_window_v1(
                  bidi_cache_analysis_, 1, document_revision_,
                  line->window_offset, line->utf8.size()),
              plainroot_render_text_bidi_source_window_destroy_v1);
+  if (profile_bidi)
+    window_resolve_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() -
+                            window_resolve_started)
+                            .count();
   if (window == nullptr) return false;
 
   plainroot_render_text_bidi_source_window_metrics_v1 window_metrics{};
@@ -282,10 +298,18 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
 
   plainroot_render_text_bidi_source_window_edges_v1 edges{};
   edges.struct_size = sizeof(edges);
+  const auto window_edges_started =
+      profile_bidi ? std::chrono::steady_clock::now()
+                   : std::chrono::steady_clock::time_point{};
   if (!plainroot_render_text_bidi_source_analysis_resolve_window_edges_v1(
           bidi_cache_analysis_, 1, document_revision_, line->window_offset,
           line->utf8.size(), &edges))
     return false;
+  if (profile_bidi)
+    window_edges_ms = std::chrono::duration<double, std::milli>(
+                          std::chrono::steady_clock::now() -
+                          window_edges_started)
+                          .count();
   if (edges.status == PLAINROOT_RENDER_TEXT_BIDI_SOURCE_CANCELLED) {
     if (cancelled != nullptr) *cancelled = true;
     return false;
@@ -298,6 +322,9 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
       plainroot_render_text_bidi_source_window_visual_run_count_v1(
           window.get());
   if (run_count == 0 || run_count > kMaximumBidiWindowRuns) return false;
+  const auto window_run_copy_started =
+      profile_bidi ? std::chrono::steady_clock::now()
+                   : std::chrono::steady_clock::time_point{};
   try {
     line->source_bidi_visual_runs.clear();
     line->source_bidi_visual_runs.reserve(run_count);
@@ -315,6 +342,11 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
     line->source_bidi_visual_runs.clear();
     return false;
   }
+  if (profile_bidi)
+    window_run_copy_ms = std::chrono::duration<double, std::milli>(
+                             std::chrono::steady_clock::now() -
+                             window_run_copy_started)
+                             .count();
 
   line->source_bidi_paragraph_level = window_metrics.paragraph_level;
   line->source_bidi_has_preceding_level =
@@ -359,12 +391,36 @@ bool LargeDocumentSource::resolve_source_bidi_window(ViewLine *line,
       PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_IN_PROGRESS) {
     if (visual_index_pending != nullptr) *visual_index_pending = true;
   } else if (index_metrics.status ==
-                 PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_OK &&
-             !attach_source_bidi_navigation(line)) {
-    line->source_bidi_global_navigation_resolved = false;
-    line->source_bidi_global_navigation_status =
-        PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_RESOURCE_LIMIT;
-    line->source_bidi_navigation_runs.clear();
+                 PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_OK) {
+    const auto visual_navigation_started =
+        profile_bidi ? std::chrono::steady_clock::now()
+                     : std::chrono::steady_clock::time_point{};
+    if (!attach_source_bidi_navigation(line)) {
+      line->source_bidi_global_navigation_resolved = false;
+      line->source_bidi_global_navigation_status =
+          PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_RESOURCE_LIMIT;
+      line->source_bidi_navigation_runs.clear();
+    }
+    if (profile_bidi)
+      visual_navigation_ms = std::chrono::duration<double, std::milli>(
+                                 std::chrono::steady_clock::now() -
+                                 visual_navigation_started)
+                                 .count();
+  }
+  if (profile_bidi) {
+    const double source_window_total_ms =
+        std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - source_window_profile_started)
+            .count();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=source-bidi-window "
+                 "line=%llu bytes=%zu local_runs=%zu "
+                 "window_resolve_ms=%.3f edges_ms=%.3f run_copy_ms=%.3f "
+                 "visual_navigation_ms=%.3f total_ms=%.3f\n",
+                 static_cast<unsigned long long>(line->line_number),
+                 line->utf8.size(), run_count, window_resolve_ms,
+                 window_edges_ms, window_run_copy_ms, visual_navigation_ms,
+                 source_window_total_ms);
   }
   return true;
 }
