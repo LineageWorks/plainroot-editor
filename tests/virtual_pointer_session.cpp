@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <string_view>
+#include <thread>
 
 namespace plainroot::editor::testing {
 namespace {
@@ -139,6 +140,11 @@ bool VirtualPointerSession::click(std::uint32_t x, std::uint32_t y,
   zwlr_virtual_pointer_v1_frame(impl_->pointer);
   if (!flush_roundtrip(impl_->display))
     return false;
+
+  // Keep cursor-hover rendering outside the measured button-action latency.
+  // The nested compositor runs at 60 Hz; this lets any hover frame settle
+  // before the slider seek or text-caret action begins.
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   zwlr_virtual_pointer_v1_button(impl_->pointer, timestamp_ms(), 0x110,
                                  WL_POINTER_BUTTON_STATE_PRESSED);
