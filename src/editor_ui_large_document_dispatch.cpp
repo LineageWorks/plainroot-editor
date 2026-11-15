@@ -140,7 +140,8 @@ void EditorUi::dispatch_large_document_completions() {
         opened->profile_first_view_line = session->first_line();
         opened->profile_first_view_waiting_for_presentation = true;
       }
-      if (profile_line_window_presentation)
+      if (profile_line_window_presentation &&
+          !opened->profile_line_window_presentation_waiting)
         opened->profile_line_window_presentation_baseline =
             line_window_frame_baseline;
       if (opened->profile_first_view_started_at.has_value()) {
