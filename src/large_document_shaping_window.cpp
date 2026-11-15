@@ -218,18 +218,29 @@ align_shaping_window(const plainroot_render_text_context *context,
         aligned_start_probe_end >= end_probe_start;
     const auto append_run_probe_boundaries =
         [&](std::size_t run_start, std::size_t run_end) {
-          if (edge_probes_overlap)
+          const bool intersects_start_probe =
+              run_start < aligned_start_probe_end &&
+              run_end > start_probe_start;
+          const bool intersects_end_probe =
+              run_start < end_probe_end && run_end > end_probe_start;
+          if (!intersects_start_probe && !intersects_end_probe) {
+            boundaries.push_back(run_start);
+            boundaries.push_back(run_end);
+            return true;
+          }
+          if (edge_probes_overlap ||
+              (intersects_start_probe && intersects_end_probe))
             return append_run_boundaries(
                 context, text, run_start, run_end, start_probe_start,
                 end_probe_end, paragraph_direction, language, &boundaries);
+          if (intersects_start_probe)
+            return append_run_boundaries(
+                context, text, run_start, run_end, start_probe_start,
+                aligned_start_probe_end, paragraph_direction, language,
+                &boundaries);
           return append_run_boundaries(
-                     context, text, run_start, run_end, start_probe_start,
-                     aligned_start_probe_end, paragraph_direction, language,
-                     &boundaries) &&
-                 append_run_boundaries(
-                     context, text, run_start, run_end, end_probe_start,
-                     end_probe_end, paragraph_direction, language,
-                     &boundaries);
+              context, text, run_start, run_end, end_probe_start,
+              end_probe_end, paragraph_direction, language, &boundaries);
         };
 
     const auto length = static_cast<std::int32_t>(text.size());
