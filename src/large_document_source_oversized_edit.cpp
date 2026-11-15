@@ -174,12 +174,16 @@ SourceError LargeDocumentSource::repair_flat_oversized_line_edit(
     ParagraphSummary summary = line.paragraph_summary;
     const std::uint64_t insertion_offset =
         change.change_offset - line.byte_offset;
-    if (change.removed_bytes == 0 &&
+    const bool summary_extended =
+        change.removed_bytes == 0 &&
         change.inserted_bytes == inserted.size() &&
-        summary.try_extend_with_utf8(inserted, insertion_offset == 0))
-      oversized_lines_[target_index].paragraph_summary = summary;
-    else
+        summary.try_extend_with_utf8(inserted, insertion_offset == 0);
+    if (!summary_extended &&
+        !summary.try_retain_base_direction_after_edit(insertion_offset,
+                                                      inserted))
       oversized_lines_[target_index].paragraph_summary = {};
+    else
+      oversized_lines_[target_index].paragraph_summary = summary;
   } else {
     oversized_lines_.erase(oversized_lines_.begin() + target_index);
   }

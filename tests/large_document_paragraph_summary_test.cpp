@@ -120,6 +120,8 @@ int main() {
                 "mixed strong directions fall back to ordinary shaping");
   ok &= require(mixed_directions.base_direction == 2,
                 "mixed text keeps the first strong RTL base direction");
+  ok &= require(mixed_directions.first_strong_byte_offset == 0,
+                "summary records the byte offset of its first strong character");
 
   builder.reset();
   append(&builder, 'A', 1);
@@ -127,8 +129,26 @@ int main() {
   const auto mixed_directions_ltr_first = builder.finish(3);
   ok &= require(mixed_directions_ltr_first.kind ==
                     ParagraphSummaryKind::unsupported &&
-                    mixed_directions_ltr_first.base_direction == 1,
+                    mixed_directions_ltr_first.base_direction == 1 &&
+                    mixed_directions_ltr_first.first_strong_byte_offset == 0,
                 "mixed text keeps the first strong LTR base direction");
+  auto retained_ltr = mixed_directions_ltr_first;
+  ok &= require(retained_ltr.try_retain_base_direction_after_edit(1, "z") &&
+                    retained_ltr.kind == ParagraphSummaryKind::unsupported &&
+                    retained_ltr.base_direction == kParagraphDirectionLtr &&
+                    retained_ltr.first_strong_byte_offset == 0 &&
+                    !retained_ltr.last_strong_context_known,
+                "edit after the first strong character retains only safe base direction");
+  auto edited_first_strong = mixed_directions_ltr_first;
+  ok &= require(!edited_first_strong.try_retain_base_direction_after_edit(
+                    0, "\xd9\x85") &&
+                    edited_first_strong.base_direction ==
+                        kParagraphDirectionLtr,
+                "edit at the first strong character does not retain stale direction");
+  auto inserted_bidi_control = mixed_directions_ltr_first;
+  ok &= require(!inserted_bidi_control.try_retain_base_direction_after_edit(
+                    1, "\xe2\x80\xae"),
+                "inserting an explicit bidi control invalidates retained direction");
 
   builder.reset();
   append(&builder, 0x0645, 2);

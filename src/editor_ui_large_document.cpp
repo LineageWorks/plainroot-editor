@@ -245,7 +245,7 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         summary.struct_size = sizeof(summary);
         summary.summary.struct_size = sizeof(summary.summary);
         summary.summary.kind =
-            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_DIRECTION_V1;
+            PLAINROOT_UI_TEXT_AREA_PARAGRAPH_SUMMARY_DIRECTION_LOCAL_BIDI_V1;
         summary.summary.line_start_utf8_byte = line_start;
         auto& paragraph = summary.summary.paragraph.direction;
         paragraph.struct_size = sizeof(paragraph);

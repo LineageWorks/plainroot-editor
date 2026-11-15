@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string_view>
 
 #include <unicode/uchar.h>
@@ -22,6 +23,8 @@ enum class ParagraphSummaryKind : std::uint8_t {
 inline constexpr std::uint32_t kParagraphDirectionLtr = 1;
 inline constexpr std::uint32_t kParagraphDirectionRtl = 2;
 inline constexpr std::size_t kParagraphSummaryCodepointLimit = 64;
+inline constexpr std::uint64_t kUnknownParagraphStrongOffset =
+    std::numeric_limits<std::uint64_t>::max();
 
 /* Source facts for renderer paths that can prove bounded layout safe. The
  * fixed codepoint set keeps index memory bounded even for very large files. */
@@ -31,6 +34,8 @@ struct ParagraphSummary final {
    * controls are present. Kept for ordinary shaping when mixed text makes the
    * optimized uniform summary unsafe. */
   std::uint32_t base_direction = 0;
+  std::uint64_t first_strong_byte_offset =
+      kUnknownParagraphStrongOffset;
   /* Exact preceding strong character for bounded bidi context. This is valid
    * only for an unedited paragraph with no bidi controls. */
   std::uint32_t last_strong_codepoint = 0;
@@ -54,6 +59,8 @@ struct ParagraphSummary final {
 
   bool try_extend_with_utf8(std::string_view inserted,
                             bool at_paragraph_start) noexcept;
+  bool try_retain_base_direction_after_edit(
+      std::uint64_t edit_byte_offset, std::string_view inserted) noexcept;
 };
 
 class ParagraphSummaryBuilder final {
@@ -66,7 +73,7 @@ class ParagraphSummaryBuilder final {
     last_strong_context_supported_ = true;
     bytes_seen_ = 0;
     base_direction_ = 0;
-    first_strong_byte_offset_ = UINT64_MAX;
+    first_strong_byte_offset_ = kUnknownParagraphStrongOffset;
     direction_ = 0;
     script_tag_ = 0;
     codepoint_count_ = 0;
@@ -77,7 +84,7 @@ class ParagraphSummaryBuilder final {
     ascii_candidate_ = false;
     unicode_candidate_ = false;
     last_strong_context_supported_ = false;
-    if (first_strong_byte_offset_ == UINT64_MAX ||
+    if (first_strong_byte_offset_ == kUnknownParagraphStrongOffset ||
         byte_offset <= first_strong_byte_offset_)
       base_direction_supported_ = false;
   }
@@ -174,6 +181,9 @@ class ParagraphSummaryBuilder final {
 
   ParagraphSummary finish(std::uint64_t expected_bytes) const noexcept {
     ParagraphSummary summary;
+    summary.first_strong_byte_offset =
+        base_direction_supported_ ? first_strong_byte_offset_
+                                  : kUnknownParagraphStrongOffset;
     summary.last_strong_context_known =
         last_strong_context_supported_ && base_direction_supported_ &&
         has_last_strong_;

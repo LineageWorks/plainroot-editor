@@ -173,6 +173,13 @@ bool run_source_contract(const std::filesystem::path& fixture,
     return false;
 
   const std::uint64_t window_offset = completion.lines[1].window_offset;
+  if (!check(completion.lines[1].paragraph_summary.kind ==
+                     ParagraphSummaryKind::unsupported &&
+                 completion.lines[1].paragraph_summary.base_direction == 1 &&
+                 completion.lines[1].paragraph_summary.first_strong_byte_offset ==
+                     0,
+             "mixed oversized row records its LTR first-strong position"))
+    return false;
   const std::uint64_t long_line_insert = 7 + window_offset + 4;
   if (!check(replace(source, long_line_insert, 0, "x", 1, &completion),
              "request a bounded flat-text edit inside the oversized row") ||
@@ -184,6 +191,16 @@ bool run_source_contract(const std::filesystem::path& fixture,
   if (!check(source.progress().index_complete &&
                  source.progress().last_edit_reindex_bytes == 0,
              "oversized-row edit repairs its index without rescanning the row"))
+    return false;
+  if (!check(read_line_window(source, 2, window_offset, &completion) &&
+                 completion.error == SourceError::none &&
+                 completion.lines.size() == 4 &&
+                 completion.lines[1].paragraph_summary.kind ==
+                     ParagraphSummaryKind::unsupported &&
+                 completion.lines[1].paragraph_summary.base_direction == 1 &&
+                 completion.lines[1].paragraph_summary.first_strong_byte_offset ==
+                     0,
+             "edit after the first strong character keeps the safe base direction"))
     return false;
 
   if (!check(replace(source, 0, 6, "prior", 2, &completion),
@@ -520,6 +537,7 @@ int main(int argc, char** argv) {
   std::string long_line = "x";
   for (std::size_t index = 0; index < 2060; ++index)
     long_line.append("\xf0\x9f\x8c\x8d");
+  long_line.append(" \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7");
   const std::size_t long_line_bytes = long_line.size();
   const std::string document = "before\n" + long_line + "\nafter\nlast";
   const std::filesystem::path fixture =
