@@ -18,8 +18,6 @@ struct LayoutDeleter final {
 
 using Layout = std::unique_ptr<plainroot_render_text_layout, LayoutDeleter>;
 
-constexpr std::size_t kClusterProbePaddingBytes = 1024;
-
 bool renderable_codepoint(UChar32 codepoint) {
   return codepoint >= 0x20 && !(codepoint >= 0x7f && codepoint <= 0x9f) &&
          codepoint != 0x2028 && codepoint != 0x2029;
@@ -188,13 +186,13 @@ align_shaping_window(const plainroot_render_text_context *context,
     boundaries.push_back(0);
 
     const std::size_t start_padding =
-        std::min(kClusterProbePaddingBytes, *window_start);
+        std::min(kShapingWindowProbePaddingBytes, *window_start);
     std::size_t start_probe_start = *window_start - start_padding;
     const std::size_t start_probe_end =
         *window_start +
-        std::min(kClusterProbePaddingBytes, text.size() - *window_start);
+        std::min(kShapingWindowProbePaddingBytes, text.size() - *window_start);
     const std::size_t end_padding =
-        std::min(kClusterProbePaddingBytes, text.size() - *window_end);
+        std::min(kShapingWindowProbePaddingBytes, text.size() - *window_end);
     std::size_t end_probe_start = *window_end - end_padding;
     std::size_t end_probe_end = *window_end + end_padding;
     const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());

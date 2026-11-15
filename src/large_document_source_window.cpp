@@ -256,6 +256,20 @@ SourceError LargeDocumentSource::read_line_window(
         return SourceError::invalid_text;
     }
   }
+  if (needs_bidi_context && !complete_paragraph_context &&
+      segment_start_in_buffer != 0) {
+    // Keep the renderer's full edge-probe range before the selected context
+    // boundary. A reset pair or the last strong bidi character can fall inside
+    // a shaping cluster such as the `ffi` ligature, so using it as the exact
+    // start would hide the earlier bytes from cluster alignment.
+    segment_start_in_buffer -= std::min(
+        detail::kShapingWindowProbePaddingBytes, segment_start_in_buffer);
+    while (segment_start_in_buffer > 0 &&
+           (static_cast<unsigned char>(
+                available[segment_start_in_buffer]) &
+            0xc0U) == 0x80U)
+      --segment_start_in_buffer;
+  }
   std::string_view segment = available.substr(segment_start_in_buffer);
   if (needs_bidi_context && !complete_paragraph_context &&
       (bidi_seed.size() > maximum_context_bytes ||

@@ -10,6 +10,8 @@ namespace plainroot::editor::prototype::detail {
 
 enum class ShapingWindowResult { aligned, window_too_large, layout_failed };
 
+inline constexpr std::size_t kShapingWindowProbePaddingBytes = 1024;
+
 /* Aligns the visible range to complete glyph clusters produced by the active
  * renderer context. The source text stays bounded; shaping context is supplied
  * separately by the source reader. */

@@ -219,14 +219,23 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
       if (completion.kind == CompletionKind::view) {
         if (completion.error !=
                 plainroot::editor::prototype::SourceError::none ||
-            completion.lines.size() != 1)
+            completion.lines.size() != 1) {
+          std::cerr << "FAIL: source window completion error="
+                    << static_cast<int>(completion.error)
+                    << " lines=" << completion.lines.size() << '\n';
           return false;
+        }
         if (completion.source_bidi_refinement_pending)
           continue;
         if (completion.lines[0].source_bidi_window_resolved) {
           *line = std::move(completion.lines[0]);
           return true;
         }
+        std::cerr << "FAIL: source window did not resolve bidi; summary="
+                  << static_cast<int>(completion.lines[0].paragraph_summary.kind)
+                  << " bidi_runs="
+                  << completion.lines[0].source_bidi_visual_runs.size()
+                  << '\n';
         return false;
       }
       if (completion.kind != CompletionKind::source_bidi_refinement) {
@@ -234,8 +243,12 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
       }
       if (completion.error != plainroot::editor::prototype::SourceError::none ||
           completion.lines.size() != 1 ||
-          !completion.lines[0].source_bidi_window_resolved)
+          !completion.lines[0].source_bidi_window_resolved) {
+        std::cerr << "FAIL: source bidi refinement error="
+                  << static_cast<int>(completion.error)
+                  << " lines=" << completion.lines.size() << '\n';
         return false;
+      }
       *line = std::move(completion.lines[0]);
       return true;
     }
@@ -245,7 +258,9 @@ bool await_source_window(LargeDocumentSource &source, std::uint64_t offset,
 
 bool create_full_layout(const std::string &document,
                         const plainroot_render_text_context *context,
-                        RenderLayout *layout) {
+                        RenderLayout *layout,
+                        plainroot_render_text_direction_v1 direction =
+                            PLAINROOT_RENDER_TEXT_LTR) {
   if (layout == nullptr || document.size() > UINT32_MAX)
     return false;
   plainroot_render_text_layout_options_v2 options{};
@@ -254,7 +269,7 @@ bool create_full_layout(const std::string &document,
   options.base.utf8 = document.data();
   options.base.utf8_length = static_cast<std::uint32_t>(document.size());
   options.base.font_size = 16.0F;
-  options.base.direction = PLAINROOT_RENDER_TEXT_LTR;
+  options.base.direction = direction;
   options.base.script_tag = 0;
   options.base.language = "ar";
   options.font_weight = 400.0F;
@@ -530,6 +545,44 @@ bool layout_matches_full_paragraph(const ViewLine &line,
               << " bytes=" << line.utf8.size()
               << " expected glyphs=" << expected_glyphs.size()
               << " actual glyphs=" << actual_glyph_count << '\n';
+    std::cerr << "  expected first clusters:";
+    for (std::size_t index = 0;
+         index < std::min<std::size_t>(12, expected_glyphs.size()); ++index)
+      std::cerr << ' ' << expected_glyphs[index].cluster - line.window_offset
+                << ':' << expected_glyphs[index].glyph_id;
+    std::cerr << "\n  actual first clusters:";
+    for (std::size_t index = 0;
+         index < std::min<std::size_t>(12, actual_glyph_count); ++index) {
+      plainroot_render_text_glyph_v1 glyph{};
+      glyph.struct_size = sizeof(glyph);
+      if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &glyph))
+        break;
+      std::cerr << ' ' << glyph.cluster << ':' << glyph.glyph_id;
+    }
+    std::cerr << "\n  expected last clusters:";
+    for (std::size_t index = expected_glyphs.size() > 12
+                                 ? expected_glyphs.size() - 12
+                                 : 0;
+         index < expected_glyphs.size(); ++index)
+      std::cerr << ' '
+                << expected_glyphs[index].cluster - line.window_offset << ':'
+                << expected_glyphs[index].glyph_id;
+    std::cerr << "\n  actual last clusters:";
+    for (std::size_t index = actual_glyph_count > 12
+                                 ? actual_glyph_count - 12
+                                 : 0;
+         index < actual_glyph_count; ++index) {
+      plainroot_render_text_glyph_v1 glyph{};
+      glyph.struct_size = sizeof(glyph);
+      if (!plainroot_render_text_layout_glyph_v1(window.get(), index, &glyph))
+        break;
+      std::cerr << ' ' << glyph.cluster << ':' << glyph.glyph_id;
+    }
+    std::cerr << "\n  source bidi runs:";
+    for (const auto &run : line.source_bidi_visual_runs)
+      std::cerr << ' ' << run.byte_start << ".." << run.byte_end << ':'
+                << run.direction << '/' << run.resolved_level;
+    std::cerr << '\n';
     return false;
   }
 
@@ -681,6 +734,88 @@ bool layout_matches_full_paragraph(const ViewLine &line,
   }
 
   return true;
+}
+
+bool verify_rtl_paragraph_window(
+    const std::filesystem::path &directory,
+    const std::vector<char> &font_bytes,
+    const RenderContext &context) {
+  const auto path = directory / "large-document-rtl-paragraph.txt";
+  const RemoveFixture remove_fixture(path);
+
+  std::string document = "\xd8\xa7";
+  document.append(128 * 1024, '.');
+  document.append(" (office ffi 123) \xd8\xb3 ");
+  document.append(128 * 1024, '.');
+  document.append(" \xd7\x90\xd7\x91\xd7\x92");
+  {
+    std::ofstream output(path, std::ios::binary | std::ios::trunc);
+    if (!check(static_cast<bool>(output),
+               "creates the RTL paragraph seam fixture") ||
+        !check(static_cast<bool>(output.write(
+                   document.data(),
+                   static_cast<std::streamsize>(document.size()))),
+               "writes the RTL paragraph seam fixture"))
+      return false;
+  }
+
+  RenderLayout full;
+  if (!check(create_full_layout(document, context.get(), &full,
+                                PLAINROOT_RENDER_TEXT_RTL),
+             "shapes the complete RTL-base paragraph"))
+    return false;
+
+  LargeDocumentSource source(
+      path.string(), nullptr, nullptr,
+      LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, context, "ar");
+  if (!check(source.start(), "starts the RTL paragraph source") ||
+      !check(source.wait_for_index(15s) && source.progress().index_complete,
+             "indexes the RTL paragraph")) {
+    source.stop();
+    return false;
+  }
+
+  ViewLine line;
+  const std::size_t office_offset = document.find("office");
+  if (!check(office_offset != std::string::npos,
+             "places the bidi seam inside the ffi ligature"))
+    return false;
+  const std::uint64_t remote_offset = office_offset + 3;
+  const bool loaded = await_source_window(source, remote_offset, &line);
+  source.stop();
+  if (!check(loaded, "loads a distant RTL paragraph window")) return false;
+
+  if (!check(line.window_offset == office_offset + 1,
+             "aligns the source window to the start of the ffi glyph cluster"))
+    return false;
+
+  const bool has_rtl_run = std::any_of(
+      line.source_bidi_visual_runs.begin(), line.source_bidi_visual_runs.end(),
+      [](const auto &run) {
+        return run.direction == PLAINROOT_RENDER_TEXT_RTL;
+      });
+  const bool has_ltr_run = std::any_of(
+      line.source_bidi_visual_runs.begin(), line.source_bidi_visual_runs.end(),
+      [](const auto &run) {
+        return run.direction == PLAINROOT_RENDER_TEXT_LTR;
+      });
+  if (line.source_bidi_paragraph_level != 1 || !has_rtl_run || !has_ltr_run) {
+    std::cerr << "  paragraph level=" << line.source_bidi_paragraph_level
+              << " runs=" << line.source_bidi_visual_runs.size()
+              << " has_rtl=" << has_rtl_run << " has_ltr=" << has_ltr_run
+              << " window=" << line.window_offset << "+" << line.utf8.size()
+              << '\n';
+    for (const auto &run : line.source_bidi_visual_runs)
+      std::cerr << "  run=" << run.byte_start << ".." << run.byte_end
+                << " direction=" << run.direction
+                << " level=" << run.resolved_level << '\n';
+  }
+  if (!check(line.source_bidi_paragraph_level == 1 && has_rtl_run &&
+                 has_ltr_run,
+             "keeps the RTL paragraph base and both resolved run directions"))
+    return false;
+  return layout_matches_full_paragraph(line, context.get(), full.get(),
+                                       font_bytes);
 }
 
 } // namespace
@@ -841,5 +976,6 @@ int main(int argc, char **argv) {
                  window_count >= 2,
              "shapes sequential and targeted mixed-script windows across the oversized line"))
     return 1;
+  if (!verify_rtl_paragraph_window(directory, font, context)) return 1;
   return 0;
 }
