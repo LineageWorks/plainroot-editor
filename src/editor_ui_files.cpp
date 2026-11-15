@@ -143,6 +143,8 @@ void EditorUi::accept_prompt() {
       set_status(_("That line is outside the document."));
       return;
     }
+    active_open_document_->large_document_restore_focus_after_navigation =
+        true;
     sync_large_document_text_area(false);
     set_status(_("Moved to the requested line."));
     return;
@@ -157,6 +159,8 @@ void EditorUi::accept_prompt() {
   document_->set_selection(selection);
   (void)plainroot_ui_text_area_set_selection_v1(
       text_area_, selection.anchor, selection.cursor);
+  (void)plainroot_ui_widget_accessibility_perform_action_v1(
+      text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
   update_status_position();
   set_status(_("Moved to the requested line."));
 }

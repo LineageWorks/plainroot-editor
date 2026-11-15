@@ -201,6 +201,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_history_phase_started_at.reset();
   destination->profile_pending_view_edit_started = false;
   destination->large_document_restore_focus_after_edit = false;
+  destination->large_document_restore_focus_after_navigation = false;
   destination->external_change_detected = false;
   destination->draft_id.clear();
   active_open_document_ = destination;

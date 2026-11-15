@@ -5,15 +5,21 @@ editor_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 workspace_root="$(cd -- "$editor_root/.." && pwd -P)"
 source "$editor_root/scripts/profile-runtime-env.sh"
 
-if (($# < 1 || $# > 3)); then
-  printf 'Usage: %s FIXTURE [PASTE_BYTES [PROFILE_DIR]]\n' "${0##*/}" >&2
+if (($# < 1 || $# > 4)); then
+  printf 'Usage: %s FIXTURE [PASTE_BYTES [PROFILE_DIR [MODE]]]\n' \
+    "${0##*/}" >&2
   exit 2
 fi
 fixture="$1"
 paste_bytes="${2:-4096}"
 profile_dir="${3:-$workspace_root/build/large-document-measurements/clipboard-paste-$(date -u +%Y%m%dT%H%M%SZ)}"
+paste_mode="${4:-replace-all}"
 if [[ ! "$paste_bytes" =~ ^[1-9][0-9]*$ ]] || ((paste_bytes > 4096)); then
   printf 'error: paste payload must be between 1 and 4096 bytes\n' >&2
+  exit 2
+fi
+if [[ "$paste_mode" != replace-all && "$paste_mode" != append-eof ]]; then
+  printf 'error: paste mode must be replace-all or append-eof\n' >&2
   exit 2
 fi
 if [[ "$fixture" != /* ]]; then fixture="$workspace_root/$fixture"; fi
@@ -141,6 +147,20 @@ wait_for_log() {
 }
 
 if ! wait_for_log 'op=open-to-index-complete.*success=1' 1800; then exit 1; fi
+index_line="$(rg 'op=open-to-index-complete .*success=1' "$editor_log" | tail -n 1)"
+document_line_count="$(sed -n 's/.* line=\([0-9][0-9]*\) source_bytes=.*/\1/p' <<<"$index_line")"
+if [[ ! "$document_line_count" =~ ^[1-9][0-9]*$ ]]; then
+  cat -- "$editor_log" >&2
+  printf 'error: completed index did not report the document line count\n' >&2
+  exit 1
+fi
+if [[ "$paste_mode" == append-eof ]]; then
+  expected_document_bytes=$((fixture_bytes + paste_bytes))
+  expected_first_line=$((document_line_count > 16 ? document_line_count - 15 : 1))
+else
+  expected_document_bytes=$paste_bytes
+  expected_first_line=1
+fi
 window_address="$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients |
   python3 -c '
 import json, sys
@@ -159,23 +179,47 @@ fi
 hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
   "hl.dsp.focus({ window = 'address:$window_address' })" >/dev/null
 sleep 0.15
-hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
-  "hl.dsp.send_shortcut({ mods = 'CTRL', key = 'A', window = 'address:$window_address' })" \
-  >/dev/null
-sleep 0.1
+send_shortcut() {
+  local modifiers="$1" key="$2"
+  hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
+    "hl.dsp.send_shortcut({ mods = '$modifiers', key = '$key', window = 'address:$window_address' })" \
+    >/dev/null
+}
+if [[ "$paste_mode" == append-eof ]]; then
+  send_shortcut CTRL G
+  sleep 0.1
+  send_shortcut SHIFT TAB
+  sleep 0.05
+  remaining_line="$document_line_count"
+  while [[ -n "$remaining_line" ]]; do
+    digit="${remaining_line:0:1}"
+    remaining_line="${remaining_line:1}"
+    send_shortcut '' "$digit"
+    sleep 0.02
+  done
+  send_shortcut '' TAB
+  send_shortcut '' RETURN
+  if ! wait_for_log "op=viewport-content .*first_line=$expected_first_line " 600; then
+    exit 1
+  fi
+  send_shortcut CTRL END
+  sleep 0.05
+else
+  send_shortcut CTRL A
+  sleep 0.1
+fi
 paste_input_count_before="$(rg -c 'plainroot-toolkit-input event=key-down .*keysym=0x76 ' "$editor_log" || true)"
 if [[ -z "$paste_input_count_before" ]]; then paste_input_count_before=0; fi
-paste_marker_count_before="$(rg -c "op=viewport-content .*bytes=$paste_bytes " "$editor_log" || true)"
+paste_marker_count_before="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
 if [[ -z "$paste_marker_count_before" ]]; then paste_marker_count_before=0; fi
-hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
-  "hl.dsp.send_shortcut({ mods = 'CTRL', key = 'V', window = 'address:$window_address' })" \
-  >/dev/null
+send_shortcut CTRL V
 
 paste_complete=0
 for ((attempt = 0; attempt < 1800; ++attempt)); do
-  paste_marker_count_after="$(rg -c "op=viewport-content .*bytes=$paste_bytes " "$editor_log" || true)"
+  paste_marker_count_after="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
   if [[ -z "$paste_marker_count_after" ]]; then paste_marker_count_after=0; fi
-  if ((paste_marker_count_after > paste_marker_count_before)); then
+  if rg -q "op=edit-stages .*source_bytes=${expected_document_bytes}([[:space:]]|$)" "$editor_log" &&
+      ((paste_marker_count_after > paste_marker_count_before)); then
     paste_complete=1
     break
   fi
@@ -188,12 +232,12 @@ for ((attempt = 0; attempt < 1800; ++attempt)); do
 done
 if ((paste_complete == 0)); then
   cat -- "$editor_log" >&2
-  printf 'error: paste did not replace the full-document selection with the payload\n' >&2
+  printf 'error: paste did not produce the expected indexed-document edit\n' >&2
   exit 1
 fi
 
 paste_input_line="$(rg 'plainroot-toolkit-input event=key-down .*keysym=0x76 ' "$editor_log" | tail -n 1)"
-paste_viewport_line="$(rg "op=viewport-content .*bytes=$paste_bytes " "$editor_log" | tail -n 1)"
+paste_viewport_line="$(rg 'op=viewport-content ' "$editor_log" | tail -n 1)"
 paste_input_ns="$(sed -n 's/.*steady_ns=\([0-9][0-9]*\).*/\1/p' <<<"$paste_input_line")"
 paste_viewport_ns="$(sed -n 's/.*monotonic_ns=\([0-9][0-9]*\).*/\1/p' <<<"$paste_viewport_line")"
 paste_input_count_after="$(rg -c 'plainroot-toolkit-input event=key-down .*keysym=0x76 ' "$editor_log" || true)"
@@ -208,15 +252,26 @@ fi
 paste_to_viewport_ms="$(awk -v start="$paste_input_ns" -v finish="$paste_viewport_ns" \
   'BEGIN { printf "%.3f", (finish - start) / 1000000 }')"
 
-hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" dispatch \
-  "hl.dsp.send_shortcut({ mods = 'CTRL', key = 'S', window = 'address:$window_address' })" \
-  >/dev/null
+send_shortcut CTRL S
 if ! wait_for_log 'op=save-result .*committed=1 .*dirty=0 ' 600; then exit 1; fi
-if [[ "$(stat -c '%s' -- "$working_file")" != "$paste_bytes" ]] ||
-    ! cmp --silent -- "$payload_file" "$working_file" ||
-    [[ "$(sha256sum -- "$working_file" | awk '{print $1}')" != "$payload_sha256" ]]; then
-  printf 'error: saved document does not exactly match the clipboard payload\n' >&2
+if [[ "$(stat -c '%s' -- "$working_file")" != "$expected_document_bytes" ]]; then
+  printf 'error: saved document has an unexpected size\n' >&2
   exit 1
+fi
+if [[ "$paste_mode" == append-eof ]]; then
+  saved_tail="$profile_dir/saved-document-tail.txt"
+  if ! cmp --silent --bytes="$fixture_bytes" -- "$fixture" "$working_file" ||
+      ! tail -c "$paste_bytes" -- "$working_file" >"$saved_tail" ||
+      ! cmp --silent -- "$payload_file" "$saved_tail"; then
+    printf 'error: saved document does not equal the fixture plus the clipboard payload\n' >&2
+    exit 1
+  fi
+else
+  if ! cmp --silent -- "$payload_file" "$working_file" ||
+      [[ "$(sha256sum -- "$working_file" | awk '{print $1}')" != "$payload_sha256" ]]; then
+    printf 'error: saved document does not exactly match the clipboard payload\n' >&2
+    exit 1
+  fi
 fi
 if [[ "$(stat -c '%s' -- "$fixture")" != "$fixture_bytes" ]] ||
     [[ "$(sha256sum -- "$fixture" | awk '{print $1}')" != "$fixture_sha256" ]]; then
@@ -248,10 +303,11 @@ additional_private_peak_kib=$((sampled_private_peak_kib - baseline_private_kib))
 if ((additional_private_peak_kib < 0)); then additional_private_peak_kib=0; fi
 {
   printf 'result=exact-clipboard-paste\n'
-  printf 'workload=select-all-256m-document-and-paste\n'
+  printf 'workload=%s-256m-document-and-paste\n' "$paste_mode"
+  printf 'paste_mode=%s\n' "$paste_mode"
   printf 'source_bytes=%s\nsource_sha256=%s\n' "$fixture_bytes" "$fixture_sha256"
   printf 'payload_bytes=%s\npayload_sha256=%s\n' "$paste_bytes" "$payload_sha256"
-  printf 'saved_document_bytes=%s\nsaved_document_matches_payload=1\n' \
+  printf 'saved_document_bytes=%s\nsaved_document_matches_expected=1\n' \
     "$(stat -c '%s' -- "$working_file")"
   printf 'paste_input_to_viewport_sync_ms=%s\n' "$paste_to_viewport_ms"
   printf 'paste_input_monotonic_ns=%s\nviewport_sync_monotonic_ns=%s\n' \

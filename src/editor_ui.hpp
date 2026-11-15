@@ -248,6 +248,7 @@ class EditorUi final {
     std::optional<std::chrono::steady_clock::time_point>
         profile_line_window_action_started_at;
     bool large_document_restore_focus_after_edit = false;
+    bool large_document_restore_focus_after_navigation = false;
     std::uint32_t large_search_progress_percent = 0;
     bool large_search_progress_shown = false;
     bool large_search_cancel_requested = false;

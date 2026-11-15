@@ -410,6 +410,15 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
         text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
     active_open_document_->large_document_restore_focus_after_edit = false;
   }
+  if (session->viewport_ready() && !session->viewport_pending() &&
+      !session->operation_pending() && !session->save_pending() &&
+      active_open_document_ != nullptr &&
+      active_open_document_->large_document_restore_focus_after_navigation) {
+    (void)plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+    active_open_document_->large_document_restore_focus_after_navigation =
+        false;
+  }
   if (profile_sync) {
     const double total_ms =
         std::chrono::duration<double, std::milli>(

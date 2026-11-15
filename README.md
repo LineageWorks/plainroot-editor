@@ -536,14 +536,17 @@ clipboard payload, and the runtime-library manifest remain in the profile
 directory. The runner exits only its own nested Hyprland instance.
 
 To exercise paste through the real Wayland clipboard and toolkit key path, run
-`just measure-large-document-paste FIXTURE [PASTE_BYTES [PROFILE_DIR]]`. The
-profile publishes a 1–4096 byte payload with `wl-copy`, verifies it with
-`wl-paste`, routes Ctrl+A and Ctrl+V through the isolated compositor, saves the
-result, and checks that it matches the payload byte-for-byte. It reports
-compositor-key-to-viewport-sync latency and sampled process memory against an
-empty-editor baseline. The default payload is 4096 bytes; the profile replaces
-the selected document, so use a disposable fixture. It does not measure
-physical keyboard input or presentation latency.
+`just measure-large-document-paste FIXTURE [PASTE_BYTES [PROFILE_DIR [MODE]]]`.
+The profile publishes a 1–4096 byte payload with `wl-copy`, verifies it with
+`wl-paste`, routes keyboard input through the isolated compositor, saves the
+result, and compares exact bytes. The default `replace-all` mode selects the
+whole document before pasting. `append-eof` navigates to the last indexed line,
+moves the caret to its end, and verifies the saved output is the fixture plus
+the payload; for example:
+`just measure-large-document-paste FIXTURE 4096 PROFILE_DIR append-eof`. It
+reports compositor-key-to-viewport-sync latency and sampled process memory
+against an empty-editor baseline. Use a disposable fixture. These profiles do
+not measure physical keyboard input or presentation latency.
 
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
