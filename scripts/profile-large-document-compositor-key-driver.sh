@@ -88,7 +88,38 @@ wait_for_marker() {
   local marker=$1
   local timeout_seconds=${2:-$TIMEOUT_SECONDS}
   local timeout_attempts=$((10#$timeout_seconds * 10))
+  local presentation_timeout_attempts=$((10#$PRESENTATION_TIMEOUT_SECONDS * 10))
+  local pending_presentation_line=''
+  local pending_presentation_attempts=0
   for ((attempt = 0; attempt < timeout_attempts; ++attempt)); do
+    local wait_record
+    wait_record=$(rg -n 'op=line-window-presentation-wait step=' \
+      "$editor_log" | tail -n 1 || true)
+    if [[ -n "$wait_record" ]]; then
+      local wait_line wait_step presented_record presented_line
+      wait_line=${wait_record%%:*}
+      wait_step=$(sed -n 's/.* step=\([^ ]*\).*/\1/p' <<<"$wait_record")
+      presented_record=$(rg -n -F \
+        "op=line-window-presented step=$wait_step " "$editor_log" \
+        | tail -n 1 || true)
+      presented_line=${presented_record%%:*}
+      if [[ "$presented_line" =~ ^[0-9]+$ ]] &&
+          ((presented_line > wait_line)); then
+        pending_presentation_line=''
+        pending_presentation_attempts=0
+      elif [[ "$wait_line" != "$pending_presentation_line" ]]; then
+        pending_presentation_line=$wait_line
+        pending_presentation_attempts=0
+      else
+        pending_presentation_attempts=$((pending_presentation_attempts + 1))
+      fi
+      if ((pending_presentation_attempts >= presentation_timeout_attempts)); then
+        tail -n 80 "$editor_log" >&2
+        printf 'error: timed out after %s seconds waiting for presentation feedback: step=%s\n' \
+          "$PRESENTATION_TIMEOUT_SECONDS" "$wait_step" >&2
+        return 1
+      fi
+    fi
     if rg -q -F "$marker" "$editor_log"; then
       rg -m 1 -F "$marker" "$editor_log"
       return 0
