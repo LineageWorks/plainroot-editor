@@ -140,7 +140,7 @@ if ! grep -Fq 'input=compositor-routed-key' <<<"$presented_line"; then
   exit 1
 fi
 
-python3 - "$editor_log" "$key" <<'PY'
+compositor_record=$(python3 - "$editor_log" "$key" <<'PY'
 import re
 import sys
 
@@ -192,6 +192,7 @@ print(
     f"frame_sequence={presented.group(3)}"
 )
 PY
+)
 
 editor_status=0
 wait "$editor_pid" || editor_status=$?
@@ -204,3 +205,4 @@ if ((editor_status != 0 || tee_status != 0)); then
     "$editor_status" "$tee_status" >&2
   exit 1
 fi
+printf '%s\n' "$compositor_record"
