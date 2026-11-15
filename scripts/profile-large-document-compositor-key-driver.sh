@@ -5,6 +5,7 @@ EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
 EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
 TIMEOUT_SECONDS="${PLAINROOT_EDITOR_COMPOSITOR_KEY_TIMEOUT_SECONDS:-300}"
+PRESENTATION_TIMEOUT_SECONDS="${PLAINROOT_EDITOR_PRESENTATION_TIMEOUT_SECONDS:-5}"
 TARGET_PID_FILE="${PLAINROOT_EDITOR_PROFILE_TARGET_PID_FILE:-}"
 
 if (($# != 1)); then
@@ -41,6 +42,10 @@ if [[ ! -x "$EDITOR" || ! -f "$fixture" ]]; then
 fi
 if [[ ! "$TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
   printf 'error: compositor-key timeout must be a positive number of seconds\n' >&2
+  exit 2
+fi
+if [[ ! "$PRESENTATION_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  printf 'error: presentation timeout must be a positive number of seconds\n' >&2
   exit 2
 fi
 if ! command -v hyprctl >/dev/null 2>&1; then
@@ -81,7 +86,9 @@ fi
 
 wait_for_marker() {
   local marker=$1
-  for ((attempt = 0; attempt < TIMEOUT_SECONDS * 10; ++attempt)); do
+  local timeout_seconds=${2:-$TIMEOUT_SECONDS}
+  local timeout_attempts=$((10#$timeout_seconds * 10))
+  for ((attempt = 0; attempt < timeout_attempts; ++attempt)); do
     if rg -q -F "$marker" "$editor_log"; then
       rg -m 1 -F "$marker" "$editor_log"
       return 0
@@ -94,7 +101,8 @@ wait_for_marker() {
     sleep 0.1
   done
   cat -- "$editor_log" >&2
-  printf 'error: timed out waiting for profile marker %s\n' "$marker" >&2
+  printf 'error: timed out after %s seconds waiting for profile marker %s\n' \
+    "$timeout_seconds" "$marker" >&2
   return 1
 }
 
@@ -134,7 +142,7 @@ fi
 
 wait_for_marker 'op=line-window-compositor-key-received' >/dev/null
 presented_line=$(wait_for_marker \
-  'op=line-window-presented step=next-window ')
+  'op=line-window-presented step=next-window ' "$PRESENTATION_TIMEOUT_SECONDS")
 if ! grep -Fq 'input=compositor-routed-key' <<<"$presented_line"; then
   printf 'error: next-window presentation did not use the compositor key input\n' >&2
   exit 1
