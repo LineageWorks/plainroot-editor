@@ -18,17 +18,18 @@ struct LayoutDeleter final {
 
 using Layout = std::unique_ptr<plainroot_render_text_layout, LayoutDeleter>;
 
+constexpr std::size_t kClusterProbePaddingBytes = 1024;
+
 bool renderable_codepoint(UChar32 codepoint) {
   return codepoint >= 0x20 && !(codepoint >= 0x7f && codepoint <= 0x9f) &&
          codepoint != 0x2028 && codepoint != 0x2029;
 }
 
-bool append_run_boundaries(const plainroot_render_text_context *context,
-                           std::string_view text, std::size_t run_start,
-                           std::size_t run_end,
-                           std::uint32_t paragraph_direction,
-                           const char *language,
-                           std::vector<std::size_t> *boundaries) {
+bool append_full_run_boundaries(
+    const plainroot_render_text_context *context, std::string_view text,
+    std::size_t run_start, std::size_t run_end,
+    std::uint32_t paragraph_direction, const char *language,
+    std::vector<std::size_t> *boundaries) {
   if (boundaries == nullptr || run_start > run_end || run_end > text.size())
     return false;
   if (run_start == run_end)
@@ -69,6 +70,87 @@ bool append_run_boundaries(const plainroot_render_text_context *context,
   return true;
 }
 
+bool append_run_boundaries(const plainroot_render_text_context *context,
+                           std::string_view text, std::size_t run_start,
+                           std::size_t run_end, std::size_t probe_start,
+                           std::size_t probe_end,
+                           std::uint32_t paragraph_direction,
+                           const char *language,
+                           std::vector<std::size_t> *boundaries) {
+  if (boundaries == nullptr || run_start > run_end || run_end > text.size() ||
+      probe_start > probe_end || probe_end > text.size())
+    return false;
+  if (run_start == run_end) {
+    boundaries->push_back(run_start);
+    return true;
+  }
+
+  boundaries->push_back(run_start);
+  boundaries->push_back(run_end);
+  const std::size_t item_start = std::max(run_start, probe_start);
+  const std::size_t item_end = std::min(run_end, probe_end);
+  if (item_start >= item_end)
+    return true;
+  if (run_end - run_start > UINT32_MAX || item_end - item_start > UINT32_MAX)
+    return false;
+
+  plainroot_render_text_layout_options_v8 options{};
+  options.struct_size = sizeof(options);
+  options.base.struct_size = sizeof(options.base);
+  options.base.base.struct_size = sizeof(options.base.base);
+  options.base.base.utf8 = text.data() + item_start;
+  options.base.base.utf8_length =
+      static_cast<std::uint32_t>(item_end - item_start);
+  options.base.base.font_size = 16.0F;
+  options.base.base.direction = paragraph_direction;
+  options.base.base.language =
+      language != nullptr && language[0] != '\0' ? language : "und";
+  options.base.font_weight = 400.0F;
+  options.bidi_context_utf8 = text.data() + run_start;
+  options.bidi_context_utf8_length =
+      static_cast<std::uint32_t>(run_end - run_start);
+  options.item_offset = static_cast<std::uint32_t>(item_start - run_start);
+  options.paragraph_direction =
+      paragraph_direction == PLAINROOT_RENDER_TEXT_RTL
+          ? PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_RTL
+          : PLAINROOT_RENDER_TEXT_PARAGRAPH_DIRECTION_LTR;
+
+  Layout layout(plainroot_render_text_layout_create_v8(context, &options));
+  if (layout != nullptr) {
+    std::vector<std::size_t> local_boundaries;
+    try {
+      local_boundaries.reserve(
+          plainroot_render_text_layout_glyph_count(layout.get()));
+      for (std::size_t index = 0;
+           index < plainroot_render_text_layout_glyph_count(layout.get());
+           ++index) {
+        plainroot_render_text_glyph_v1 glyph{};
+        glyph.struct_size = sizeof(glyph);
+        if (!plainroot_render_text_layout_glyph_v1(layout.get(), index,
+                                                   &glyph) ||
+            glyph.cluster > item_end - item_start)
+          return append_full_run_boundaries(
+              context, text, run_start, run_end, paragraph_direction, language,
+              boundaries);
+        local_boundaries.push_back(item_start + glyph.cluster);
+      }
+      boundaries->insert(boundaries->end(), local_boundaries.begin(),
+                         local_boundaries.end());
+      return true;
+    } catch (...) {
+      return append_full_run_boundaries(
+          context, text, run_start, run_end, paragraph_direction, language,
+          boundaries);
+    }
+  }
+
+  // A local item can begin inside a glyph cluster even when its surrounding
+  // context is valid. Retry the full run in that uncommon case so the fallback
+  // remains exact for unusually long clusters or shaping sequences.
+  return append_full_run_boundaries(context, text, run_start, run_end,
+                                    paragraph_direction, language, boundaries);
+}
+
 std::size_t boundary_before(const std::vector<std::size_t> &boundaries,
                             std::size_t offset) {
   const auto after =
@@ -105,7 +187,22 @@ align_shaping_window(const plainroot_render_text_context *context,
     std::vector<std::size_t> boundaries;
     boundaries.push_back(0);
 
+    const std::size_t start_padding =
+        std::min(kClusterProbePaddingBytes, *window_start);
+    const std::size_t probe_start = *window_start - start_padding;
+    const std::size_t end_padding =
+        std::min(kClusterProbePaddingBytes, text.size() - *window_end);
+    std::size_t probe_end = *window_end + end_padding;
     const auto *bytes = reinterpret_cast<const std::uint8_t *>(text.data());
+    std::size_t aligned_probe_start = probe_start;
+    while (aligned_probe_start > 0 &&
+           (static_cast<unsigned char>(text[aligned_probe_start]) & 0xc0U) ==
+               0x80U)
+      --aligned_probe_start;
+    while (probe_end < text.size() &&
+           (static_cast<unsigned char>(text[probe_end]) & 0xc0U) == 0x80U)
+      ++probe_end;
+
     const auto length = static_cast<std::int32_t>(text.size());
     std::int32_t cursor = 0;
     std::size_t run_start = 0;
@@ -122,6 +219,7 @@ align_shaping_window(const plainroot_render_text_context *context,
           static_cast<std::size_t>(codepoint_start);
       const std::size_t control_end = static_cast<std::size_t>(cursor);
       if (!append_run_boundaries(context, text, run_start, control_start,
+                                 aligned_probe_start, probe_end,
                                  paragraph_direction, language, &boundaries))
         return ShapingWindowResult::layout_failed;
       boundaries.push_back(control_start);
@@ -129,6 +227,7 @@ align_shaping_window(const plainroot_render_text_context *context,
       run_start = control_end;
     }
     if (!append_run_boundaries(context, text, run_start, text.size(),
+                               aligned_probe_start, probe_end,
                                paragraph_direction, language, &boundaries))
       return ShapingWindowResult::layout_failed;
 
