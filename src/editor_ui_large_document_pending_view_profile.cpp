@@ -20,6 +20,59 @@ void EditorUi::update_large_document_pending_view_edit_profile(
     opened.profile_interaction_action_active = false;
     plainroot_toolkit_application_quit(application_);
   };
+  const auto validate_pending_input_guard = [this, &session](bool editable) {
+    if (!session.viewport_pending() ||
+        session.viewport_editable() != editable || text_area_ == nullptr)
+      return false;
+
+    const auto selection_before = session.selection();
+    const std::string_view viewport_before(session.viewport_text());
+    const auto first_line_before = session.first_line();
+    const auto check_event = [this](std::uint32_t type, std::uint32_t key,
+                                    std::uint8_t expected_handled) {
+      plainroot_ui_event_v1 event{};
+      event.struct_size = sizeof(event);
+      event.type = type;
+      event.key = key;
+      std::uint8_t handled = PLAINROOT_UI_EVENT_UNHANDLED;
+      return large_document_input(this, text_area_, &event, &handled) ==
+                 PLAINROOT_UI_RESULT_OK &&
+             handled == expected_handled;
+    };
+    const auto blocked =
+        PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT_NO_REDRAW;
+    const auto blocked_key = editable ? PLAINROOT_UI_KEY_PAGE_DOWN
+                                      : PLAINROOT_UI_KEY_DOWN;
+    const bool key_guard_ok =
+        check_event(PLAINROOT_UI_EVENT_KEY_DOWN, PLAINROOT_UI_KEY_TAB,
+                    PLAINROOT_UI_EVENT_UNHANDLED) &&
+        check_event(PLAINROOT_UI_EVENT_KEY_DOWN, blocked_key, blocked);
+    const bool pointer_guard_ok =
+        check_event(PLAINROOT_UI_EVENT_POINTER_DOWN, 0, blocked) &&
+        check_event(PLAINROOT_UI_EVENT_POINTER_MOVE, 0, blocked) &&
+        check_event(PLAINROOT_UI_EVENT_POINTER_UP, 0, blocked);
+    std::uint8_t text_handled = PLAINROOT_UI_EVENT_UNHANDLED;
+    const bool text_guard_ok =
+        large_document_text_input(this, text_area_, "z", 1, &text_handled) ==
+            PLAINROOT_UI_RESULT_OK &&
+        text_handled == (editable ? PLAINROOT_UI_EVENT_UNHANDLED
+                                  : PLAINROOT_UI_EVENT_HANDLED);
+    std::uint8_t scroll_handled = PLAINROOT_UI_EVENT_UNHANDLED;
+    const bool scroll_guard_ok =
+        large_document_scroll(this, text_area_, 0.0F, 1.0F,
+                              &scroll_handled) == PLAINROOT_UI_RESULT_OK &&
+        scroll_handled == PLAINROOT_UI_EVENT_HANDLED;
+    const auto selection_after = session.selection();
+    const bool state_unchanged =
+        session.viewport_pending() && session.viewport_editable() == editable &&
+        !session.operation_pending() &&
+        session.first_line() == first_line_before &&
+        selection_after.anchor == selection_before.anchor &&
+        selection_after.cursor == selection_before.cursor &&
+        session.viewport_text() == viewport_before;
+    return key_guard_ok && pointer_guard_ok && text_guard_ok &&
+           scroll_guard_ok && state_unchanged;
+  };
 
   if (!opened.profile_pending_view_edit_started) {
     const auto progress = session.progress();
@@ -30,6 +83,20 @@ void EditorUi::update_large_document_pending_view_edit_profile(
     if (progress.index_complete) {
       abort_profile("pending_append_not_observed");
       return;
+    }
+    static std::uint64_t noneditable_guard_document = 0;
+    if (session.viewport_pending() && !session.viewport_editable() &&
+        noneditable_guard_document != session.document_id()) {
+      if (!validate_pending_input_guard(false)) {
+        abort_profile("pending_noneditable_input_guard_failed");
+        return;
+      }
+      noneditable_guard_document = session.document_id();
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=pending-view-input-guard result=pass "
+                   "viewport_editable=0 key_tab=forward key_down=blocked "
+                   "text=blocked pointer=blocked scroll=blocked\n");
     }
     if (session.first_line() == 1 && !session.viewport_pending() &&
         progress.oversized_line_count != 0 &&
@@ -106,6 +173,16 @@ void EditorUi::update_large_document_pending_view_edit_profile(
 
     session.set_selection({editable_offset, editable_offset});
     sync_large_document_text_area(false);
+    if (!validate_pending_input_guard(true)) {
+      abort_profile("pending_view_input_guard_failed");
+      return;
+    }
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=pending-view-input-guard result=pass "
+                 "viewport_editable=1 key_tab=forward key_page_down=blocked "
+                 "text=allowed pointer=blocked scroll=blocked\n");
+
     (void)plainroot_ui_widget_accessibility_perform_action_v1(
         text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
     opened.profile_pending_view_edit_started = true;

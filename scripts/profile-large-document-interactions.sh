@@ -330,6 +330,12 @@ if ((!pending_view_edit_enabled)); then
     "$navigation_samples" "$edit_samples"
   printf '%s\n' "$tracked_memory_line"
 else
+  pending_noneditable_guard_count=$(grep -Fc \
+    'op=pending-view-input-guard result=pass viewport_editable=0' \
+    "$output_dir/editor.log" || true)
+  pending_editable_guard_count=$(grep -Fc \
+    'op=pending-view-input-guard result=pass viewport_editable=1' \
+    "$output_dir/editor.log" || true)
   pending_start_count=$(grep -Fc \
     'op=pending-view-edit-start' "$output_dir/editor.log" || true)
   pending_result_count=$(grep -Fc \
@@ -337,7 +343,9 @@ else
     "$output_dir/editor.log" || true)
   pending_start_line=$(grep -F \
     'op=pending-view-edit-start' "$output_dir/editor.log" || true)
-  if ((pending_start_count != 1 || pending_result_count != 1)) ||
+  if ((pending_noneditable_guard_count != 1 ||
+       pending_editable_guard_count != 1 || pending_start_count != 1 ||
+       pending_result_count != 1)) ||
       [[ "$(profile_field "$pending_start_line" index_complete)" != 0 ||
          "$(profile_field "$pending_start_line" viewport_pending)" != 1 ||
          "$(profile_field "$pending_start_line" viewport_editable)" != 1 ]]; then
@@ -354,6 +362,7 @@ else
     tail -n 80 "$output_dir/editor.log" >&2
     exit 1
   fi
+  grep -F 'op=pending-view-input-guard' "$output_dir/editor.log"
   printf 'Pending-viewport edit profile passed before index completion.\n'
   grep -F 'op=pending-view-edit-result' "$output_dir/editor.log"
 fi
