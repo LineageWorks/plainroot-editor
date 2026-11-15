@@ -187,6 +187,11 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_interaction_edit_ms.clear();
   destination->profile_interaction_expected_view.clear();
   destination->profile_history_completed = 0;
+  destination->profile_history_mixed_edits =
+      prototype::large_document_profile_history_mixed_edits();
+  destination->profile_history_expected_view_hash = 0;
+  destination->profile_history_expected_view_bytes = 0;
+  destination->profile_history_expected_source_bytes = 0;
   destination->profile_history_phase = LargeHistoryProfilePhase::edit;
   destination->profile_history_started = false;
   destination->profile_history_action_active = false;

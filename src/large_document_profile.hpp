@@ -240,6 +240,13 @@ inline std::uint32_t large_document_profile_history_edit_count() {
   return count;
 }
 
+inline bool large_document_profile_history_mixed_edits() {
+  if (!large_document_profile_enabled()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_PATTERN");
+  return value != nullptr && std::string_view(value) == "mixed";
+}
+
 inline std::uint32_t large_document_profile_search_cancel_count() {
   if (!large_document_profile_enabled()) return 0;
   const char *value = std::getenv(

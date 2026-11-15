@@ -229,6 +229,13 @@ the window open after redo. The memory runner records process RSS/PSS/private
 memory and high-water RSS before edits, after edits, after undo, and after redo,
 alongside tracked editor capacities. This mode takes precedence over the other
 interaction drivers.
+Set `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_PATTERN=mixed` to cycle
+through one-byte insertion, replacement, and deletion at the active viewport
+caret. Mixed mode requires an operation count divisible by three and verifies
+that the viewport text and source size return to their initial values after
+edit, undo, and redo. This profile exercises repeated history changes at one
+visible location; the separate model regression covers edits across distant
+document regions.
 To exercise navigation across a long line through the text area's key-event
 dispatcher in an isolated nested Hyprland session, set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1`. This profile opens an

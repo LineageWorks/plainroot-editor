@@ -190,6 +190,10 @@ class EditorUi final {
     std::vector<double> profile_search_cancel_completion_to_presented_ms;
     std::uint32_t profile_history_target = 0;
     std::uint32_t profile_history_completed = 0;
+    bool profile_history_mixed_edits = false;
+    std::uint64_t profile_history_expected_view_hash = 0;
+    std::size_t profile_history_expected_view_bytes = 0;
+    std::uint64_t profile_history_expected_source_bytes = 0;
     LargeHistoryProfilePhase profile_history_phase =
         LargeHistoryProfilePhase::edit;
     bool profile_history_started = false;
@@ -439,6 +443,8 @@ class EditorUi final {
       OpenDocument& opened, prototype::LargeDocumentSession& session,
       const prototype::SessionUpdate* update);
   void advance_large_document_history_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
+  prototype::RequestStatus queue_large_document_mixed_history_edit(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void update_large_document_pending_view_edit_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,
