@@ -512,11 +512,6 @@ void EditorUi::update_large_document_line_window_profile(
                        elapsed.count(), line.size());
           opened.profile_line_window_visible_reported = true;
         }
-        if (opened.profile_line_window_require_presentations &&
-            !opened.profile_line_window_provisional_presented &&
-            begin_large_document_line_window_presentation(
-                opened, "enter-provisional"))
-          return;
         if (!opened.profile_line_window_bidi_input_checked) {
           if (!session.source_bidi_refinement_pending()) {
             fail("source_bidi_refinement_not_pending_for_input_profile");
@@ -567,6 +562,11 @@ void EditorUi::update_large_document_line_window_profile(
                        input_elapsed_ms, line.size());
           opened.profile_line_window_bidi_input_checked = true;
         }
+        if (opened.profile_line_window_require_presentations &&
+            !opened.profile_line_window_provisional_presented &&
+            begin_large_document_line_window_presentation(
+                opened, "enter-provisional"))
+          return;
         return;
       }
       if (view_line->source_bidi_visual_runs.empty() ||
@@ -609,18 +609,20 @@ void EditorUi::update_large_document_line_window_profile(
                    view_line->source_bidi_visual_runs.size(),
                    view_line->source_bidi_navigation_runs.size());
     }
-    // Source-bidi refinement is a second presentation after the provisional
-    // Enter response. Keep that phase's own start time, but preserve the
-    // original Enter action time for first-window latency measurements.
-    if (opened.profile_line_window_require_presentations &&
-        opened.profile_line_window_require_source_bidi)
-      opened.profile_line_window_action_started_monotonic_ns =
-          prototype::large_document_profile_monotonic_ns();
-    if (begin_large_document_line_window_presentation(
-            opened, opened.profile_line_window_require_source_bidi
-                        ? "source-bidi-refined"
-                        : "enter"))
-      return;
+    if (opened.profile_line_window_require_presentations) {
+      if (opened.profile_line_window_require_source_bidi) {
+        if (!opened.profile_line_window_provisional_presented &&
+            begin_large_document_line_window_presentation(
+                opened, "enter-provisional"))
+          return;
+        if (!opened.profile_line_window_provisional_presented ||
+            !opened.profile_line_window_source_bidi_presented)
+          return;
+      } else if (begin_large_document_line_window_presentation(
+                     opened, "enter")) {
+        return;
+      }
+    }
     log_step("enter", line.size());
     if (!set_selection(opened.profile_line_window_row_start + line.size())) {
       fail("window_end_selection_failed");

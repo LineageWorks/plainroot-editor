@@ -220,6 +220,9 @@ class EditorUi final {
     std::uint64_t profile_line_window_action_started_monotonic_ns = 0;
     bool profile_line_window_source_bidi_summary_installed = false;
     bool profile_line_window_visible_reported = false;
+    bool profile_line_window_source_bidi_presented = false;
+    std::uint64_t profile_line_window_source_bidi_sync_monotonic_ns = 0;
+    std::uint64_t profile_line_window_source_bidi_frame_baseline = 0;
     bool profile_line_window_bidi_input_checked = false;
     bool profile_line_window_pointer_caret_dispatched = false;
     bool profile_line_window_pointer_caret_external_ready_reported = false;

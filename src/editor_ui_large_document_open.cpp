@@ -110,6 +110,9 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_action_started_monotonic_ns = 0;
   destination->profile_line_window_compositor_key = 0;
   destination->profile_line_window_source_bidi_summary_installed = false;
+  destination->profile_line_window_source_bidi_presented = false;
+  destination->profile_line_window_source_bidi_sync_monotonic_ns = 0;
+  destination->profile_line_window_source_bidi_frame_baseline = 0;
   destination->profile_line_window_pointer_caret_dispatched = false;
   destination->profile_line_window_pointer_caret_external_ready_reported =
       false;

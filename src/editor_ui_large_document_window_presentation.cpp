@@ -80,6 +80,92 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
   OpenDocument *opened = active_open_document_;
   if (opened == nullptr) return false;
 
+  const bool source_bidi_presentation_candidate =
+      opened->profile_line_window_require_presentations &&
+      opened->profile_line_window_require_source_bidi &&
+      opened->profile_line_window_source_bidi_summary_installed &&
+      !opened->profile_line_window_source_bidi_presented &&
+      feedback.frame_sequence >
+          opened->profile_line_window_source_bidi_frame_baseline &&
+      feedback.outcome == PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED;
+  bool source_bidi_presentation_recorded = false;
+  if (source_bidi_presentation_candidate) {
+#if defined(CLOCK_MONOTONIC)
+    if (feedback.clock_id != static_cast<std::uint32_t>(CLOCK_MONOTONIC)) {
+      opened->profile_line_window_phase = LargeLineWindowProfilePhase::failed;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile success=0 "
+                   "reason=source_bidi_clock_domain_mismatch\n");
+      if (application_ != nullptr)
+        plainroot_toolkit_application_quit(application_);
+      return true;
+    }
+#else
+    opened->profile_line_window_phase = LargeLineWindowProfilePhase::failed;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile success=0 "
+                 "reason=source_bidi_monotonic_clock_unavailable\n");
+    if (application_ != nullptr)
+      plainroot_toolkit_application_quit(application_);
+    return true;
+#endif
+
+    const std::uint64_t seconds =
+        (static_cast<std::uint64_t>(feedback.seconds_high) << 32) |
+        feedback.seconds_low;
+    constexpr std::uint64_t nanoseconds_per_second = 1'000'000'000ULL;
+    if (feedback.nanoseconds >= nanoseconds_per_second ||
+        seconds >
+            (std::numeric_limits<std::uint64_t>::max() -
+             feedback.nanoseconds) /
+                nanoseconds_per_second) {
+      opened->profile_line_window_phase = LargeLineWindowProfilePhase::failed;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile success=0 "
+                   "reason=source_bidi_presentation_timestamp_invalid\n");
+      if (application_ != nullptr)
+        plainroot_toolkit_application_quit(application_);
+      return true;
+    }
+    const std::uint64_t presented_ns =
+        seconds * nanoseconds_per_second + feedback.nanoseconds;
+    const std::uint64_t sync_ns =
+        opened->profile_line_window_source_bidi_sync_monotonic_ns;
+    if (sync_ns == 0 || presented_ns < sync_ns) {
+      opened->profile_line_window_phase = LargeLineWindowProfilePhase::failed;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile success=0 "
+                   "reason=source_bidi_presentation_precedes_sync "
+                   "sync_ns=%llu presented_ns=%llu frame_sequence=%llu\n",
+                   static_cast<unsigned long long>(sync_ns),
+                   static_cast<unsigned long long>(presented_ns),
+                   static_cast<unsigned long long>(feedback.frame_sequence));
+      if (application_ != nullptr)
+        plainroot_toolkit_application_quit(application_);
+      return true;
+    }
+
+    const double latency_ms =
+        static_cast<double>(presented_ns - sync_ns) / 1'000'000.0;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-presented step=source-bidi-refined "
+                 "latency_ms=%.3f presented_monotonic_ns=%llu "
+                 "frame_sequence=%llu baseline_frame_sequence=%llu "
+                 "clock_id=%u refresh_ns=%u input=source-bidi-ui-sync\n",
+                 latency_ms, static_cast<unsigned long long>(presented_ns),
+                 static_cast<unsigned long long>(feedback.frame_sequence),
+                 static_cast<unsigned long long>(
+                     opened->profile_line_window_source_bidi_frame_baseline),
+                 feedback.clock_id, feedback.refresh_nanoseconds);
+    opened->profile_line_window_source_bidi_presented = true;
+    source_bidi_presentation_recorded = true;
+  }
+
   if (opened->profile_line_window_phase ==
       LargeLineWindowProfilePhase::waiting_for_seek_baseline) {
     if (feedback.frame_sequence <=
@@ -99,11 +185,22 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
     return true;
   }
 
-  if (!opened->profile_line_window_presentation_waiting) return false;
+  if (!opened->profile_line_window_presentation_waiting) {
+    if (source_bidi_presentation_recorded &&
+        opened->large_document != nullptr)
+      update_large_document_line_window_profile(*opened,
+                                                *opened->large_document);
+    return source_bidi_presentation_recorded;
+  }
 
   if (feedback.frame_sequence <=
-      opened->profile_line_window_presentation_baseline)
+          opened->profile_line_window_presentation_baseline) {
+    if (source_bidi_presentation_recorded &&
+        opened->large_document != nullptr)
+      update_large_document_line_window_profile(*opened,
+                                                *opened->large_document);
     return true;
+  }
 
   if (feedback.outcome != PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED) {
     std::fprintf(stderr,

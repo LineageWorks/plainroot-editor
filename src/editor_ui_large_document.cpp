@@ -324,6 +324,19 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       }
       source_bidi_summaries.push_back(source_bidi);
     }
+    std::uint64_t profile_source_bidi_frame_baseline = 0;
+    std::uint64_t profile_source_bidi_sync_monotonic_ns = 0;
+    const bool profile_source_bidi_sync_pending =
+        profile_source_bidi_summary_included && profile_document != nullptr &&
+        profile_document->profile_line_window_require_presentations &&
+        !profile_document->profile_line_window_source_bidi_summary_installed &&
+        window_ != nullptr;
+    if (profile_source_bidi_sync_pending) {
+      profile_source_bidi_frame_baseline =
+          plainroot_toolkit_window_last_frame_sequence_v1(window_);
+      profile_source_bidi_sync_monotonic_ns =
+          prototype::large_document_profile_monotonic_ns();
+    }
     const auto text_result = summaries.empty()
         ? plainroot_ui_widget_set_text_v1(
               text_area_, text.data(), static_cast<std::uint32_t>(text.size()))
@@ -358,9 +371,25 @@ void EditorUi::sync_large_document_text_area(bool sync_text) {
       set_status(_("Unable to display the document."));
       return;
     }
-    if (profile_source_bidi_summary_included && profile_document != nullptr)
+    if (profile_source_bidi_summary_included && profile_document != nullptr &&
+        !profile_document->profile_line_window_source_bidi_summary_installed) {
       profile_document->profile_line_window_source_bidi_summary_installed =
           true;
+      if (profile_source_bidi_sync_pending) {
+        profile_document->profile_line_window_source_bidi_frame_baseline =
+            profile_source_bidi_frame_baseline;
+        profile_document->profile_line_window_source_bidi_sync_monotonic_ns =
+            profile_source_bidi_sync_monotonic_ns;
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=source-bidi-ui-sync-started monotonic_ns=%llu "
+                     "baseline_frame_sequence=%llu\n",
+                     static_cast<unsigned long long>(
+                         profile_source_bidi_sync_monotonic_ns),
+                     static_cast<unsigned long long>(
+                         profile_source_bidi_frame_baseline));
+      }
+    }
   }
   const Selection selection = session->selection();
   (void)plainroot_ui_text_area_set_selection_v2(
