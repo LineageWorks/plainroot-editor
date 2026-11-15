@@ -257,6 +257,106 @@ bool test_append_history_retention() {
                "Redoing appended edits did not restore the edited text");
 }
 
+bool test_mixed_history_retention_on_large_source() {
+  constexpr std::uint64_t source_bytes = 256ull * 1024 * 1024;
+  constexpr std::size_t cycles = 1000;
+  constexpr std::uint64_t marker_offset = source_bytes / 2;
+  const auto read_original = [](std::uint64_t offset,
+                                std::span<char> output,
+                                std::size_t *bytes_read, std::int32_t *) {
+    if (bytes_read == nullptr || offset > source_bytes)
+      return plainroot::editor::prototype::SourceError::out_of_range;
+    const std::size_t count = static_cast<std::size_t>(
+        std::min<std::uint64_t>(output.size(), source_bytes - offset));
+    std::fill_n(output.data(), count, 'a');
+    *bytes_read = count;
+    return plainroot::editor::prototype::SourceError::none;
+  };
+  LargeDocumentPieceTable table(source_bytes, read_original);
+  table.set_line_count(1);
+
+  struct State final {
+    std::uint64_t bytes;
+    char marker;
+    char tail;
+  };
+  std::vector<State> states;
+  states.reserve(cycles * 3 + 1);
+  states.push_back({source_bytes, 'a', 'a'});
+
+  const auto state_matches = [&table](const State &state) {
+    if (table.size_bytes() != state.bytes) return false;
+    char marker = 0;
+    char tail = 0;
+    std::size_t bytes_read = 0;
+    std::int32_t native_error = 0;
+    if (table.read(marker_offset, std::span<char>(&marker, 1), &bytes_read,
+                   &native_error) !=
+            plainroot::editor::prototype::SourceError::none ||
+        bytes_read != 1)
+      return false;
+    if (table.read(state.bytes - 1, std::span<char>(&tail, 1), &bytes_read,
+                   &native_error) !=
+            plainroot::editor::prototype::SourceError::none ||
+        bytes_read != 1)
+      return false;
+    return marker == state.marker && tail == state.tail;
+  };
+
+  for (std::size_t cycle = 0; cycle < cycles; ++cycle) {
+    const auto appended = table.replace(table.size_bytes(), 0, "x",
+                                        table.revision());
+    if (!check(appended.result == EditResult::applied && appended.undoable,
+               "A mixed-history append was not retained"))
+      return false;
+    states.push_back({source_bytes + 1, states.back().marker, 'x'});
+
+    const char replacement = cycle % 2 == 0 ? 'A' : 'a';
+    const auto replaced = table.replace(
+        marker_offset, 1, std::string_view(&replacement, 1), table.revision());
+    if (!check(replaced.result == EditResult::applied && replaced.undoable,
+               "A mixed-history replacement was not retained"))
+      return false;
+    states.push_back({source_bytes + 1, replacement, 'x'});
+
+    const auto deleted = table.replace(table.size_bytes() - 1, 1, {},
+                                       table.revision());
+    if (!check(deleted.result == EditResult::applied && deleted.undoable,
+               "A mixed-history deletion was not retained"))
+      return false;
+    states.push_back({source_bytes, replacement, 'a'});
+  }
+
+  constexpr std::size_t operation_count = cycles * 3;
+  if (!check(table.undo_count() == operation_count &&
+                 table.history_bytes() <=
+                     LargeDocumentPieceTable::kHistoryBudgetBytes &&
+                 state_matches(states.back()),
+             "Mixed edits exceeded the history budget or changed wrong bytes"))
+    return false;
+
+  for (std::size_t state = states.size() - 1; state > 0; --state) {
+    const auto undone = table.undo(table.revision());
+    if (!check(undone.result == EditResult::applied &&
+                   state_matches(states[state - 1]),
+               "Undo did not restore the preceding mixed-edit state"))
+      return false;
+  }
+  if (!check(table.undo_count() == 0 && table.redo_count() == operation_count,
+             "Undo did not transfer the complete mixed history to redo"))
+    return false;
+
+  for (std::size_t state = 1; state < states.size(); ++state) {
+    const auto redone = table.redo(table.revision());
+    if (!check(redone.result == EditResult::applied &&
+                   state_matches(states[state]),
+               "Redo did not restore the following mixed-edit state"))
+      return false;
+  }
+  return check(table.undo_count() == operation_count && table.redo_count() == 0,
+               "Redo did not restore all mixed history entries");
+}
+
 bool test_async_chunk_boundary(const std::filesystem::path &build_dir) {
   const auto source_path = build_dir / "large-document-replace-all.txt";
   const auto replaced_path = build_dir / "large-document-replace-all-saved.txt";
@@ -491,6 +591,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   if (!test_piece_table_snapshots() || !test_append_history_retention() ||
+      !test_mixed_history_retention_on_large_source() ||
       !test_async_chunk_boundary(std::filesystem::path(argv[1])))
     return 1;
   std::cout << "large-document atomic Replace All contract passed\n";
