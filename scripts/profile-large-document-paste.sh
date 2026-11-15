@@ -157,9 +157,14 @@ fi
 if [[ "$paste_mode" == append-eof ]]; then
   expected_document_bytes=$((fixture_bytes + paste_bytes))
   expected_first_line=$((document_line_count > 16 ? document_line_count - 15 : 1))
+  seek_single_line_end=0
+  if ((document_line_count == 1 && fixture_bytes > 6144)); then
+    seek_single_line_end=1
+  fi
 else
   expected_document_bytes=$paste_bytes
   expected_first_line=1
+  seek_single_line_end=0
 fi
 window_address="$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients |
   python3 -c '
@@ -202,8 +207,70 @@ if [[ "$paste_mode" == append-eof ]]; then
   if ! wait_for_log "op=viewport-content .*first_line=$expected_first_line " 600; then
     exit 1
   fi
-  send_shortcut CTRL END
-  sleep 0.05
+  if ((seek_single_line_end)); then
+    paste_marker_count_before_seek="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
+    if [[ -z "$paste_marker_count_before_seek" ]]; then paste_marker_count_before_seek=0; fi
+    send_shortcut '' RIGHT
+    if ! wait_for_log 'op=line-window-read line=1 requested_offset=0 .*result=0' 600; then
+      exit 1
+    fi
+    first_window_ready=0
+    for ((attempt = 0; attempt < 600; ++attempt)); do
+      paste_marker_count_after_first_window="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
+      if [[ -z "$paste_marker_count_after_first_window" ]]; then paste_marker_count_after_first_window=0; fi
+      if ((paste_marker_count_after_first_window > paste_marker_count_before_seek)); then
+        first_window_ready=1
+        break
+      fi
+      if ! kill -0 "$editor_pid" 2>/dev/null; then
+        cat -- "$editor_log" >&2
+        printf 'error: editor exited before the first long-line window was synchronized\n' >&2
+        exit 1
+      fi
+      sleep 0.05
+    done
+    if ((first_window_ready == 0)); then
+      cat -- "$editor_log" >&2
+      printf 'error: the first long-line window was not synchronized\n' >&2
+      exit 1
+    fi
+    paste_marker_count_before_end="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
+    if [[ -z "$paste_marker_count_before_end" ]]; then paste_marker_count_before_end=0; fi
+    send_shortcut CTRL END
+    expected_seek_offset=$((fixture_bytes - 1))
+    seek_complete=0
+    for ((attempt = 0; attempt < 1200; ++attempt)); do
+      end_window_line="$(rg 'op=line-window-read line=1 requested_offset=[1-9][0-9]* .*result=0' "$editor_log" | tail -n 1 || true)"
+      if [[ -n "$end_window_line" ]]; then
+        IFS=' ' read -r actual_offset window_bytes < <(
+          sed -n 's/.*actual_offset=\([0-9][0-9]*\) bytes=\([0-9][0-9]*\) indexed=.*/\1 \2/p' \
+            <<<"$end_window_line")
+        paste_marker_count_after_seek="$(rg -c 'op=viewport-content ' "$editor_log" || true)"
+        if [[ -z "$paste_marker_count_after_seek" ]]; then paste_marker_count_after_seek=0; fi
+        if [[ "$actual_offset" =~ ^[0-9]+$ && "$window_bytes" =~ ^[0-9]+$ ]] &&
+            ((actual_offset + window_bytes >= expected_seek_offset)) &&
+            ((paste_marker_count_after_seek > paste_marker_count_before_end)); then
+          seek_complete=1
+          break
+        fi
+      fi
+      if ! kill -0 "$editor_pid" 2>/dev/null; then
+        cat -- "$editor_log" >&2
+        printf 'error: editor exited while seeking to the end of the long line\n' >&2
+        exit 1
+      fi
+      sleep 0.05
+    done
+    if ((seek_complete == 0)); then
+      cat -- "$editor_log" >&2
+      printf 'error: the editor did not seek to the end of the single long line\n' >&2
+      exit 1
+    fi
+  fi
+  if ((!seek_single_line_end)); then
+    send_shortcut CTRL END
+    sleep 0.05
+  fi
 else
   send_shortcut CTRL A
   sleep 0.1

@@ -544,9 +544,11 @@ whole document before pasting. `append-eof` navigates to the last indexed line,
 moves the caret to its end, and verifies the saved output is the fixture plus
 the payload; for example:
 `just measure-large-document-paste FIXTURE 4096 PROFILE_DIR append-eof`. It
-reports compositor-key-to-viewport-sync latency and sampled process memory
-against an empty-editor baseline. Use a disposable fixture. These profiles do
-not measure physical keyboard input or presentation latency.
+also supports a single very long line: the profile opens its first bounded
+line window, seeks to the end with Ctrl+End, and verifies the append. It reports
+compositor-key-to-viewport-sync latency and sampled process memory against an
+empty-editor baseline. Use a disposable fixture. These profiles do not measure
+physical keyboard input or presentation latency.
 
 The probe keeps its original bytes file-backed, stores inserted data in a
 bounded piece-table arena, applies revision-checked byte-range edits, updates
