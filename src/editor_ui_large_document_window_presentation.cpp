@@ -168,7 +168,10 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
 
   if (opened->profile_line_window_phase ==
       LargeLineWindowProfilePhase::waiting_for_seek_baseline) {
-    if (feedback.frame_sequence <=
+    // The baseline may still be pending when this phase starts. Its successful
+    // presentation is sufficient; requiring a later frame can deadlock an idle
+    // profile before it dispatches the interaction that would dirty the window.
+    if (feedback.frame_sequence <
             opened->profile_line_window_presentation_baseline ||
         feedback.outcome != PLAINROOT_TOOLKIT_PRESENTATION_PRESENTED)
       return true;

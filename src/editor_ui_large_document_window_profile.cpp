@@ -808,14 +808,21 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     const std::string viewport_before = session.viewport_text();
-    if (!send_key(PLAINROOT_UI_KEY_ENTER, 0) || session.dirty() ||
-        session.viewport_pending() ||
+    // This profile exercises an edit and undo before testing the line-window
+    // guard, so the document may already be dirty. Verify Enter leaves the
+    // existing state unchanged instead of requiring a clean document.
+    const bool dirty_before_enter = session.dirty();
+    const bool viewport_pending_before_enter = session.viewport_pending();
+    if (!send_key(PLAINROOT_UI_KEY_ENTER, 0) ||
+        session.dirty() != dirty_before_enter ||
+        session.viewport_pending() != viewport_pending_before_enter ||
         session.viewport_text() != viewport_before) {
       fail("enter_inside_window_was_not_consumed");
       return;
     }
     if (!send_key(PLAINROOT_UI_KEY_ENTER, PLAINROOT_UI_MODIFIER_SHIFT) ||
-        session.dirty() || session.viewport_pending() ||
+        session.dirty() != dirty_before_enter ||
+        session.viewport_pending() != viewport_pending_before_enter ||
         session.viewport_text() != viewport_before) {
       fail("shift_enter_inside_window_was_not_consumed");
       return;
