@@ -134,95 +134,141 @@ SourceError LargeDocumentSource::read_line_window(
       (paragraph_summary->base_direction == 1 ||
        paragraph_summary->base_direction == 2);
 
-  std::uint64_t context_offset = 0;
   const std::uint64_t context_lookback_bytes =
       needs_bidi_context ? kMaximumBidiLookbackBytes
                          : kMaximumGraphemeContextBytes;
-  if (!complete_paragraph_context && requested_offset > context_lookback_bytes)
-    context_offset = requested_offset - context_lookback_bytes;
-  while (context_offset > 0) {
-    char byte = 0;
-    std::size_t bytes_read = 0;
-    const SourceError error =
-        editable_->read(line_start + context_offset, std::span<char>(&byte, 1),
-                        &bytes_read, native_error);
-    if (error != SourceError::none)
-      return error;
-    if (bytes_read != 1)
-      return SourceError::io_error;
-    const auto value = static_cast<unsigned char>(byte);
-    if ((value & 0xc0U) != 0x80U)
-      break;
-    --context_offset;
-  }
-
+  constexpr std::uint64_t kInitialContextLookbackBytes = 4 * 1024;
   constexpr std::size_t kWindowBytes = kMaximumLineBytes;
-  const std::uint64_t prefix_bytes = requested_offset - context_offset;
   const std::size_t lookahead_bytes =
       needs_bidi_context ? kBidiWindowLookaheadBytes
                          : kWindowLookaheadBytes;
-  const std::size_t capacity = std::max(
-      static_cast<std::size_t>(prefix_bytes) + kWindowBytes + lookahead_bytes,
-      complete_paragraph_context ? static_cast<std::size_t>(line_length) : 0);
   std::vector<char> buffer;
-  try {
-    buffer.resize(capacity);
-  } catch (...) {
-    return SourceError::out_of_memory;
-  }
-  const std::uint64_t absolute_context_offset = line_start + context_offset;
-  const std::uint64_t source_remaining =
-      editable_->size_bytes() - absolute_context_offset;
-  const std::uint64_t bytes_remaining =
-      line_length_known ? line_length - context_offset : source_remaining;
-  const std::size_t requested_bytes = static_cast<std::size_t>(
-      std::min<std::uint64_t>(bytes_remaining, buffer.size()));
+  std::uint64_t context_offset = 0;
+  std::uint64_t lookback_bytes = complete_paragraph_context
+                                     ? requested_offset
+                                     : std::min<std::uint64_t>(
+                                           requested_offset,
+                                           kInitialContextLookbackBytes);
   std::size_t bytes_read = 0;
-  const SourceError error =
-      editable_->read(line_start + context_offset,
-                      std::span<char>(buffer.data(), requested_bytes),
-                      &bytes_read, native_error);
-  if (error != SourceError::none)
-    return error;
-  if (bytes_read != requested_bytes)
-    return SourceError::io_error;
-
-  std::size_t valid_bytes = bytes_read;
-  while (!LargeDocumentPieceTable::valid_utf8(
-             std::string_view(buffer.data(), valid_bytes)) &&
-         bytes_read - valid_bytes < 4)
-    --valid_bytes;
-  std::size_t content_bytes = valid_bytes;
-  if (!line_length_known) {
-    const std::string_view scanned(buffer.data(), valid_bytes);
-    const std::size_t line_end = scanned.find_first_of("\r\n");
-    if (line_end != std::string_view::npos)
-      content_bytes = line_end;
-  }
-  const std::string_view available(buffer.data(), content_bytes);
-  if (!LargeDocumentPieceTable::valid_utf8(available))
-    return SourceError::invalid_text;
-  if (available.find_first_of("\r\n") != std::string_view::npos)
-    return SourceError::invalid_text;
-
-  std::size_t prefix_size = static_cast<std::size_t>(prefix_bytes);
-  while (prefix_size > 0 && prefix_size < content_bytes &&
-         (static_cast<unsigned char>(buffer[prefix_size]) & 0xc0U) == 0x80U)
-    --prefix_size;
-  std::size_t segment_start_in_buffer = 0;
+  std::size_t total_context_bytes_read = 0;
+  std::size_t content_bytes = 0;
+  std::size_t prefix_size = 0;
+  std::string_view available;
   PrefixContext prefix_context;
-  if (context_offset != 0 && !complete_paragraph_context) {
-    // Reset pairs let ordinary prose discard irrelevant shaping context. A
-    // continuous joining run (for example, Arabic letters with a combining
-    // mark after every letter) has no such pair. Keep the already bounded
-    // lookback in that case; rejecting it would make a valid distant viewport
-    // unavailable even though the full shaping input still fits the limit.
-    if (!scan_prefix_context(available.substr(0, prefix_size),
+  for (;;) {
+    const std::uint64_t candidate_context_offset =
+        complete_paragraph_context || requested_offset <= lookback_bytes
+            ? 0
+            : requested_offset - lookback_bytes;
+    // Include enough bytes before the candidate offset to discard a partial
+    // UTF-8 code point without a separate one-byte source read.
+    const std::uint64_t read_offset =
+        candidate_context_offset > 3 ? candidate_context_offset - 3 : 0;
+    const std::uint64_t prefix_capacity = requested_offset - read_offset;
+    if (prefix_capacity >
+        std::numeric_limits<std::size_t>::max() - kWindowBytes -
+            lookahead_bytes)
+      return SourceError::result_too_large;
+    const std::size_t capacity = std::max(
+        static_cast<std::size_t>(prefix_capacity) + kWindowBytes +
+            lookahead_bytes,
+        complete_paragraph_context ? static_cast<std::size_t>(line_length)
+                                   : 0);
+    try {
+      buffer.resize(capacity);
+    } catch (...) {
+      return SourceError::out_of_memory;
+    }
+
+    const std::uint64_t absolute_read_offset = line_start + read_offset;
+    const std::uint64_t source_remaining =
+        editable_->size_bytes() - absolute_read_offset;
+    const std::uint64_t bytes_remaining =
+        line_length_known ? line_length - read_offset : source_remaining;
+    const std::size_t requested_bytes = static_cast<std::size_t>(
+        std::min<std::uint64_t>(bytes_remaining, buffer.size()));
+    bytes_read = 0;
+    const SourceError error =
+        editable_->read(absolute_read_offset,
+                        std::span<char>(buffer.data(), requested_bytes),
+                        &bytes_read, native_error);
+    if (error != SourceError::none)
+      return error;
+    if (bytes_read != requested_bytes)
+      return SourceError::io_error;
+    if (requested_bytes >
+        std::numeric_limits<std::size_t>::max() - total_context_bytes_read)
+      return SourceError::result_too_large;
+    total_context_bytes_read += requested_bytes;
+
+    std::size_t leading_partial_bytes = 0;
+    while (read_offset != 0 && leading_partial_bytes < bytes_read &&
+           (static_cast<unsigned char>(buffer[leading_partial_bytes]) &
+            0xc0U) == 0x80U)
+      ++leading_partial_bytes;
+    context_offset = read_offset + leading_partial_bytes;
+
+    std::size_t valid_content_bytes = bytes_read - leading_partial_bytes;
+    while (!LargeDocumentPieceTable::valid_utf8(std::string_view(
+               buffer.data() + leading_partial_bytes, valid_content_bytes)) &&
+           bytes_read - leading_partial_bytes - valid_content_bytes < 4)
+      --valid_content_bytes;
+    content_bytes = valid_content_bytes;
+    if (!line_length_known) {
+      const std::string_view scanned(buffer.data() + leading_partial_bytes,
+                                     valid_content_bytes);
+      const std::size_t line_end = scanned.find_first_of("\r\n");
+      if (line_end != std::string_view::npos)
+        content_bytes = line_end;
+    }
+
+    available = std::string_view(buffer.data() + leading_partial_bytes,
+                                 content_bytes);
+    if (!LargeDocumentPieceTable::valid_utf8(available))
+      return SourceError::invalid_text;
+    if (available.find_first_of("\r\n") != std::string_view::npos)
+      return SourceError::invalid_text;
+
+    if (requested_offset < context_offset)
+      return SourceError::io_error;
+    const std::uint64_t prefix_bytes = requested_offset - context_offset;
+    if (prefix_bytes > content_bytes)
+      return SourceError::io_error;
+    prefix_size = static_cast<std::size_t>(prefix_bytes);
+    while (prefix_size > 0 && prefix_size < content_bytes &&
+           (static_cast<unsigned char>(available[prefix_size]) & 0xc0U) ==
+               0x80U)
+      --prefix_size;
+
+    prefix_context = {};
+    if (context_offset != 0 && !complete_paragraph_context &&
+        !scan_prefix_context(available.substr(0, prefix_size),
                              needs_bidi_context, &prefix_context))
       return SourceError::invalid_text;
-    if (prefix_context.has_reset_pair)
-      segment_start_in_buffer = prefix_context.latest_reset_pair;
+
+    const bool strong_context_available =
+        !needs_bidi_context || prefix_context.has_strong_bidi ||
+        (paragraph_summary != nullptr &&
+         paragraph_summary->last_strong_context_known &&
+         paragraph_summary->last_strong_byte_offset < context_offset);
+    std::size_t context_start = prefix_context.latest_reset_pair;
+    if (needs_bidi_context && prefix_context.has_strong_bidi)
+      context_start = std::min(context_start,
+                               prefix_context.latest_strong_bidi);
+    const bool sufficient_context =
+        context_offset == 0 ||
+        (prefix_context.has_reset_pair && strong_context_available &&
+         context_start >= detail::kShapingWindowProbePaddingBytes);
+    if (complete_paragraph_context || context_offset == 0 ||
+        sufficient_context || lookback_bytes >= context_lookback_bytes)
+      break;
+    lookback_bytes = std::min<std::uint64_t>(
+        context_lookback_bytes, lookback_bytes * 2);
   }
+
+  std::size_t segment_start_in_buffer = 0;
+  if (prefix_context.has_reset_pair)
+    segment_start_in_buffer = prefix_context.latest_reset_pair;
   std::string bidi_seed;
   const std::size_t maximum_context_bytes =
       complete_paragraph_context ? kMaximumCompleteParagraphBytes
@@ -378,10 +424,13 @@ SourceError LargeDocumentSource::read_line_window(
                  "plainroot-editor-large-profile "
                  "op=line-window-read-profile requested_offset=%llu "
                  "actual_offset=%llu text_bytes=%zu context_bytes=%zu "
+                 "context_bytes_read_total=%zu context_lookback_bytes=%llu "
                  "alignment_ms=%.3f total_ms=%.3f\n",
                  static_cast<unsigned long long>(requested_offset),
                  static_cast<unsigned long long>(actual_start), text->size(),
-                 shaping_context->size(), profile_alignment_ms, total_ms);
+                 shaping_context->size(), total_context_bytes_read,
+                 static_cast<unsigned long long>(lookback_bytes),
+                 profile_alignment_ms, total_ms);
   }
   return SourceError::none;
 }
