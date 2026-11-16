@@ -748,7 +748,13 @@ if require_presentations:
             f"p95={presented_percentile(95):.3f} "
             f"p99={presented_percentile(99):.3f} max={values[-1]:.3f}"
         )
-        if step in ("next-window", "previous-window", "slider-seek", "pointer-caret"):
+        if step in (
+            "next-window",
+            "previous-window",
+            "slider-seek",
+            "pointer-caret",
+            "pointer-drag",
+        ):
             if (presented_percentile(95) > 50.0 or
                     presented_percentile(99) > 66.7):
                 action = (
