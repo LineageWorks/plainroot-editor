@@ -429,6 +429,12 @@ if get_option('build_large_document_prototype')
     'large-document editing during background indexing',
     large_document_partial_index_test,
     args: [meson.current_build_dir()],
+    # Hold the scanner briefly after an oversized boundary is indexed so the
+    # regression can queue edits before it consumes the trailing rows.
+    env: {
+      'PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE': '1',
+      'PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PENDING_VIEW_EDIT': '1',
+    },
     is_parallel: false,
     timeout: 90,
   )

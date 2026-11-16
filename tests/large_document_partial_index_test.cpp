@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -45,8 +46,12 @@ bool make_fixture(const std::filesystem::path &path) {
 }
 
 bool make_long_line_fixture(const std::filesystem::path &path,
-                            std::uint64_t *later_row_offset) {
+                            std::uint64_t *later_row_offset,
+                            std::uint64_t *oversized_line_offset,
+                            std::uint64_t *oversized_next_offset) {
   constexpr std::uint64_t kLongLineBytes = 12ULL * 1024 * 1024;
+  constexpr std::uint64_t kTrailingBytes = 64ULL * 1024 * 1024;
+  constexpr std::size_t kTailLineBytes = 4096;
   std::array<char, 64 * 1024> chunk{};
   chunk.fill('L');
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
@@ -65,6 +70,8 @@ bool make_long_line_fixture(const std::filesystem::path &path,
     prefix_bytes += line.size();
   }
 
+  if (oversized_line_offset != nullptr)
+    *oversized_line_offset = prefix_bytes;
   for (std::uint64_t written = 0; written < kLongLineBytes;) {
     const auto count = static_cast<std::streamsize>(
         std::min<std::uint64_t>(chunk.size(), kLongLineBytes - written));
@@ -73,8 +80,14 @@ bool make_long_line_fixture(const std::filesystem::path &path,
     written += static_cast<std::uint64_t>(count);
   }
   output.put('\n');
-  for (std::uint32_t row = 0; row < 64; ++row)
-    output << "tail row " << row << '\n';
+  if (oversized_next_offset != nullptr)
+    *oversized_next_offset = prefix_bytes + kLongLineBytes + 1;
+
+  for (std::size_t offset = 0; offset < chunk.size(); ++offset)
+    chunk[offset] = (offset + 1) % kTailLineBytes == 0 ? '\n' : 'T';
+  for (std::uint64_t written = 0; written < kTrailingBytes;
+       written += chunk.size())
+    output.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
   return static_cast<bool>(output);
 }
 
@@ -100,6 +113,31 @@ bool request_lines(LargeDocumentSource &source, std::uint64_t revision,
   std::uint64_t request_id = 0;
   return source.request_lines(1, 16, revision, &request_id) ==
              RequestStatus::queued &&
+         await_request(source, request_id, completion);
+}
+
+bool await_indexed_oversized_boundary(LargeDocumentSource &source,
+                                      std::uint64_t next_byte_offset,
+                                      SourceProgress *result) {
+  if (result == nullptr) return false;
+  const auto deadline = std::chrono::steady_clock::now() + 10s;
+  while (std::chrono::steady_clock::now() < deadline) {
+    source.wait_for_completion(2ms);
+    *result = source.progress();
+    if (result->failed) return false;
+    if (result->oversized_line_count != 0 &&
+        result->bytes_scanned >= next_byte_offset)
+      return true;
+  }
+  return false;
+}
+
+bool request_edit_history(LargeDocumentSource &source, bool undo,
+                          std::uint64_t revision, ViewCompletion *completion) {
+  std::uint64_t request_id = 0;
+  const RequestStatus status = undo ? source.request_undo(revision, &request_id)
+                                    : source.request_redo(revision, &request_id);
+  return status == RequestStatus::queued &&
          await_request(source, request_id, completion);
 }
 
@@ -176,8 +214,12 @@ int main(int argc, char **argv) {
   }
 
   std::uint64_t later_row_offset = 0;
-  ok &= check(make_long_line_fixture(long_line_fixture, &later_row_offset),
-              "write visible rows followed by a 12 MiB physical line");
+  std::uint64_t oversized_line_offset = 0;
+  std::uint64_t oversized_next_offset = 0;
+  ok &= check(make_long_line_fixture(long_line_fixture, &later_row_offset,
+                                     &oversized_line_offset,
+                                     &oversized_next_offset),
+              "write visible rows, a 12 MiB line, and a large indexed tail");
   if (ok) {
     LargeDocumentSource source(long_line_fixture.string());
     ok &= check(source.start(), "start the large-line file-backed worker");
@@ -221,6 +263,127 @@ int main(int argc, char **argv) {
                 "edited later row and surrounding elision remain in viewport");
     ok &= check(edit_elapsed < 2s,
                 "later-row edit does not scan the 12 MiB line to its end");
+
+    // The prefix edit shifts the oversized line and its following scan cursor.
+    ++oversized_line_offset;
+    ++oversized_next_offset;
+    SourceProgress indexed_progress;
+    ok &= check(await_indexed_oversized_boundary(
+                    source, oversized_next_offset, &indexed_progress),
+                "index the oversized-line boundary before finishing the tail");
+    ok &= check(!indexed_progress.index_complete &&
+                    !indexed_progress.line_count_exact &&
+                    indexed_progress.oversized_line_count == 1,
+                "oversized line is exact while the document index stays partial");
+
+    constexpr std::uint64_t kWindowOffset = 6ULL * 1024 * 1024;
+    constexpr std::uint64_t kEditInWindow = 128;
+    const std::uint64_t edited_byte_offset =
+        oversized_line_offset + kWindowOffset + kEditInWindow;
+    const auto indexed_size_before_edit = indexed_progress.source_size_bytes;
+    const auto scan_offset_before_edit = indexed_progress.bytes_scanned;
+    std::uint64_t oversized_edit_id = 0;
+    ok &= check(source.request_replace(
+                    edited_byte_offset, 0, "X",
+                    indexed_progress.document_revision,
+                    &oversized_edit_id) == RequestStatus::queued,
+                "queue a flat edit in the indexed oversized line");
+    ViewCompletion oversized_edit;
+    ok &= check(await_request(source, oversized_edit_id, &oversized_edit),
+                "receive the indexed oversized-line edit completion");
+    ok &= check(oversized_edit.edit.result == EditResult::applied &&
+                    oversized_edit.error == SourceError::none &&
+                    oversized_edit.edit.document_revision ==
+                        indexed_progress.document_revision + 1 &&
+                    !oversized_edit.viewport_included &&
+                    oversized_edit.lines.empty(),
+                "edited oversized row commits without materializing a viewport");
+    const auto edited_progress = source.progress();
+    ok &= check(!edited_progress.index_complete &&
+                    edited_progress.oversized_line_count == 1 &&
+                    edited_progress.source_size_bytes ==
+                        indexed_size_before_edit + 1 &&
+                    edited_progress.bytes_scanned >=
+                        scan_offset_before_edit + 1 &&
+                    edited_progress.last_edit_reindex_bytes == 0,
+                "flat edit shifts the partial scan cursor and retains the index");
+
+    ViewCompletion oversized_undo;
+    ok &= check(request_edit_history(source, true,
+                                     oversized_edit.edit.document_revision,
+                                     &oversized_undo) &&
+                    oversized_undo.edit.result == EditResult::applied &&
+                    oversized_undo.error == SourceError::none,
+                "undo repairs the indexed oversized row during partial indexing");
+    const auto undone_progress = source.progress();
+    ok &= check(!undone_progress.index_complete &&
+                    undone_progress.oversized_line_count == 1,
+                "undo retains partial indexing and oversized metadata");
+    ok &= check(undone_progress.source_size_bytes == indexed_size_before_edit,
+                "undo restores the indexed source size");
+    ok &= check(undone_progress.bytes_scanned >= scan_offset_before_edit &&
+                    undone_progress.bytes_scanned <
+                        undone_progress.source_size_bytes &&
+                    undone_progress.last_edit_reindex_bytes == 0,
+                "undo preserves scan progress without restarting the index");
+
+    ViewCompletion oversized_redo;
+    ok &= check(request_edit_history(source, false,
+                                     oversized_undo.edit.document_revision,
+                                     &oversized_redo) &&
+                    oversized_redo.edit.result == EditResult::applied &&
+                    oversized_redo.error == SourceError::none,
+                "redo repairs the indexed oversized row during partial indexing");
+    const auto redone_progress = source.progress();
+    ok &= check(!redone_progress.index_complete &&
+                    redone_progress.oversized_line_count == 1,
+                "redo retains partial indexing and oversized metadata");
+    ok &= check(redone_progress.source_size_bytes ==
+                    indexed_size_before_edit + 1,
+                "redo restores the edited source size");
+    ok &= check(redone_progress.bytes_scanned >= scan_offset_before_edit + 1 &&
+                    redone_progress.bytes_scanned <
+                        redone_progress.source_size_bytes &&
+                    redone_progress.last_edit_reindex_bytes == 0,
+                "redo preserves scan progress without restarting the index");
+
+    std::uint64_t final_window_id = 0;
+    ok &= check(source.request_line_window(
+                    14, 3, 15, kWindowOffset,
+                    oversized_redo.edit.document_revision,
+                    &final_window_id) == RequestStatus::queued,
+                "request the edited oversized-line window after redo");
+    ViewCompletion final_window;
+    ok &= check(await_request(source, final_window_id, &final_window),
+                "read the indexed oversized-line window after redo");
+    if (final_window.lines.size() == 3) {
+      const auto &line = final_window.lines[1];
+      const bool target_is_in_window =
+          edited_byte_offset >= line.document_byte_offset &&
+          edited_byte_offset - line.document_byte_offset >= line.window_offset;
+      const std::uint64_t local_edit_offset =
+          target_is_in_window
+              ? edited_byte_offset - line.document_byte_offset - line.window_offset
+              : std::numeric_limits<std::uint64_t>::max();
+      ok &= check(line.line_number == 15 && line.windowed &&
+                      line.document_byte_offset == oversized_line_offset &&
+                      line.byte_length == 12ULL * 1024 * 1024 + 1 &&
+                      target_is_in_window &&
+                      local_edit_offset < line.utf8.size() &&
+                      line.utf8[static_cast<std::size_t>(local_edit_offset)] ==
+                          'X',
+                  "redo content is readable at its repaired source offset");
+    } else {
+      ok &= check(false, "redo viewport includes the requested oversized row");
+    }
+
+    ok &= check(source.wait_for_index(45s),
+                "finish indexing the tail after oversized edit history");
+    const auto final_progress = source.progress();
+    ok &= check(!final_progress.failed && final_progress.index_complete &&
+                    final_progress.line_count_exact &&
+                    final_progress.oversized_line_count == 1,
+                "partial index completes with one preserved oversized row");
     source.stop();
   }
 
