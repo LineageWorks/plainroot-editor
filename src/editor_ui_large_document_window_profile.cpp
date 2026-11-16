@@ -1138,6 +1138,10 @@ void EditorUi::update_large_document_line_window_profile(
     return;
 
   case Phase::waiting_for_index_completion: {
+    if (opened.profile_line_window_wait_for_post_edit_source_bidi) {
+      opened.profile_line_window_source_bidi_summary_installed = false;
+      opened.profile_line_window_post_edit_source_bidi_started_at.reset();
+    }
     const auto progress = session.progress();
     if (progress.failed) {
       fail("index_failed_after_edit_and_save");
@@ -1175,6 +1179,7 @@ void EditorUi::update_large_document_line_window_profile(
 
   case Phase::waiting_for_slider_seek:
   case Phase::waiting_for_slider_pointer:
+  case Phase::waiting_for_post_edit_source_bidi:
   case Phase::waiting_for_pointer_caret:
     update_large_document_line_seek_profile(opened, session);
     return;

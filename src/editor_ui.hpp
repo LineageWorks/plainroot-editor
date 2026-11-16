@@ -53,6 +53,7 @@ enum class LargeLineWindowProfilePhase {
   ready_for_line_seek,
   waiting_for_slider_pointer,
   waiting_for_slider_seek,
+  waiting_for_post_edit_source_bidi,
   waiting_for_pointer_caret,
   complete,
   failed,
@@ -215,6 +216,7 @@ class EditorUi final {
     std::uint64_t profile_line_window_expected_insert_offset = 0;
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
+    bool profile_line_window_wait_for_post_edit_source_bidi = false;
     bool profile_line_window_wait_for_index = false;
     bool profile_line_window_require_presentations = false;
     bool profile_line_window_compositor_key_input = false;
@@ -247,6 +249,8 @@ class EditorUi final {
         profile_line_window_started_at;
     std::optional<std::chrono::steady_clock::time_point>
         profile_line_window_action_started_at;
+    std::optional<std::chrono::steady_clock::time_point>
+        profile_line_window_post_edit_source_bidi_started_at;
     bool large_document_restore_focus_after_edit = false;
     bool large_document_restore_focus_after_navigation = false;
     std::uint32_t large_search_progress_percent = 0;

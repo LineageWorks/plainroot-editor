@@ -110,6 +110,17 @@ inline bool large_document_profile_line_windows_require_source_bidi() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_profile_line_windows_post_edit_source_bidi() {
+  if (!large_document_profile_line_windows())
+    return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POST_EDIT_SOURCE_BIDI");
+  if (value == nullptr)
+    return false;
+  const std::string_view setting(value);
+  return setting == "1" || setting == "true";
+}
+
 inline bool large_document_profile_line_windows_wait_for_index() {
   if (!large_document_profile_line_windows())
     return false;

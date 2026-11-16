@@ -10,6 +10,19 @@
 namespace plainroot::editor {
 namespace {
 
+const prototype::ViewLine *line_seek_model_line(
+    const prototype::LargeDocumentSession &session) {
+  prototype::LineWindowSeekInfo info;
+  if (!session.line_window_seek_info(&info))
+    return nullptr;
+  const auto &lines = session.viewport_lines();
+  const auto found = std::find_if(
+      lines.begin(), lines.end(), [&info](const prototype::ViewLine &line) {
+        return line.windowed && line.line_number == info.line_number;
+      });
+  return found == lines.end() ? nullptr : &*found;
+}
+
 bool line_seek_slider_state(plainroot_ui_widget *slider, uint8_t *visible,
                             double *value, const char **failure) {
   if (failure != nullptr) *failure = "slider_unavailable";
@@ -95,6 +108,77 @@ void EditorUi::update_large_document_line_seek_profile(
   }
   if (opened.profile_line_window_phase == Phase::waiting_for_pointer_caret) {
     update_large_document_pointer_caret_profile(opened, session);
+    return;
+  }
+
+  if (opened.profile_line_window_phase ==
+      Phase::waiting_for_post_edit_source_bidi) {
+    const auto *view_line = line_seek_model_line(session);
+    const bool source_bidi_ready =
+        view_line != nullptr && view_line->source_bidi_window_resolved &&
+        !view_line->source_bidi_visual_runs.empty() &&
+        opened.profile_line_window_source_bidi_summary_installed;
+    if (!source_bidi_ready) {
+      if (!session.source_bidi_refinement_pending()) {
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile "
+                     "op=line-window-key-profile "
+                     "step=post-edit-source-bidi-ready success=0 "
+                     "reason=refinement_not_pending line_found=%u "
+                     "resolved=%u visual_runs=%zu summary_installed=%u\n",
+                     view_line != nullptr ? 1U : 0U,
+                     view_line != nullptr &&
+                             view_line->source_bidi_window_resolved
+                         ? 1U
+                         : 0U,
+                     view_line != nullptr
+                         ? view_line->source_bidi_visual_runs.size()
+                         : 0U,
+                     opened.profile_line_window_source_bidi_summary_installed
+                         ? 1U
+                         : 0U);
+        fail("post_edit_source_bidi_refinement_not_pending");
+      }
+      return;
+    }
+
+    const double elapsed_ms =
+        opened.profile_line_window_post_edit_source_bidi_started_at.has_value()
+        ? std::chrono::duration<double, std::milli>(
+                  prototype::LargeDocumentProfileClock::now() -
+                  *opened.profile_line_window_post_edit_source_bidi_started_at)
+                  .count()
+            : 0.0;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile "
+                 "step=post-edit-source-bidi-ready success=1 "
+                 "elapsed_ms=%.3f text_bytes=%zu visual_runs=%zu "
+                 "summary_installed=1 global_navigation=%u\n",
+                 elapsed_ms, session.viewport_text().size(),
+                 view_line->source_bidi_visual_runs.size(),
+                 view_line->source_bidi_global_navigation_resolved ? 1U : 0U);
+    if (opened.profile_line_window_require_presentations) {
+      if (opened.profile_line_window_presentation_step !=
+          "post-edit-source-bidi-refined") {
+        opened.profile_line_window_presentation_baseline = window_ != nullptr
+            ? plainroot_toolkit_window_last_frame_sequence_v1(window_)
+            : 0;
+        opened.profile_line_window_action_started_monotonic_ns =
+            prototype::large_document_profile_monotonic_ns();
+      }
+      if (begin_large_document_line_window_presentation(
+              opened, "post-edit-source-bidi-refined"))
+        return;
+    }
+    opened.profile_line_window_post_edit_source_bidi_started_at.reset();
+    if (pointer_input) {
+      opened.profile_line_window_phase = Phase::waiting_for_pointer_caret;
+      opened.profile_line_window_pointer_caret_dispatched = false;
+      update_large_document_pointer_caret_profile(opened, session);
+    } else {
+      complete_large_document_line_seek_profile(opened, session, input_name);
+    }
     return;
   }
 
@@ -503,7 +587,54 @@ void EditorUi::update_large_document_line_seek_profile(
                  static_cast<unsigned long long>(
                      opened.profile_line_window_seek_requested_offset),
                  static_cast<unsigned long long>(actual_offset), slider_value);
+    if (opened.profile_line_window_wait_for_post_edit_source_bidi)
+      opened.profile_line_window_post_edit_source_bidi_started_at =
+          opened.profile_line_window_action_started_at;
     opened.profile_line_window_action_started_at.reset();
+  }
+  if (opened.profile_line_window_wait_for_post_edit_source_bidi) {
+    const auto *view_line = line_seek_model_line(session);
+    const bool source_bidi_ready =
+        view_line != nullptr && view_line->source_bidi_window_resolved &&
+        !view_line->source_bidi_visual_runs.empty() &&
+        opened.profile_line_window_source_bidi_summary_installed;
+    if (view_line == nullptr ||
+        (!source_bidi_ready && !session.source_bidi_refinement_pending())) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile "
+                   "op=line-window-key-profile "
+                   "step=post-edit-source-bidi-ready success=0 "
+                   "reason=refinement_not_pending line_found=%u "
+                   "resolved=%u visual_runs=%zu summary_installed=%u\n",
+                   view_line != nullptr ? 1U : 0U,
+                   view_line != nullptr && view_line->source_bidi_window_resolved
+                       ? 1U
+                       : 0U,
+                   view_line != nullptr
+                       ? view_line->source_bidi_visual_runs.size()
+                       : 0U,
+                   opened.profile_line_window_source_bidi_summary_installed
+                       ? 1U
+                       : 0U);
+      fail("post_edit_source_bidi_refinement_not_pending");
+      return;
+    }
+    if (source_bidi_ready) {
+      opened.profile_line_window_phase =
+          Phase::waiting_for_post_edit_source_bidi;
+      update_large_document_line_seek_profile(opened, session);
+      return;
+    }
+    opened.profile_line_window_phase = Phase::waiting_for_post_edit_source_bidi;
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile "
+                 "op=line-window-key-profile "
+                 "step=post-edit-source-bidi-wait started=1 line=%llu "
+                 "window_offset=%llu revision=%llu\n",
+                 static_cast<unsigned long long>(view_line->line_number),
+                 static_cast<unsigned long long>(view_line->window_offset),
+                 static_cast<unsigned long long>(session.revision()));
+    return;
   }
   if (pointer_input) {
     opened.profile_line_window_phase = Phase::waiting_for_pointer_caret;

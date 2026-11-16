@@ -97,6 +97,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_index_complete_at_first_request = false;
   destination->profile_line_window_require_source_bidi =
       prototype::large_document_profile_line_windows_require_source_bidi();
+  destination->profile_line_window_wait_for_post_edit_source_bidi =
+      prototype::large_document_profile_line_windows_post_edit_source_bidi();
   destination->profile_line_window_wait_for_index =
       prototype::large_document_profile_line_windows_wait_for_index();
   destination->profile_line_window_require_presentations =
@@ -113,6 +115,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_source_bidi_presented = false;
   destination->profile_line_window_source_bidi_sync_monotonic_ns = 0;
   destination->profile_line_window_source_bidi_frame_baseline = 0;
+  destination->profile_line_window_post_edit_source_bidi_started_at.reset();
   destination->profile_line_window_pointer_caret_dispatched = false;
   destination->profile_line_window_pointer_caret_external_ready_reported =
       false;

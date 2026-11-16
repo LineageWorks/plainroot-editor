@@ -19,6 +19,7 @@ PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 UNICODE_STRESS="${PLAINROOT_LINE_WINDOW_PROFILE_UNICODE_STRESS:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
+POST_EDIT_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_POST_EDIT_SOURCE_BIDI:-0}"
 REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 PROFILE_SEEK="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK:-0}"
@@ -54,6 +55,7 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
       ! "$UNICODE_STRESS" =~ ^[01]$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
+      ! "$POST_EDIT_SOURCE_BIDI" =~ ^[01]$ ||
       ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_SEEK" =~ ^[01]$ ||
@@ -106,6 +108,11 @@ if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
 fi
 if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$REQUIRE_EARLY_INDEX" == 1 ]]; then
   printf 'error: source-bidi validation waits for complete indexing; disable the early-index gate\n' >&2
+  exit 2
+fi
+if [[ "$POST_EDIT_SOURCE_BIDI" == 1 &&
+      ( "$REQUIRE_SOURCE_BIDI" != 1 || "$PROFILE_SEEK" != 1 ) ]]; then
+  printf 'error: post-edit source-bidi validation requires source-bidi validation and slider seeking\n' >&2
   exit 2
 fi
 if ! awk -v interval="$SAMPLE_INTERVAL_MS" \
@@ -306,6 +313,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POST_EDIT_SOURCE_BIDI="$POST_EDIT_SOURCE_BIDI" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
@@ -456,6 +464,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
+  if [[ "$POST_EDIT_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
+      'step=post-edit-source-bidi-ready success=1 ' "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not refine the post-edit source-bidi window\n' \
+      "$run" >&2
+    exit 1
+  fi
   if [[ "$PROFILE_SEEK" == 1 ]] && ! rg -q -F \
       "op=line-window-key-profile step=slider-seek success=1 input=$PROFILE_SEEK_INPUT " \
       "$log_file"; then
@@ -535,7 +550,8 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$REQUIRE_SOURCE_BIDI" "$WAIT_FOR_INDEX" "$MEMORY_BASELINE" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
     "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" \
-    "$PROFILE_SEEK_INPUT" "$PROFILE_SEEK_CARET_INPUT" <<'PY'
+    "$PROFILE_SEEK_INPUT" "$PROFILE_SEEK_CARET_INPUT" \
+    "$POST_EDIT_SOURCE_BIDI" <<'PY'
 import csv
 import re
 import sys
@@ -558,6 +574,7 @@ editable_window_bytes = int(sys.argv[15])
 require_early_index = sys.argv[16] == "1"
 profile_seek_input = sys.argv[17]
 profile_seek_caret_input = sys.argv[18]
+post_edit_source_bidi = sys.argv[19] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -578,6 +595,8 @@ if profile_seek:
     if "index-after-edit" not in step_names:
         step_names.append("index-after-edit")
     step_names.append("slider-seek")
+    if post_edit_source_bidi:
+        step_names.append("post-edit-source-bidi-ready")
     if profile_seek_input in ("pointer", "compositor"):
         step_names.append("pointer-caret")
 steps = {
@@ -597,9 +616,11 @@ if profile_seek:
     presentation_step_names.append("slider-seek")
     if profile_seek_input in ("pointer", "compositor"):
         presentation_step_names.append("pointer-caret")
+if post_edit_source_bidi and require_presentations:
+    presentation_step_names.append("post-edit-source-bidi-refined")
 presented_steps = {name: [] for name in presentation_step_names}
 pattern = re.compile(
-    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek|pointer-caret) "
+    r"step=(enter|next-window|previous-window|edit|undo|redo|save-conflict|save-overwrite|save|window-visible|input-during-bidi|index-after-edit|slider-seek|post-edit-source-bidi-ready|pointer-caret) "
     r"success=1 (?:input=[a-z-]+ )?elapsed_ms=([0-9.]+) text_bytes=[0-9]+"
 )
 for run in range(1, run_count + 1):
@@ -621,7 +642,7 @@ for run in range(1, run_count + 1):
     edit_viewport_sync.append(float(edit_sync_matches[0]))
     for step, duration in re.findall(
         r"op=line-window-presented "
-        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek|pointer-caret) "
+        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek|post-edit-source-bidi-refined|pointer-caret) "
         r"latency_ms=([0-9.]+)",
         log_text,
     ):
@@ -633,6 +654,7 @@ print(
         f"editable_window_bytes={editable_window_bytes} "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
     f"slider_seek_input={profile_seek_input} "
+    f"post_edit_source_bidi={int(post_edit_source_bidi)} "
     f"text_area_pointer_input={profile_seek_caret_input} "
     f"mixed_script={int(profile_mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "

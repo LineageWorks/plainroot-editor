@@ -264,6 +264,16 @@ PLAINROOT_LINE_WINDOW_PROFILE_DIR="$profile_dir" \
   just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
 ```
 
+To measure the post-edit source-bidi path separately from the immediate slider
+seek, also enable
+`PLAINROOT_LINE_WINDOW_PROFILE_POST_EDIT_SOURCE_BIDI=1`. This requires source-
+bidi validation and slider seeking. The profile first records the normal seek
+latency, then waits for the selected line's source-resolved visual runs and UI
+summary to install before continuing to pointer-caret input. If presentation
+feedback is enabled, it also records the refined frame separately. This lets
+the profile distinguish responsive fallback navigation from completion of
+mixed-script shaping after edits.
+
 For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run
 `just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh`.
 The script creates its own oversized-line fixture. Configure the run count,

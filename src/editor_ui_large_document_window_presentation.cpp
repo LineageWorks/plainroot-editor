@@ -277,6 +277,8 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
               opened->profile_line_window_presentation_step == "next-window"
           ? "compositor-routed-key"
           : opened->profile_line_window_presentation_step == "source-bidi-refined"
+          || opened->profile_line_window_presentation_step ==
+                 "post-edit-source-bidi-refined"
           ? "source-bidi-ui-sync"
           : opened->profile_line_window_presentation_step == "slider-seek"
               ? (prototype::
