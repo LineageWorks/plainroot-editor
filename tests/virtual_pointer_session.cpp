@@ -7,6 +7,8 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <string_view>
 #include <thread>
 
@@ -54,6 +56,12 @@ bool flush_roundtrip(wl_display *display) {
   if (wl_display_flush(display) < 0 && errno != EAGAIN)
     return false;
   return wl_display_roundtrip(display) >= 0;
+}
+
+bool batch_drag_events() {
+  const char *value =
+      std::getenv("PLAINROOT_EDITOR_VIRTUAL_POINTER_BATCH_DRAG_EVENTS");
+  return value != nullptr && value[0] != '\0' && value[0] != '0';
 }
 
 } // namespace
@@ -187,16 +195,23 @@ bool VirtualPointerSession::drag(std::uint32_t start_x,
   zwlr_virtual_pointer_v1_button(impl_->pointer, timestamp_ms(), 0x110,
                                  WL_POINTER_BUTTON_STATE_PRESSED);
   zwlr_virtual_pointer_v1_frame(impl_->pointer);
-  if (!flush_roundtrip(impl_->display)) return false;
+  const bool batch_events = batch_drag_events();
+  if (!batch_events && !flush_roundtrip(impl_->display))
+    return false;
 
   zwlr_virtual_pointer_v1_motion_absolute(impl_->pointer, timestamp_ms(),
                                           end_x, end_y, width, height);
   zwlr_virtual_pointer_v1_frame(impl_->pointer);
-  if (!flush_roundtrip(impl_->display)) return false;
+  if (!batch_events && !flush_roundtrip(impl_->display))
+    return false;
 
   zwlr_virtual_pointer_v1_button(impl_->pointer, timestamp_ms(), 0x110,
                                  WL_POINTER_BUTTON_STATE_RELEASED);
   zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  if (batch_events)
+    std::fprintf(
+        stderr,
+        "virtual pointer drag events queued before compositor roundtrip\n");
   return flush_roundtrip(impl_->display);
 }
 
