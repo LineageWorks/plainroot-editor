@@ -357,10 +357,11 @@ void EditorUi::update_large_document_line_window_profile(
     return result == PLAINROOT_TOOLKIT_RESULT_OK && bounds.width > 0 &&
            bounds.height > 0;
   };
-  const auto set_selection = [this, &session](std::size_t cursor) {
-    session.set_selection({cursor, cursor});
+  const auto set_selection_range = [this, &session](std::size_t anchor,
+                                                    std::size_t cursor) {
+    session.set_selection({anchor, cursor});
     const auto result =
-        plainroot_ui_text_area_set_selection_v1(text_area_, cursor, cursor);
+        plainroot_ui_text_area_set_selection_v1(text_area_, anchor, cursor);
     if (result != PLAINROOT_UI_RESULT_OK) {
       std::size_t widget_anchor = 0;
       std::size_t widget_cursor = 0;
@@ -369,15 +370,19 @@ void EditorUi::update_large_document_line_window_profile(
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
                    "op=line-window-key-profile selection-sync-failed "
-                   "result=%u requested_cursor=%zu viewport_bytes=%zu "
+                   "result=%u requested_anchor=%zu requested_cursor=%zu "
+                   "viewport_bytes=%zu "
                    "widget_selection_result=%u widget_anchor=%zu "
                    "widget_cursor=%zu\n",
-                   static_cast<unsigned>(result), cursor,
+                   static_cast<unsigned>(result), anchor, cursor,
                    session.viewport_text().size(),
                    static_cast<unsigned>(selection_result), widget_anchor,
                    widget_cursor);
     }
     return result == PLAINROOT_UI_RESULT_OK;
+  };
+  const auto set_selection = [&set_selection_range](std::size_t cursor) {
+    return set_selection_range(cursor, cursor);
   };
   const auto begin_action = [this, &opened]() {
     opened.profile_line_window_action_started_at = ProfileClock::now();
@@ -815,12 +820,27 @@ void EditorUi::update_large_document_line_window_profile(
       fail("shift_enter_inside_window_was_not_consumed");
       return;
     }
-    const std::size_t edit_cursor =
-        opened.profile_line_window_row_start +
-        profile_grapheme_midpoint(line);
+    const std::size_t row_start = opened.profile_line_window_row_start;
+    const bool replace_in_place =
+        opened.profile_line_window_wait_for_post_edit_source_bidi;
+    std::size_t edit_cursor =
+        row_start + profile_grapheme_midpoint(line);
+    std::size_t edit_selection_end = edit_cursor;
+    if (replace_in_place) {
+      const std::size_t midpoint = edit_cursor - row_start;
+      std::size_t replacement = line.find(' ', midpoint);
+      if (replacement == std::string_view::npos && midpoint != 0)
+        replacement = line.rfind(' ', midpoint - 1);
+      if (replacement == std::string_view::npos) {
+        fail("in_place_edit_target_unavailable");
+        return;
+      }
+      edit_cursor = row_start + replacement;
+      edit_selection_end = edit_cursor + 1;
+    }
     opened.profile_line_window_original_view = viewport_before;
-    opened.profile_line_window_expected_cursor = edit_cursor + 1;
-    if (!set_selection(edit_cursor)) {
+    opened.profile_line_window_expected_cursor = edit_selection_end;
+    if (!set_selection_range(edit_cursor, edit_selection_end)) {
       fail("edit_selection_failed");
       return;
     }
@@ -830,10 +850,13 @@ void EditorUi::update_large_document_line_window_profile(
       return;
     }
     opened.profile_line_window_expected_insert_offset =
-        document_selection.cursor;
+        std::min(document_selection.anchor, document_selection.cursor);
     try {
       opened.profile_line_window_expected_view = viewport_before;
-      opened.profile_line_window_expected_view.insert(edit_cursor, "z");
+      if (replace_in_place)
+        opened.profile_line_window_expected_view[edit_cursor] = 'z';
+      else
+        opened.profile_line_window_expected_view.insert(edit_cursor, "z");
       if (line.size() ==
               prototype::LargeDocumentSession::kMaximumEditableLineBytes &&
           opened.profile_line_window_expected_view.size() >
@@ -935,9 +958,13 @@ void EditorUi::update_large_document_line_window_profile(
         session.line_window_active_at(opened.profile_line_window_row_start);
     const bool view_matches = viewport_matches_profile_snapshot(
         session, opened.profile_line_window_original_view);
+    const std::size_t expected_undo_cursor =
+        opened.profile_line_window_wait_for_post_edit_source_bidi
+            ? opened.profile_line_window_expected_cursor
+            : opened.profile_line_window_expected_cursor - 1;
     const bool selection_matches =
-        selection.anchor == opened.profile_line_window_expected_cursor - 1 &&
-        selection.cursor == opened.profile_line_window_expected_cursor - 1;
+        selection.anchor == expected_undo_cursor &&
+        selection.cursor == expected_undo_cursor;
     if (!dirty || !window_active || !view_matches || !selection_matches) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
@@ -949,8 +976,7 @@ void EditorUi::update_large_document_line_window_profile(
                    view_matches ? 1U : 0U, selection_matches ? 1U : 0U,
                    session.viewport_text().size(),
                    opened.profile_line_window_original_view.size(),
-                   selection.anchor, selection.cursor,
-                   opened.profile_line_window_expected_cursor - 1,
+                   selection.anchor, selection.cursor, expected_undo_cursor,
                    session.progress().index_complete ? 1U : 0U);
       fail("undo_state_mismatch");
       return;

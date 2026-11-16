@@ -276,6 +276,37 @@ feedback is enabled, it also records the refined frame separately. This lets
 the profile distinguish responsive fallback navigation from completion of
 mixed-script shaping after edits.
 
+To run the 30-process 256 MiB post-edit source-bidi compositor profile from the
+desktop workspace root:
+
+```sh
+profile_dir="build/large-document-measurements/post-edit-source-bidi-256m-30"
+state_home="$PWD/$profile_dir/debug-session-state"
+mkdir -p "$state_home"
+PLAINROOT_LINE_WINDOW_PROFILE_DIR="$profile_dir" \
+PLAINROOT_LINE_WINDOW_PROFILE_RUNS=30 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIB=256 \
+PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_UNICODE_STRESS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_POST_EDIT_SOURCE_BIDI=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_SEEK=1 \
+PLAINROOT_LINE_WINDOW_PROFILE_SEEK_INPUT=compositor \
+PLAINROOT_LINE_WINDOW_PROFILE_SEEK_CARET_INPUT=compositor \
+PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE=1 \
+PLAINROOT_EDITOR_PROFILE_LAUNCHER="$PWD/plainroot-editor/scripts/profile-large-document-compositor-pointer-driver.sh" \
+PLAINROOT_DEBUG_EXIT_SESSION_ON_APP_EXIT=1 \
+XDG_STATE_HOME="$state_home" \
+  just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh
+```
+
+The post-edit mode replaces one ASCII space with `z` instead of inserting a
+byte, so the line remains within the 256 MiB source-bidi analysis bound. The
+profile verifies both saved files byte-for-byte without loading either file in
+memory.
+
 For 30 fresh editor processes and nearest-rank p50/p95/p99 timings, run
 `just debug-session -- ./plainroot-editor/scripts/profile-large-line-windows.sh`.
 The script creates its own oversized-line fixture. Configure the run count,

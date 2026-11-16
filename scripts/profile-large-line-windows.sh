@@ -502,15 +502,16 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
-  if ! python3 - "$FIXTURE" "$working_file" "$insert_at" <<'PY'
+  if ! python3 - "$FIXTURE" "$working_file" "$insert_at" "$POST_EDIT_SOURCE_BIDI" <<'PY'
 import sys
 from pathlib import Path
 
 source_path, saved_path = map(Path, sys.argv[1:3])
 insert_at = int(sys.argv[3])
+replace_in_place = sys.argv[4] == "1"
 saved_files = (saved_path, Path(str(saved_path) + ".save-as-target"))
 
-def matches_inserted_source(target_path: Path) -> bool:
+def matches_edited_source(target_path: Path) -> bool:
     with source_path.open("rb") as source, target_path.open("rb") as target:
         remaining = insert_at
         while remaining:
@@ -518,6 +519,9 @@ def matches_inserted_source(target_path: Path) -> bool:
             if not expected or target.read(len(expected)) != expected:
                 return False
             remaining -= len(expected)
+        if replace_in_place:
+            if source.read(1) != b" ":
+                return False
         if target.read(1) != b"z":
             return False
         while True:
@@ -528,7 +532,7 @@ def matches_inserted_source(target_path: Path) -> bool:
                 return False
 
 for saved_file in saved_files:
-    if not matches_inserted_source(saved_file):
+    if not matches_edited_source(saved_file):
         print(
             f"error: saved file mismatch: path={saved_file} "
             f"source={source_path.stat().st_size} "
@@ -626,7 +630,14 @@ pattern = re.compile(
 for run in range(1, run_count + 1):
     log_path = log_dir / f"run-{run}.log"
     log_text = log_path.read_text()
+    post_edit_ready_seen = False
     for step, duration in pattern.findall(log_text):
+        # The state-machine completion pass can report this readiness marker
+        # again after the presentation wait. Measure the first transition once.
+        if step == "post-edit-source-bidi-ready":
+            if post_edit_ready_seen:
+                continue
+            post_edit_ready_seen = True
         steps[step].append(float(duration))
     edit_sync_matches = re.findall(
         r"op=edit-to-viewport-sync-completion elapsed_ms=([0-9.]+)",
