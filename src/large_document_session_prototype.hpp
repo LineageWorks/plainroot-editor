@@ -80,6 +80,8 @@ class LargeDocumentSession final {
   bool start();
   void stop();
   bool wait_for_update(std::chrono::milliseconds timeout);
+  /* Re-read the current viewport after source metadata becomes available. */
+  RequestStatus refresh_view();
   bool take_update(SessionUpdate *update);
   void set_selection(
       Selection selection,

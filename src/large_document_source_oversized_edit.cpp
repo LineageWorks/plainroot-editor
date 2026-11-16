@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 
 namespace plainroot::editor::prototype {
 
@@ -35,12 +36,19 @@ LargeDocumentSource::plan_oversized_line_edit(
                                 end <= content_end;
     const bool flat_text = inserted.find_first_of("\r\n") ==
                            std::string_view::npos;
-    if (!within_content || !current.index_complete ||
-        !current.line_count_exact || found)
+    if (!within_content || found)
       return OversizedEditPlan::unsupported;
     found = true;
     if (target != nullptr)
       *target = line;
+    if (!current.index_complete || !current.line_count_exact) {
+      const bool line_boundary_indexed =
+          current.size_known && current.indexed_line_starts > line.line_number &&
+          current.bytes_scanned >= line.next_byte_offset;
+      if (flat_text && line_boundary_indexed)
+        return OversizedEditPlan::indexed_flat_content;
+      return OversizedEditPlan::unsupported;
+    }
     if (!flat_text)
       return OversizedEditPlan::split_content;
   }

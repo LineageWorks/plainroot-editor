@@ -286,10 +286,10 @@ bool LargeDocumentSource::scan_chunk() {
     progress_.sparse_index_bytes = index_storage_bytes();
   }
   condition_.notify_all();
-  if (indexed_oversized_line &&
-      large_document_profile_pending_view_edit()) {
+  if (indexed_oversized_line) {
     notify_wakeup();
-    std::this_thread::sleep_for(std::chrono::milliseconds(75));
+    if (large_document_profile_pending_view_edit())
+      std::this_thread::sleep_for(std::chrono::milliseconds(75));
   }
   return true;
 }

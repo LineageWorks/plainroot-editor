@@ -131,6 +131,7 @@ if get_option('build_large_document_prototype')
     'src/large_document_source_index.cpp',
     'src/large_document_source_reindex.cpp',
     'src/large_document_source_oversized_edit.cpp',
+    'src/large_document_source_indexed_oversized_edit.cpp',
     'src/large_document_source_partial_line_edit.cpp',
     'src/large_document_source_oversized_history.cpp',
     'src/large_document_source_oversized_split.cpp',

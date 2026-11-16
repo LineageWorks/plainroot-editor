@@ -149,7 +149,8 @@ fi
 
 mkdir -p -- "$FIXTURE_DIR"
 python3 - "$FIXTURE" "$PROFILE_MIB" "$PROFILE_MIXED_SCRIPT" \
-    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" <<'PY' | tee -- "$PROFILE_DIR/fixture-profile.txt"
+    "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" \
+    "$SOURCE_BIDI_DURING_INDEX" <<'PY' | tee -- "$PROFILE_DIR/fixture-profile.txt"
 import sys
 from pathlib import Path
 
@@ -158,6 +159,8 @@ remaining = int(sys.argv[2]) * 1024 * 1024
 mixed_script = sys.argv[3] == "1"
 unicode_stress = sys.argv[4] == "1"
 editable_window_bytes = int(sys.argv[5])
+source_bidi_during_index = sys.argv[6] == "1"
+source_bidi_tail_bytes = 16 * 1024 * 1024 if source_bidi_during_index else 0
 pattern = b""
 boundary_offset = 0
 boundary_splits_arabic = False
@@ -238,8 +241,14 @@ with path.open("wb") as output:
                 raise RuntimeError("could not end the Unicode fixture on a UTF-8 boundary")
         output.write(tail)
     output.write(b"\nafter\nlast")
+    if source_bidi_tail_bytes:
+        output.write(b"\n")
+        row = b"x" * 63 + b"\n"
+        for _ in range(source_bidi_tail_bytes // len(row)):
+            output.write(row)
 print(
     f"fixture={path} bytes={path.stat().st_size} "
+    f"source_bidi_tail_bytes={source_bidi_tail_bytes} "
     f"editable_window_bytes={editable_window_bytes} "
     f"mixed_script={int(mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
@@ -450,6 +459,13 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: input was not processed while source-bidi refinement was pending and line indexing was incomplete\n' >&2
+    exit 1
+  fi
+  if [[ "$SOURCE_BIDI_DURING_INDEX" == 1 ]] && ! rg -q \
+      'op=source-bidi-boundary-refresh line=.* index_complete=0 .* queued=1' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: completed paragraph boundary did not trigger an exact viewport refresh during document indexing\n' >&2
     exit 1
   fi
   if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \

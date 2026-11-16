@@ -45,6 +45,30 @@ void EditorUi::dispatch_large_document_completions() {
     prototype::SessionUpdate update;
     if (!session->take_update(&update)) {
       const auto progress = session->progress();
+      if (is_active && !session->viewport_pending() &&
+          !session->operation_pending() && !session->save_pending() &&
+          !session->search_pending()) {
+        for (const auto &line : session->viewport_lines()) {
+          if (!line.windowed || line.byte_length != 0 ||
+              progress.indexed_line_starts <= line.line_number)
+            continue;
+          const auto refresh = session->refresh_view();
+          if (refresh == prototype::RequestStatus::queued &&
+              session->viewport_pending() &&
+              prototype::large_document_profile_enabled())
+            std::fprintf(stderr,
+                         "plainroot-editor-large-profile "
+                         "op=source-bidi-boundary-refresh line=%llu "
+                         "index_complete=%u indexed_line_starts=%llu "
+                         "bytes_scanned=%llu queued=1\n",
+                         static_cast<unsigned long long>(line.line_number),
+                         progress.index_complete ? 1U : 0U,
+                         static_cast<unsigned long long>(
+                             progress.indexed_line_starts),
+                         static_cast<unsigned long long>(progress.bytes_scanned));
+          break;
+        }
+      }
       if (is_active && !opened->large_search_cancel_requested &&
           session->search_cancellable() && progress.search_active &&
           progress.search_bytes_total != 0) {

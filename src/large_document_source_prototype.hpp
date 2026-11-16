@@ -340,6 +340,7 @@ private:
   enum class OversizedEditPlan {
     none,
     flat_content,
+    indexed_flat_content,
     partial_flat_content,
     split_content,
     merge_content,
@@ -409,6 +410,9 @@ private:
   SourceError repair_flat_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change,
       std::string_view inserted = {});
+  SourceError repair_indexed_flat_oversized_line_edit(
+      const OversizedLine &line, const EditCompletion &change,
+      std::string_view inserted, const SourceProgress &previous);
   SourceError repair_split_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change,
       std::string_view inserted);

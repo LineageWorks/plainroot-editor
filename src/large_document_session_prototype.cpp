@@ -207,6 +207,10 @@ RequestStatus LargeDocumentSession::request_view() {
   return result;
 }
 
+RequestStatus LargeDocumentSession::refresh_view() {
+  return request_view();
+}
+
 RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
   if (pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
       deferred_edit_view_pending_)

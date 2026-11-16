@@ -59,6 +59,10 @@ SourceError LargeDocumentSource::process_replace_request(
           completion->edit, request.inserted, previous);
       if (error != SourceError::none)
         error = repair_index_after_edit(completion->edit);
+    } else if (oversized_plan ==
+               OversizedEditPlan::indexed_flat_content) {
+      error = repair_indexed_flat_oversized_line_edit(
+          oversized_line, completion->edit, request.inserted, previous);
     } else if (oversized_plan == OversizedEditPlan::split_content) {
       error = repair_split_oversized_line_edit(
           oversized_line, completion->edit, request.inserted);

@@ -339,6 +339,31 @@ SourceError LargeDocumentSource::repair_oversized_line_history_edit(
   if (plan == OversizedEditPlan::flat_content)
     return repair_flat_oversized_line_edit(line, change);
 
+  if (!previous.index_complete &&
+      change.inserted_bytes <= LargeDocumentPieceTable::kMaximumEditBytes) {
+    std::string inserted;
+    try {
+      inserted.resize(static_cast<std::size_t>(change.inserted_bytes));
+    } catch (...) {
+      return repair_index_after_edit(change);
+    }
+    if (!inserted.empty()) {
+      std::size_t bytes_read = 0;
+      std::int32_t native_error = 0;
+      const SourceError read_error = editable_->read(
+          change.change_offset,
+          std::span<char>(inserted.data(), inserted.size()), &bytes_read,
+          &native_error);
+      if (read_error != SourceError::none || bytes_read != inserted.size())
+        return repair_index_after_edit(change);
+    }
+    const auto edit_plan = plan_oversized_line_edit(
+        change.change_offset, change.removed_bytes, inserted, &line);
+    if (edit_plan == OversizedEditPlan::indexed_flat_content)
+      return repair_indexed_flat_oversized_line_edit(
+          line, change, inserted, previous);
+  }
+
   if (change.line_count > previous.known_line_starts &&
       change.inserted_bytes <= LargeDocumentPieceTable::kMaximumEditBytes) {
     std::string inserted;

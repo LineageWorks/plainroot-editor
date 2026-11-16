@@ -520,6 +520,20 @@ void EditorUi::update_large_document_line_window_profile(
         }
         if (!opened.profile_line_window_bidi_input_checked) {
           if (!session.source_bidi_refinement_pending()) {
+            const auto progress = session.progress();
+            if (opened.profile_line_window_source_bidi_during_index &&
+                progress.indexed_line_starts <= view_line->line_number) {
+              if (progress.index_complete) {
+                fail("document_index_finished_before_line_boundary");
+                return;
+              }
+              if (opened.profile_line_window_require_presentations &&
+                  !opened.profile_line_window_provisional_presented &&
+                  begin_large_document_line_window_presentation(
+                      opened, "enter-provisional"))
+                return;
+              return;
+            }
             fail("source_bidi_refinement_not_pending_for_input_profile");
             return;
           }
