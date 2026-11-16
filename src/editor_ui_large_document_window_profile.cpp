@@ -435,6 +435,7 @@ void EditorUi::update_large_document_line_window_profile(
   case Phase::waiting_for_placeholder: {
     const auto progress = session.progress();
     if (opened.profile_line_window_require_source_bidi &&
+        !opened.profile_line_window_source_bidi_during_index &&
         !progress.index_complete)
       return;
     if (!session.viewport_ready() || session.viewport_pending() ||
@@ -544,18 +545,25 @@ void EditorUi::update_large_document_line_window_profile(
                   text_area_, &input_anchor_after, &input_cursor_after,
                   &input_anchor_affinity_after,
                   &input_cursor_affinity_after) == PLAINROOT_UI_RESULT_OK;
+          const auto input_progress = session.progress();
           if (!input_handled ||
               !selection_read || input_cursor_after == input_cursor ||
               session.viewport_pending() || session.operation_pending() ||
               !session.source_bidi_refinement_pending() ||
+              (opened.profile_line_window_source_bidi_during_index &&
+               input_progress.index_complete) ||
               input_elapsed_ms > 100.0) {
             std::fprintf(stderr,
                          "plainroot-editor-large-profile "
                          "op=line-window-key-profile "
                          "step=input-during-bidi success=0 "
-                         "elapsed_ms=%.3f handled=%u pending=%u\n",
+                         "elapsed_ms=%.3f handled=%u pending=%u "
+                         "index_complete=%u bytes_scanned=%llu\n",
                          input_elapsed_ms, input_handled ? 1U : 0U,
-                         session.source_bidi_refinement_pending() ? 1U : 0U);
+                         session.source_bidi_refinement_pending() ? 1U : 0U,
+                         input_progress.index_complete ? 1U : 0U,
+                         static_cast<unsigned long long>(
+                             input_progress.bytes_scanned));
             fail("input_blocked_during_source_bidi_refinement");
             return;
           }
@@ -563,8 +571,13 @@ void EditorUi::update_large_document_line_window_profile(
                        "plainroot-editor-large-profile "
                        "op=line-window-key-profile "
                        "step=input-during-bidi success=1 "
-                       "elapsed_ms=%.3f text_bytes=%zu\n",
-                       input_elapsed_ms, line.size());
+                       "elapsed_ms=%.3f text_bytes=%zu "
+                       "index_complete=%u bytes_scanned=%llu "
+                       "source_bidi_pending=1\n",
+                       input_elapsed_ms, line.size(),
+                       input_progress.index_complete ? 1U : 0U,
+                       static_cast<unsigned long long>(
+                           input_progress.bytes_scanned));
           opened.profile_line_window_bidi_input_checked = true;
         }
         if (opened.profile_line_window_require_presentations &&
@@ -606,11 +619,15 @@ void EditorUi::update_large_document_line_window_profile(
         fail("source_bidi_global_navigation_unavailable");
         return;
       }
+      const auto progress = session.progress();
       std::fprintf(stderr,
                    "plainroot-editor-large-profile "
                    "op=line-window-source-bidi success=1 "
-                   "index_complete=1 visual_runs=%zu summary_installed=1 "
+                   "index_complete=%u bytes_scanned=%llu "
+                   "visual_runs=%zu summary_installed=1 "
                    "global_navigation=1 navigation_runs=%zu\n",
+                   progress.index_complete ? 1U : 0U,
+                   static_cast<unsigned long long>(progress.bytes_scanned),
                    view_line->source_bidi_visual_runs.size(),
                    view_line->source_bidi_navigation_runs.size());
     }

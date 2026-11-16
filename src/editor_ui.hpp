@@ -218,6 +218,7 @@ class EditorUi final {
     std::uint64_t profile_line_window_expected_insert_offset = 0;
     bool profile_line_window_index_complete_at_first_request = false;
     bool profile_line_window_require_source_bidi = false;
+    bool profile_line_window_source_bidi_during_index = false;
     bool profile_line_window_wait_for_post_edit_source_bidi = false;
     bool profile_line_window_wait_for_index = false;
     bool profile_line_window_require_presentations = false;

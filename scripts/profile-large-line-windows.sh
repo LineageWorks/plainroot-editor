@@ -19,6 +19,7 @@ PROFILE_MIB="${PLAINROOT_LINE_WINDOW_PROFILE_MIB:-16}"
 PROFILE_MIXED_SCRIPT="${PLAINROOT_LINE_WINDOW_PROFILE_MIXED_SCRIPT:-0}"
 UNICODE_STRESS="${PLAINROOT_LINE_WINDOW_PROFILE_UNICODE_STRESS:-0}"
 REQUIRE_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_SOURCE_BIDI:-0}"
+SOURCE_BIDI_DURING_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_SOURCE_BIDI_DURING_INDEX:-0}"
 POST_EDIT_SOURCE_BIDI="${PLAINROOT_LINE_WINDOW_PROFILE_POST_EDIT_SOURCE_BIDI:-0}"
 REQUIRE_PRESENTATIONS="${PLAINROOT_LINE_WINDOW_PROFILE_REQUIRE_PRESENTATIONS:-0}"
 WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
@@ -56,6 +57,7 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$PROFILE_MIXED_SCRIPT" =~ ^[01]$ ||
       ! "$UNICODE_STRESS" =~ ^[01]$ ||
       ! "$REQUIRE_SOURCE_BIDI" =~ ^[01]$ ||
+      ! "$SOURCE_BIDI_DURING_INDEX" =~ ^[01]$ ||
       ! "$POST_EDIT_SOURCE_BIDI" =~ ^[01]$ ||
       ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
@@ -116,8 +118,14 @@ if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
   printf 'error: source-bidi validation requires a mixed-script fixture\n' >&2
   exit 2
 fi
-if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$REQUIRE_EARLY_INDEX" == 1 ]]; then
-  printf 'error: source-bidi validation waits for complete indexing; disable the early-index gate\n' >&2
+if [[ "$SOURCE_BIDI_DURING_INDEX" == 1 &&
+      ( "$REQUIRE_SOURCE_BIDI" != 1 || "$REQUIRE_EARLY_INDEX" != 1 ) ]]; then
+  printf 'error: source-bidi-during-index profiling requires source-bidi and early-index validation\n' >&2
+  exit 2
+fi
+if [[ "$REQUIRE_SOURCE_BIDI" == 1 && "$REQUIRE_EARLY_INDEX" == 1 &&
+      "$SOURCE_BIDI_DURING_INDEX" != 1 ]]; then
+  printf 'error: combine source-bidi and early-index validation only with source-bidi-during-index profiling\n' >&2
   exit 2
 fi
 if [[ "$POST_EDIT_SOURCE_BIDI" == 1 &&
@@ -323,6 +331,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS=1 \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_REQUIRE_SOURCE_BIDI="$REQUIRE_SOURCE_BIDI" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SOURCE_BIDI_DURING_INDEX="$SOURCE_BIDI_DURING_INDEX" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POST_EDIT_SOURCE_BIDI="$POST_EDIT_SOURCE_BIDI" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_PRESENTATIONS="$REQUIRE_PRESENTATIONS" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_WAIT_FOR_INDEX="$WAIT_FOR_INDEX" \
@@ -417,19 +426,30 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       "$run" >&2
     exit 1
   fi
-  if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
-      'op=line-window-source-bidi success=1 index_complete=1' \
-      "$log_file"; then
-    cat -- "$log_file" >&2
-    printf 'error: profile process %u did not install source-resolved bidi runs in the editor UI\n' \
-      "$run" >&2
-    exit 1
+  if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]]; then
+    source_bidi_success='op=line-window-source-bidi success=1 index_complete=1'
+    if [[ "$SOURCE_BIDI_DURING_INDEX" == 1 ]]; then
+      source_bidi_success='op=line-window-source-bidi success=1 index_complete='
+    fi
+    if ! rg -q -F "$source_bidi_success" "$log_file"; then
+      cat -- "$log_file" >&2
+      printf 'error: profile process %u did not install source-resolved bidi runs in the editor UI\n' \
+        "$run" >&2
+      exit 1
+    fi
   fi
   if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
       'step=input-during-bidi success=1' "$log_file"; then
     cat -- "$log_file" >&2
     printf 'error: editor profile process %u did not process input during source-bidi refinement\n' \
       "$run" >&2
+    exit 1
+  fi
+  if [[ "$SOURCE_BIDI_DURING_INDEX" == 1 ]] && ! rg -q \
+      'step=input-during-bidi success=1 .*index_complete=0 .*source_bidi_pending=1' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: input was not processed while source-bidi refinement was pending and line indexing was incomplete\n' >&2
     exit 1
   fi
   if [[ "$REQUIRE_SOURCE_BIDI" == 1 ]] && ! rg -q -F \
@@ -577,7 +597,8 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
     "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" \
     "$PROFILE_SEEK_INPUT" "$PROFILE_SEEK_CARET_INPUT" \
-    "$POST_EDIT_SOURCE_BIDI" "$PROFILE_POINTER_DRAG" <<'PY'
+    "$POST_EDIT_SOURCE_BIDI" "$PROFILE_POINTER_DRAG" \
+    "$SOURCE_BIDI_DURING_INDEX" <<'PY'
 import csv
 import re
 import sys
@@ -602,6 +623,7 @@ profile_seek_input = sys.argv[17]
 profile_seek_caret_input = sys.argv[18]
 post_edit_source_bidi = sys.argv[19] == "1"
 profile_pointer_drag = sys.argv[20] == "1"
+source_bidi_during_index = sys.argv[21] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -702,6 +724,7 @@ print(
         f"editable_window_bytes={editable_window_bytes} "
     f"exact_saved_byte_checks={run_count * 2} slider_seek={int(profile_seek)} "
     f"slider_seek_input={profile_seek_input} "
+    f"source_bidi_during_index={int(source_bidi_during_index)} "
     f"post_edit_source_bidi={int(post_edit_source_bidi)} "
     f"text_area_pointer_input={profile_seek_caret_input} "
     f"pointer_drag={int(profile_pointer_drag)} "

@@ -97,6 +97,8 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_index_complete_at_first_request = false;
   destination->profile_line_window_require_source_bidi =
       prototype::large_document_profile_line_windows_require_source_bidi();
+  destination->profile_line_window_source_bidi_during_index =
+      prototype::large_document_profile_line_windows_source_bidi_during_index();
   destination->profile_line_window_wait_for_post_edit_source_bidi =
       prototype::large_document_profile_line_windows_post_edit_source_bidi();
   destination->profile_line_window_wait_for_index =
