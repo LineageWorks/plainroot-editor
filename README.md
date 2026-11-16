@@ -39,14 +39,20 @@ editing and preview are planned for a later phase.
   files, including early bounded editing, undo/redo, and asynchronous saving
   while a long line is still indexing. Long-line bidi analysis now advances in
   bounded worker slices and resumes after a newer viewport cancels the current
-  slice. A 30-run, 256 MiB mixed-script long-line profile meets the measured
-  presentation, sampled-memory, save-conflict, and exact-byte gates for its
-  post-edit source-bidi workload on this machine. Cross-window pointer-drag
-  presentation remains inconsistent: the latest 30-run FIFO recheck measured
-  63.112 ms p95 against the 50 ms target, and its clean control varied widely
-  from the earlier run. Broader file-shape and hardware coverage, physical
-  input, and clipboard workloads across payload sizes remain open, so this
-  work does not change the default file-size limit. See the
+  slice. A separate 30-run 256 MiB ordinary-row profile completed 15,000
+  synthetic navigation actions and 15,000 4 KiB edits across 4,194,304 rows.
+  Viewport synchronization p95/p99 was 3.226/3.643 ms for navigation and
+  4.015/4.654 ms for edits; action-to-presented-frame p95/p99 was
+  32.582/48.882 ms and 48.945/49.135 ms, respectively. First viewport
+  presentation was 57.277 ms p95, and additional private memory was 9,384 KiB
+  p95. This headless synthetic-input run met the provisional ordinary-row
+  profile targets on this machine, but does not establish physical 60 Hz
+  behavior. The separate cross-window pointer-drag presentation gate remains
+  inconsistent: its latest 30-run FIFO recheck measured 63.112 ms p95 against
+  the 50 ms target, and the clean control varied widely from the earlier run.
+  Broader file-shape and hardware coverage, physical input, and clipboard
+  workloads across payload sizes remain open, so this work does not change the
+  default file-size limit. See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
 
