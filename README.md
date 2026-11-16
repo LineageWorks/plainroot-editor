@@ -52,9 +52,11 @@ editing and preview are planned for a later phase.
   fully resident warm opens. On the 256 MiB single-line fixture, 30 cold and
   30 warm opens presented the line-1 viewport before indexing completed, with
   57.139 ms and 55.947 ms open-to-presented p95, respectively. The separate
-  cross-window pointer-drag presentation gate remains inconsistent: its latest
-  30-run FIFO recheck measured 63.112 ms p95 against the 50 ms target, and the
-  clean control varied widely from the earlier run. Broader file-shape and
+  cross-window pointer-drag presentation gate remains open: the latest 30-run
+  FIFO recheck measured 63.333 ms p95 against the 50 ms target. One 30-run
+  deferred-refresh prototype measured 57.170 ms p95 / 62.961 ms p99, an
+  improvement in this run that still misses the target and needs a matched
+  follow-up before attributing the change. Broader file-shape and
   hardware coverage, physical input, and clipboard workloads across payload
   sizes remain open, so this work does not change the default file-size limit.
   See the

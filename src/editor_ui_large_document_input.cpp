@@ -220,7 +220,9 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   };
   if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
     session->clear_document_selection();
-    return return_to_widget();
+    self->schedule_large_document_selection_sync();
+    *handled = PLAINROOT_UI_EVENT_UNHANDLED_NO_REDRAW;
+    return PLAINROOT_UI_RESULT_OK;
   }
   if (event->type == PLAINROOT_UI_EVENT_POINTER_MOVE) {
     if (extend_pointer_selection(widget, session, event,
