@@ -109,6 +109,7 @@ void EditorUi::update_large_document_pointer_drag_profile(
     opened.profile_line_window_pointer_drag_anchor = selection.cursor;
     opened.profile_line_window_pointer_drag_previous_window_end =
         previous_window_end;
+    opened.profile_line_window_pointer_drag_anchor_captured = false;
 
     if (prototype::
             large_document_profile_line_windows_compositor_pointer_input()) {
@@ -162,26 +163,54 @@ void EditorUi::update_large_document_pointer_drag_profile(
 
   prototype::DocumentSelection dragged_selection{};
   prototype::LineWindowSeekInfo dragged_info{};
-  if (!session.document_selection(&dragged_selection) ||
-      !session.line_window_seek_info(&dragged_info) ||
-      dragged_info.line_number !=
-          opened.profile_line_window_pointer_drag_line ||
-      dragged_selection.anchor !=
-          opened.profile_line_window_pointer_drag_anchor ||
-      dragged_selection.cursor <=
-          opened.profile_line_window_pointer_drag_document_base +
-              opened.profile_line_window_pointer_drag_previous_window_end ||
-      dragged_info.window_length == 0 ||
-      dragged_info.window_length > std::numeric_limits<std::uint64_t>::max() -
-                                       dragged_info.window_offset ||
-      dragged_info.window_offset + dragged_info.window_length <=
-          opened.profile_line_window_pointer_drag_previous_window_end ||
-      dragged_selection.cursor <
-          opened.profile_line_window_pointer_drag_document_base ||
+  const bool selection_available =
+      session.document_selection(&dragged_selection);
+  const bool info_available = session.line_window_seek_info(&dragged_info);
+  const std::uint64_t previous_window_end =
+      opened.profile_line_window_pointer_drag_document_base +
+      opened.profile_line_window_pointer_drag_previous_window_end;
+  const bool selection_extends = session.selection_extends_past_viewport();
+  const bool valid =
+      selection_available && info_available &&
+      opened.profile_line_window_pointer_drag_anchor_captured &&
+      dragged_info.line_number ==
+          opened.profile_line_window_pointer_drag_line &&
+      dragged_selection.anchor ==
+          opened.profile_line_window_pointer_drag_anchor &&
+      dragged_selection.cursor > previous_window_end &&
+      dragged_info.window_length != 0 &&
+      dragged_info.window_length <= std::numeric_limits<std::uint64_t>::max() -
+                                        dragged_info.window_offset &&
+      dragged_info.window_offset + dragged_info.window_length >
+          opened.profile_line_window_pointer_drag_previous_window_end &&
+      dragged_selection.cursor >=
+          opened.profile_line_window_pointer_drag_document_base &&
       dragged_selection.cursor -
-              opened.profile_line_window_pointer_drag_document_base !=
-          dragged_info.cursor_offset ||
-      !session.selection_extends_past_viewport()) {
+              opened.profile_line_window_pointer_drag_document_base ==
+          dragged_info.cursor_offset &&
+      selection_extends;
+  if (!valid) {
+    std::fprintf(
+        stderr,
+        "plainroot-editor-large-profile "
+        "op=line-window-pointer-drag validation "
+        "selection_available=%u info_available=%u line=%llu expected_line=%llu "
+        "anchor=%llu expected_anchor=%llu cursor=%llu previous_end=%llu "
+        "window_offset=%llu window_length=%llu cursor_offset=%llu "
+        "selection_extends=%u\n",
+        selection_available ? 1U : 0U, info_available ? 1U : 0U,
+        static_cast<unsigned long long>(dragged_info.line_number),
+        static_cast<unsigned long long>(
+            opened.profile_line_window_pointer_drag_line),
+        static_cast<unsigned long long>(dragged_selection.anchor),
+        static_cast<unsigned long long>(
+            opened.profile_line_window_pointer_drag_anchor),
+        static_cast<unsigned long long>(dragged_selection.cursor),
+        static_cast<unsigned long long>(previous_window_end),
+        static_cast<unsigned long long>(dragged_info.window_offset),
+        static_cast<unsigned long long>(dragged_info.window_length),
+        static_cast<unsigned long long>(dragged_info.cursor_offset),
+        selection_extends ? 1U : 0U);
     fail("pointer_drag_did_not_extend_across_window");
     return;
   }

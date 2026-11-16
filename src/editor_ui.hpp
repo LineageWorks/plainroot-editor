@@ -239,6 +239,7 @@ class EditorUi final {
     bool profile_line_window_pointer_drag_dispatched = false;
     bool profile_line_window_pointer_drag_external_ready_reported = false;
     bool profile_line_window_pointer_drag_external_down = false;
+    bool profile_line_window_pointer_drag_anchor_captured = false;
     bool profile_line_window_slider_pointer_down = false;
     bool profile_line_window_slider_pointer_up = false;
     std::size_t profile_line_window_pointer_previous_local_cursor = 0;

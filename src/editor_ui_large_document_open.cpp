@@ -124,6 +124,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_pointer_drag_external_ready_reported =
       false;
   destination->profile_line_window_pointer_drag_external_down = false;
+  destination->profile_line_window_pointer_drag_anchor_captured = false;
   destination->profile_line_window_pointer_previous_local_cursor = 0;
   destination->profile_line_window_pointer_drag_line = 0;
   destination->profile_line_window_pointer_drag_document_base = 0;

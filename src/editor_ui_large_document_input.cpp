@@ -225,10 +225,27 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   if (event->type == PLAINROOT_UI_EVENT_POINTER_MOVE) {
     if (extend_pointer_selection(widget, session, event,
                                   self->text_direction_ ==
-                                      PLAINROOT_UI_TEXT_RTL))
+                                      PLAINROOT_UI_TEXT_RTL)) {
+      if (opened != nullptr &&
+          opened->profile_line_window_phase ==
+              LargeLineWindowProfilePhase::waiting_for_pointer_drag &&
+          opened->profile_line_window_pointer_drag_external_down &&
+          !opened->profile_line_window_pointer_drag_anchor_captured) {
+        prototype::DocumentSelection selection{};
+        if (session->document_selection(&selection)) {
+          opened->profile_line_window_pointer_drag_anchor = selection.anchor;
+          opened->profile_line_window_pointer_drag_anchor_captured = true;
+          std::fprintf(stderr,
+                       "plainroot-editor-large-profile "
+                       "op=line-window-pointer-drag "
+                       "selection-anchor=%llu\n",
+                       static_cast<unsigned long long>(selection.anchor));
+        }
+      }
       *handled = PLAINROOT_UI_EVENT_HANDLED_NO_DEFAULT_NO_REDRAW;
-    else
+    } else {
       return return_to_widget();
+    }
     return PLAINROOT_UI_RESULT_OK;
   }
   if (event->type == PLAINROOT_UI_EVENT_POINTER_UP) {
