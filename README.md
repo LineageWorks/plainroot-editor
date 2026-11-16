@@ -34,12 +34,19 @@ editing and preview are planned for a later phase.
 - UTF-8 documents, including ASCII-compatible text. The original UTF-8 BOM and
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
-- The default editor accepts files up to 64 MiB. An experimental, opt-in large
-  document path is available in development builds. It has exercised 256 MiB
-  files, including early bounded editing, undo/redo, and asynchronous saving
-  while a long line is still indexing. Long-line bidi analysis now advances in
-  bounded worker slices and resumes after a newer viewport cancels the current
-  slice. A separate 30-run 256 MiB ordinary-row profile completed 15,000
+- The editor uses its whole-document path for files below 8 MiB and its
+  file-backed large-document path by default for files at or above 8 MiB.
+  The large-document path has exercised 256 MiB files, including early
+  bounded editing, undo/redo, and asynchronous saving while a long line is
+  still indexing. A clean 30-run 256 MiB mixed-script
+  long-line profile with wallpaperd active measured p95/p99 action-to-present
+  latency of 43.0/43.8 ms for first entry, 43.4/43.9 ms for next-window
+  navigation, and 49.3/50.1 ms for pointer drag. Its extra private memory
+  peaked at 52,748 KiB, and all 60 saved-byte comparisons passed. This is a
+  local workload profile, not cross-hardware acceptance. Long-line bidi
+  analysis advances in bounded worker slices and resumes when a newer viewport
+  cancels the current slice. A separate 30-run 256 MiB ordinary-row profile
+  completed 15,000
   synthetic navigation actions and 15,000 4 KiB edits across 4,194,304 rows.
   Viewport synchronization p95/p99 was 3.226/3.643 ms for navigation and
   4.015/4.654 ms for edits; action-to-presented-frame p95/p99 was
@@ -141,22 +148,21 @@ Open a document directly with:
 just --set locale system run-editor ~/Documents/notes.txt
 ```
 
-An opt-in large-document preview and source probe are available for development.
-The preview is disabled by default and does not change the editor's 64 MiB
-document path. With the prototype enabled, opening a regular file first checks
-its size asynchronously. Files at least 8 MiB are routed to the file-backed
-preview before the whole-document reader runs; smaller files continue through
-the normal path. The threshold is provisional, and the preview remains opt-in.
+The default build includes the file-backed large-document path. The source
+probe is available for development. Opening a regular file checks its size
+asynchronously. Files at least 8 MiB are routed to the file-backed path before
+the whole-document reader runs; smaller files continue through the normal path.
+The threshold remains provisional. Large-document support is built and enabled
+by default; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to use only the
+whole-document path, which accepts files up to 64 MiB.
 The source workload suite covers 16 MiB with 400,000 short rows and 256 MiB
 with 4,194,304 ordinary rows, including sparse-index accounting,
 head/middle/tail reads, a middle-row edit, and an exact streamed save. These
-tests do not change the production 64 MiB limit or establish interactive UI,
-bidi, or full-process memory acceptance.
-Enable the development sources at build time, then set the runtime flag when
-launching the editor. Set
+tests do not by themselves establish interactive UI, bidi, or full-process
+memory acceptance. Set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1` to emit open, navigation, edit, and
-save timing samples to stderr while profiling the preview. To run a repeatable
-real-window interaction profile, also set
+save timing samples to stderr while profiling the file-backed editor. To run a
+repeatable real-window interaction profile, also set
 `PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000`. After indexing,
 the editor alternates navigation and inserted-text actions across the beginning,
 middle, and end of the file, reports per-action p50/p95/p99 timings to stderr,
@@ -508,22 +514,22 @@ a changed frame was shown.
 ```sh
 meson configure build/plainroot-editor -Dbuild_large_document_prototype=true
 ninja -C build/plainroot-editor plainroot-editor plainroot-editor-large-document-probe
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 ./build/plainroot-editor/plainroot-editor PATH
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 ./build/plainroot-editor/plainroot-editor PATH
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
   ./build/plainroot-editor/plainroot-editor PATH
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS=30 \
 PLAINROOT_PROFILE_RENDER=1 \
   ./scripts/debug-session.sh -- \
     ./build/plainroot-editor/plainroot-editor PATH
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=4096 \
   ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_REBUILD=0 PLAINROOT_STAGE=0 \
-PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
   just run-staged ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_EDITS=128 \
@@ -551,7 +557,7 @@ The source benchmark also reports retained sparse-index, piece-table, and
 history capacities after the worker stops; those figures do not include the
 toolkit window or graphics memory.
 
-The opt-in large-document test suite includes a 256 MiB single-line fixture.
+The large-document test suite includes a 256 MiB single-line fixture.
 It checks that the first placeholder is available before indexing completes,
 the completed index reports the exact line length without retaining its text,
 then requests a middle window, inserts one byte, and streams the edited file to
@@ -559,8 +565,8 @@ a new target. The test compares every saved byte and verifies that the edit
 does not rescan the physical line. It does not measure toolkit presentation
 latency or full-process memory.
 
-The preview renders at most 16 rows, with up to 6 KiB of text per row. An
-oversized row starts as an ellipsis placeholder; Enter opens a UTF-8-safe
+The large-document editor renders at most 16 rows, with up to 6 KiB of text per
+row. An oversized row starts as an ellipsis placeholder; Enter opens a UTF-8-safe
 window of up to 6 KiB. Left or Right at a window boundary loads the previous
 or next overlapping window. Shift+Left and Shift+Right can extend a selection
 across those windows while retaining its document-level anchor. Only the
@@ -583,7 +589,7 @@ selection only after the toolkit accepts clipboard ownership. One clipboard
 preparation can run at a time across open documents; cancellation ends when
 the completed file-backed selection is handed to the toolkit. Pointer
 selection across windows and edits spanning physical lines remain unavailable.
-The preview supports bounded undo/redo and streams saves through
+The large-document path supports bounded undo/redo and streams saves through
 `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
@@ -591,12 +597,12 @@ to the opened source object itself block saving until it is reopened. Save As
 to a path that was absent at the start uses core's atomic no-replace commit,
 so a file created during the save is preserved. Overwriting an existing
 destination still has a small check/replace race with another writer. Find
-Next, Replace Current, and Revert are available in the preview. Large-file
-search reports progress and can be cancelled from its dialog. Replace All,
-crash recovery drafts, and editing inside placeholder rows remain unavailable.
-Build-time inclusion alone does not
-enable the editor path; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` explicitly at
-runtime.
+Next, Replace Current, and Revert are available in the file-backed editor.
+Large-file search reports progress and can be cancelled from its dialog.
+Replace All, crash recovery drafts, and editing inside placeholder rows remain
+unavailable.
+Set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to disable the file-backed path and
+use the whole-document implementation, which accepts files up to 64 MiB.
 
 To verify that a separate Wayland client can receive a full-document Copy or
 Cut, run `just measure-large-document-clipboard copy FIXTURE [PROFILE_DIR]` or
@@ -630,8 +636,8 @@ bounded piece-table arena, applies revision-checked byte-range edits, updates
 the exact line count around each replacement, and supports bounded undo/redo.
 Its worker can also stream an edited snapshot to a Save As destination through
 core's atomic writer, preserving the original BOM and line-ending bytes. The
-standalone source probe rejects stale save revisions. The opt-in editor
-preview uses the same source and session code and reports conflicts for
+standalone source probe rejects stale save revisions. The editor uses the same
+source and session code and reports conflicts for
 changed save targets, but the metadata check is best-effort and is not an
 atomic compare-and-replace operation.
 `--edit-demo` inserts at

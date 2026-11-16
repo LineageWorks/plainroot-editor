@@ -323,7 +323,7 @@ void EditorUi::open_path_now(std::string path, bool recovery_draft,
   // document state; smaller files display this status once stat completes.
   if (has_active_document) set_status(_("Loading file…"));
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (!recovery_draft && prototype::large_document_preview_enabled()) {
+  if (!recovery_draft && prototype::large_document_path_enabled()) {
     const auto result = filesystem_executor_.stat(
         pending_open_path_, open_request_, true,
         [this](plainroot::core::filesystem::AsyncRequest& request,

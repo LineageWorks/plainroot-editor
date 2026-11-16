@@ -29,9 +29,9 @@ inline std::uint64_t large_document_profile_thread_cpu_ns() {
          static_cast<std::uint64_t>(timestamp.tv_nsec);
 }
 
-inline bool large_document_preview_enabled() {
+inline bool large_document_path_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
-  if (value == nullptr) return false;
+  if (value == nullptr) return true;
   const std::string_view setting(value);
   return setting == "1" || setting == "true";
 }

@@ -290,7 +290,7 @@ void EditorUi::complete_open_stat(
       metadata.kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE &&
       metadata.size_bytes >=
           prototype::kLargeDocumentPreviewThresholdBytes &&
-      prototype::large_document_preview_enabled()) {
+      prototype::large_document_path_enabled()) {
     const std::string path = pending_open_path_;
     const bool replace_active = pending_open_replaces_active_;
     if (document_ != nullptr && text_area_ != nullptr)

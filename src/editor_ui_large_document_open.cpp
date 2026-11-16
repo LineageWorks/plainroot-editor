@@ -15,7 +15,7 @@ namespace {
 } // namespace
 
 bool EditorUi::start_large_document(std::string path, bool replace_active) {
-  if (!prototype::large_document_preview_enabled())
+  if (!prototype::large_document_path_enabled())
     return false;
 
   const bool defer_initial_view =
