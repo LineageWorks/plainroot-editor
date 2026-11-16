@@ -61,7 +61,14 @@ editing and preview are planned for a later phase.
   presentation and 56.585 ms with FIFO, so editor presentation under that
   background workload still misses the p95 target. The 0.423 ms difference
   does not establish a useful policy benefit, and toolkit windows retain FIFO
-  by default. Wayland clipboard profiles passed exact 30-run round trips for
+  by default. A later wallpaperd-active 30-run profile after partial text
+  atlas uploads measured pointer-drag-to-present p95/p99 of 47.965/48.848 ms.
+  That run recorded an extreme source-bidi delay and a next-window p99 gate
+  failure. The user clarified that the suspected callback problem was
+  accidental, so it is not a clean overall acceptance run or evidence of a
+  Hyprland defect; repeat it before treating the pointer result as release-gate
+  evidence. Wayland clipboard
+  profiles passed exact 30-run round trips for
   4 KiB and 1 MiB paste payloads, plus exact 256 MiB Copy/Cut readbacks.
   Broader file-shape and hardware coverage, physical input, and clipboard
   payloads beyond these profiles remain open, so this work does not change the
