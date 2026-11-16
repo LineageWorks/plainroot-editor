@@ -158,4 +158,46 @@ bool VirtualPointerSession::click(std::uint32_t x, std::uint32_t y,
   return flush_roundtrip(impl_->display);
 }
 
+bool VirtualPointerSession::drag(std::uint32_t start_x,
+                                 std::uint32_t start_y,
+                                 std::uint32_t end_x,
+                                 std::uint32_t end_y,
+                                 std::uint32_t width,
+                                 std::uint32_t height) const {
+  if (impl_->pointer == nullptr || impl_->display == nullptr || width == 0 ||
+      height == 0 || start_x >= width || end_x >= width || start_y >= height ||
+      end_y >= height)
+    return false;
+
+  std::uint32_t away_x = start_x == 0 ? 1 : start_x - 1;
+  std::uint32_t away_y = start_y == 0 ? 1 : start_y - 1;
+  if (width == 1) away_x = start_x;
+  if (height == 1) away_y = start_y;
+  zwlr_virtual_pointer_v1_motion_absolute(impl_->pointer, timestamp_ms(),
+                                          away_x, away_y, width, height);
+  zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  if (!flush_roundtrip(impl_->display)) return false;
+
+  zwlr_virtual_pointer_v1_motion_absolute(impl_->pointer, timestamp_ms(),
+                                          start_x, start_y, width, height);
+  zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  if (!flush_roundtrip(impl_->display)) return false;
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+
+  zwlr_virtual_pointer_v1_button(impl_->pointer, timestamp_ms(), 0x110,
+                                 WL_POINTER_BUTTON_STATE_PRESSED);
+  zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  if (!flush_roundtrip(impl_->display)) return false;
+
+  zwlr_virtual_pointer_v1_motion_absolute(impl_->pointer, timestamp_ms(),
+                                          end_x, end_y, width, height);
+  zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  if (!flush_roundtrip(impl_->display)) return false;
+
+  zwlr_virtual_pointer_v1_button(impl_->pointer, timestamp_ms(), 0x110,
+                                 WL_POINTER_BUTTON_STATE_RELEASED);
+  zwlr_virtual_pointer_v1_frame(impl_->pointer);
+  return flush_roundtrip(impl_->display);
+}
+
 } // namespace plainroot::editor::testing

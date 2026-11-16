@@ -110,6 +110,10 @@ void EditorUi::update_large_document_line_seek_profile(
     update_large_document_pointer_caret_profile(opened, session);
     return;
   }
+  if (opened.profile_line_window_phase == Phase::waiting_for_pointer_drag) {
+    update_large_document_pointer_drag_profile(opened, session);
+    return;
+  }
 
   if (opened.profile_line_window_phase ==
       Phase::waiting_for_post_edit_source_bidi) {

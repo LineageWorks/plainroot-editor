@@ -166,6 +166,15 @@ inline bool large_document_profile_line_windows_compositor_pointer_input() {
   return value != nullptr && std::string_view(value) == "compositor";
 }
 
+inline bool large_document_profile_line_windows_pointer_drag() {
+  if (!large_document_profile_line_windows_seek_pointer_input()) return false;
+  const char *value = std::getenv(
+      "PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POINTER_DRAG");
+  return value != nullptr &&
+         (std::string_view(value) == "1" ||
+          std::string_view(value) == "true");
+}
+
 inline bool large_document_profile_memory_baseline() {
   if (!large_document_profile_enabled()) return false;
   const char *value = std::getenv(

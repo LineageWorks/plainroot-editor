@@ -127,6 +127,31 @@ bool parse_click_request(std::string_view request, std::uint32_t *x,
          parse_position(y_text.c_str(), *height, y);
 }
 
+bool parse_drag_request(std::string_view request, std::uint32_t *start_x,
+                        std::uint32_t *start_y, std::uint32_t *end_x,
+                        std::uint32_t *end_y, std::uint32_t *width,
+                        std::uint32_t *height) {
+  std::istringstream input{std::string(request)};
+  std::string command;
+  std::string start_x_text;
+  std::string start_y_text;
+  std::string end_x_text;
+  std::string end_y_text;
+  std::string width_text;
+  std::string height_text;
+  std::string extra;
+  if (!(input >> command >> start_x_text >> start_y_text >> end_x_text >>
+        end_y_text >> width_text >> height_text) ||
+      command != "drag" || (input >> extra))
+    return false;
+  return parse_extent(width_text.c_str(), width) &&
+         parse_extent(height_text.c_str(), height) &&
+         parse_position(start_x_text.c_str(), *width, start_x) &&
+         parse_position(start_y_text.c_str(), *height, start_y) &&
+         parse_position(end_x_text.c_str(), *width, end_x) &&
+         parse_position(end_y_text.c_str(), *height, end_y);
+}
+
 int run_server(const char *socket_name) {
   if (!connected_to_private_runtime()) {
     std::fprintf(stderr,
@@ -235,13 +260,34 @@ int run_server(const char *socket_name) {
     std::uint32_t y = 0;
     std::uint32_t width = 0;
     std::uint32_t height = 0;
-    const bool valid =
-        received_line && parse_click_request(request, &x, &y, &width, &height);
-    const bool clicked = valid && session.click(x, y, width, height);
-    if (clicked) {
+    bool acted = false;
+    bool valid = received_line &&
+                 parse_click_request(request, &x, &y, &width, &height);
+    if (valid) {
+      acted = session.click(x, y, width, height);
+    } else {
+      std::uint32_t start_x = 0;
+      std::uint32_t start_y = 0;
+      std::uint32_t end_x = 0;
+      std::uint32_t end_y = 0;
+      valid = received_line && parse_drag_request(
+                                   request, &start_x, &start_y, &end_x, &end_y,
+                                   &width, &height);
+      if (valid) {
+        acted = session.drag(start_x, start_y, end_x, end_y, width, height);
+        if (acted)
+          std::printf("virtual pointer drag sent from %u,%u to %u,%u on %ux%u output\n",
+                      start_x, start_y, end_x, end_y, width, height);
+      }
+    }
+    if (acted) {
       send_socket_message(client_fd, "ok\n");
-      std::printf("virtual pointer click sent at %u,%u on %ux%u output\n", x, y,
-                  width, height);
+      if (request.starts_with("drag ")) {
+        // The drag-specific coordinates were logged above.
+      } else {
+        std::printf("virtual pointer click sent at %u,%u on %ux%u output\n",
+                    x, y, width, height);
+      }
       std::fflush(stdout);
     } else {
       send_socket_message(client_fd, "error\n");

@@ -25,6 +25,7 @@ WAIT_FOR_INDEX="${PLAINROOT_LINE_WINDOW_PROFILE_WAIT_FOR_INDEX:-0}"
 PROFILE_SEEK="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK:-0}"
 PROFILE_SEEK_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK_INPUT:-keyboard}"
 PROFILE_SEEK_CARET_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_SEEK_CARET_INPUT:-widget}"
+PROFILE_POINTER_DRAG="${PLAINROOT_LINE_WINDOW_PROFILE_POINTER_DRAG:-0}"
 PROFILE_KEY_INPUT="${PLAINROOT_LINE_WINDOW_PROFILE_KEY_INPUT:-none}"
 MEMORY_BASELINE="${PLAINROOT_LINE_WINDOW_PROFILE_MEMORY_BASELINE:-0}"
 SAMPLE_INTERVAL_MS="${PLAINROOT_LINE_WINDOW_MEMORY_INTERVAL_MS:-${PLAINROOT_LINE_WINDOW_SAVE_MEMORY_INTERVAL_MS:-25}}"
@@ -59,6 +60,7 @@ if [[ ! "$PROFILE_RUNS" =~ ^[1-9][0-9]*$ ||
       ! "$REQUIRE_PRESENTATIONS" =~ ^[01]$ ||
       ! "$WAIT_FOR_INDEX" =~ ^[01]$ ||
       ! "$PROFILE_SEEK" =~ ^[01]$ ||
+      ! "$PROFILE_POINTER_DRAG" =~ ^[01]$ ||
       ! "$MEMORY_BASELINE" =~ ^[01]$ ]]; then
   printf 'error: runs and fixture size must be positive integers; memory sampling interval must be numeric; profile flags must be 0 or 1\n' >&2
   exit 2
@@ -96,6 +98,14 @@ fi
 if [[ "$PROFILE_SEEK_INPUT" == compositor &&
       "$PROFILE_SEEK_CARET_INPUT" != compositor ]]; then
   printf 'error: compositor slider seeking also requires compositor text-area input\n' >&2
+  exit 2
+fi
+if [[ "$PROFILE_POINTER_DRAG" == 1 &&
+      ( "$PROFILE_SEEK" != 1 ||
+        ( "$PROFILE_SEEK_INPUT" != pointer &&
+          "$PROFILE_SEEK_INPUT" != compositor ) ||
+        "$PROFILE_SEEK_CARET_INPUT" != compositor ) ]]; then
+  printf 'error: pointer drag profiling requires pointer slider seeking and compositor text-area input\n' >&2
   exit 2
 fi
 if [[ "$UNICODE_STRESS" == 1 && "$PROFILE_MIXED_SCRIPT" != 1 ]]; then
@@ -319,6 +329,7 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK="$PROFILE_SEEK" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT="$PROFILE_SEEK_INPUT" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_CARET_INPUT="$PROFILE_SEEK_CARET_INPUT" \
+      PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POINTER_DRAG="${PROFILE_POINTER_DRAG}" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_KEY_INPUT="$PROFILE_KEY_INPUT" \
       PLAINROOT_EDITOR_VIRTUAL_POINTER_SOCKET="$pointer_server_socket" \
       PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE="$MEMORY_BASELINE" \
@@ -440,6 +451,9 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
         presented_steps+=(pointer-caret)
       fi
     fi
+    if [[ "$PROFILE_POINTER_DRAG" == 1 ]]; then
+      presented_steps+=(pointer-drag)
+    fi
     for step in "${presented_steps[@]}"; do
       if ! rg -q -F "op=line-window-presented step=$step " "$log_file"; then
         cat -- "$log_file" >&2
@@ -494,6 +508,14 @@ for ((run = 1; run <= PROFILE_RUNS; ++run)); do
         "$run" "$caret_input" >&2
       exit 1
     fi
+  fi
+  if [[ "$PROFILE_POINTER_DRAG" == 1 ]] && ! rg -q -F \
+      'op=line-window-pointer-drag success=1 input=compositor-virtual-pointer ' \
+      "$log_file"; then
+    cat -- "$log_file" >&2
+    printf 'error: editor profile process %u did not extend selection across a line-window boundary using compositor pointer input\n' \
+      "$run" >&2
+    exit 1
   fi
   if [[ "$PROFILE_SEEK" == 1 && "$WAIT_FOR_INDEX" != 1 ]] && ! rg -q -F \
       'step=index-after-edit success=1' "$log_file"; then
@@ -555,7 +577,7 @@ python3 - "$LOG_DIR" "$FIXTURE" "$PROFILE_RUNS" "$memory_samples" \
     "$REQUIRE_PRESENTATIONS" "$PROFILE_SEEK" "$PROFILE_MIXED_SCRIPT" \
     "$UNICODE_STRESS" "$EDITABLE_WINDOW_BYTES" "$REQUIRE_EARLY_INDEX" \
     "$PROFILE_SEEK_INPUT" "$PROFILE_SEEK_CARET_INPUT" \
-    "$POST_EDIT_SOURCE_BIDI" <<'PY'
+    "$POST_EDIT_SOURCE_BIDI" "$PROFILE_POINTER_DRAG" <<'PY'
 import csv
 import re
 import sys
@@ -579,6 +601,7 @@ require_early_index = sys.argv[16] == "1"
 profile_seek_input = sys.argv[17]
 profile_seek_caret_input = sys.argv[18]
 post_edit_source_bidi = sys.argv[19] == "1"
+profile_pointer_drag = sys.argv[20] == "1"
 step_names = [
     "enter",
     "next-window",
@@ -603,6 +626,8 @@ if profile_seek:
         step_names.append("post-edit-source-bidi-ready")
     if profile_seek_input in ("pointer", "compositor"):
         step_names.append("pointer-caret")
+if profile_pointer_drag:
+    step_names.append("pointer-drag")
 steps = {
     name: [] for name in step_names
 }
@@ -620,6 +645,8 @@ if profile_seek:
     presentation_step_names.append("slider-seek")
     if profile_seek_input in ("pointer", "compositor"):
         presentation_step_names.append("pointer-caret")
+if profile_pointer_drag:
+    presentation_step_names.append("pointer-drag")
 if post_edit_source_bidi and require_presentations:
     presentation_step_names.append("post-edit-source-bidi-refined")
 presented_steps = {name: [] for name in presentation_step_names}
@@ -639,6 +666,16 @@ for run in range(1, run_count + 1):
                 continue
             post_edit_ready_seen = True
         steps[step].append(float(duration))
+    if profile_pointer_drag:
+        drag_match = re.search(
+            r"op=line-window-pointer-drag success=1 "
+            r"input=compositor-virtual-pointer elapsed_ms=([0-9.]+)",
+            log_text,
+        )
+        if drag_match is None:
+            print(f"error: run={run} has no completed compositor pointer drag", file=sys.stderr)
+            sys.exit(1)
+        steps["pointer-drag"].append(float(drag_match.group(1)))
     edit_sync_matches = re.findall(
         r"op=edit-to-viewport-sync-completion elapsed_ms=([0-9.]+)",
         log_text,
@@ -653,7 +690,7 @@ for run in range(1, run_count + 1):
     edit_viewport_sync.append(float(edit_sync_matches[0]))
     for step, duration in re.findall(
         r"op=line-window-presented "
-        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek|post-edit-source-bidi-refined|pointer-caret) "
+        r"step=(enter|enter-provisional|source-bidi-refined|next-window|previous-window|slider-seek|post-edit-source-bidi-refined|pointer-caret|pointer-drag) "
         r"latency_ms=([0-9.]+)",
         log_text,
     ):
@@ -667,6 +704,7 @@ print(
     f"slider_seek_input={profile_seek_input} "
     f"post_edit_source_bidi={int(post_edit_source_bidi)} "
     f"text_area_pointer_input={profile_seek_caret_input} "
+    f"pointer_drag={int(profile_pointer_drag)} "
     f"mixed_script={int(profile_mixed_script)} "
     f"unicode_stress={int(unicode_stress)} "
     f"editor_binary={sys.argv[5]}"
@@ -700,6 +738,8 @@ if require_presentations:
             metric = "compositor_slider_seek_to_presented"
         elif step == "pointer-caret" and profile_seek_caret_input == "compositor":
             metric = "compositor_pointer_action_to_presented"
+        elif step == "pointer-drag" and profile_pointer_drag:
+            metric = "compositor_pointer_drag_to_presented"
         else:
             metric = f"synthetic_action_to_presented_{step}"
         print(

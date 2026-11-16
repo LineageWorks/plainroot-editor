@@ -184,10 +184,95 @@ PY
   fi
 }
 
+send_drag_for_target() {
+  local marker=$1
+  if [[ -z "$pointer_socket_realpath" ]]; then
+    printf 'error: pointer drag profile requires the persistent pointer server\n' >&2
+    exit 1
+  fi
+  local ready_line
+  local client_json
+  local monitor_json
+  local geometry
+  local start_x start_y end_x end_y width height
+  ready_line=$(wait_for_ready_line "$marker")
+  client_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j clients)
+  monitor_json=$(hyprctl --instance "$HYPRLAND_INSTANCE_SIGNATURE" -j monitors)
+  geometry=$(python3 - "$editor_pid" "$ready_line" "$client_json" "$monitor_json" <<'PY'
+import json
+import sys
+
+pid = int(sys.argv[1])
+fields = dict(
+    field.split("=", 1)
+    for field in sys.argv[2].split()
+    if "=" in field
+)
+start_local_x = float(fields["start_x"])
+start_local_y = float(fields["start_y"])
+target_local_x = float(fields["target_x"])
+target_local_y = float(fields["target_y"])
+clients = json.loads(sys.argv[3])
+monitors = json.loads(sys.argv[4])
+windows = [client for client in clients if int(client.get("pid", -1)) == pid]
+focused_monitors = [monitor for monitor in monitors if monitor.get("focused")]
+if len(windows) != 1 or len(monitors) != 1 or len(focused_monitors) != 1:
+    raise SystemExit(
+        f"expected one editor window and one monitor; windows={len(windows)} "
+        f"monitors={len(monitors)} focused={len(focused_monitors)}"
+    )
+window = windows[0]
+monitor = focused_monitors[0]
+at = window.get("at")
+if not isinstance(at, list) or len(at) != 2:
+    raise SystemExit("Hyprland did not report the editor window position")
+width = int(monitor["width"])
+height = int(monitor["height"])
+monitor_x = float(monitor.get("x", 0))
+monitor_y = float(monitor.get("y", 0))
+window_x = float(at[0])
+window_y = float(at[1])
+start_x = round(window_x + start_local_x - monitor_x)
+start_y = round(window_y + start_local_y - monitor_y)
+end_x = round(window_x + target_local_x - monitor_x)
+end_y = round(window_y + target_local_y - monitor_y)
+if not all(0 <= x < width and 0 <= y < height
+           for x, y in ((start_x, start_y), (end_x, end_y))):
+    raise SystemExit(
+        f"editor drag target lies outside the focused output: "
+        f"from={start_x},{start_y} to={end_x},{end_y} extent={width}x{height}"
+    )
+print(start_x, start_y, end_x, end_y, width, height)
+PY
+)
+  read -r start_x start_y end_x end_y width height <<<"$geometry"
+  printf 'Sending nested compositor pointer drag for %s from %s,%s to %s,%s on %sx%s\n' \
+    "$marker" "$start_x" "$start_y" "$end_x" "$end_y" "$width" "$height"
+  python3 - "$pointer_socket_realpath" "$start_x" "$start_y" "$end_x" \
+    "$end_y" "$width" "$height" <<'PY'
+import socket
+import sys
+
+path, start_x, start_y, end_x, end_y, width, height = sys.argv[1:]
+request = f"drag {start_x} {start_y} {end_x} {end_y} {width} {height}\n"
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+    client.settimeout(10)
+    client.connect(path)
+    client.sendall(request.encode("ascii"))
+    response = client.recv(32)
+if response != b"ok\n":
+    raise SystemExit(f"error: persistent pointer server rejected drag: {response!r}")
+print(f"virtual pointer drag sent from {start_x},{start_y} to {end_x},{end_y}")
+PY
+}
+
 if [[ "${PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_SEEK_INPUT:-}" == "compositor" ]]; then
   send_click_for_target 'compositor-slider-pointer-ready'
 fi
 send_click_for_target 'compositor-pointer-ready'
+if [[ "${PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_LINE_WINDOWS_POINTER_DRAG:-}" == "1" ]]; then
+  send_drag_for_target 'compositor-pointer-drag-ready'
+fi
 
 editor_status=0
 wait "$editor_pid" || editor_status=$?

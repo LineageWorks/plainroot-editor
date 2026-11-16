@@ -120,7 +120,15 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
   destination->profile_line_window_pointer_caret_external_ready_reported =
       false;
   destination->profile_line_window_pointer_caret_external_down = false;
+  destination->profile_line_window_pointer_drag_dispatched = false;
+  destination->profile_line_window_pointer_drag_external_ready_reported =
+      false;
+  destination->profile_line_window_pointer_drag_external_down = false;
   destination->profile_line_window_pointer_previous_local_cursor = 0;
+  destination->profile_line_window_pointer_drag_line = 0;
+  destination->profile_line_window_pointer_drag_document_base = 0;
+  destination->profile_line_window_pointer_drag_anchor = 0;
+  destination->profile_line_window_pointer_drag_previous_window_end = 0;
   destination->profile_line_window_original_view.clear();
   destination->profile_line_window_expected_view.clear();
   destination->profile_line_window_save_as_path.clear();

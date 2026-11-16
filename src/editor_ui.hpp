@@ -55,6 +55,7 @@ enum class LargeLineWindowProfilePhase {
   waiting_for_slider_seek,
   waiting_for_post_edit_source_bidi,
   waiting_for_pointer_caret,
+  waiting_for_pointer_drag,
   complete,
   failed,
 };
@@ -235,9 +236,16 @@ class EditorUi final {
     bool profile_line_window_pointer_caret_dispatched = false;
     bool profile_line_window_pointer_caret_external_ready_reported = false;
     bool profile_line_window_pointer_caret_external_down = false;
+    bool profile_line_window_pointer_drag_dispatched = false;
+    bool profile_line_window_pointer_drag_external_ready_reported = false;
+    bool profile_line_window_pointer_drag_external_down = false;
     bool profile_line_window_slider_pointer_down = false;
     bool profile_line_window_slider_pointer_up = false;
     std::size_t profile_line_window_pointer_previous_local_cursor = 0;
+    std::uint64_t profile_line_window_pointer_drag_line = 0;
+    std::uint64_t profile_line_window_pointer_drag_document_base = 0;
+    std::uint64_t profile_line_window_pointer_drag_anchor = 0;
+    std::uint64_t profile_line_window_pointer_drag_previous_window_end = 0;
     std::uint64_t profile_line_window_seek_line = 0;
     std::uint64_t profile_line_window_seek_document_base = 0;
     std::uint64_t profile_line_window_seek_requested_offset = 0;
@@ -460,6 +468,8 @@ class EditorUi final {
   void update_large_document_line_seek_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void update_large_document_pointer_caret_profile(
+      OpenDocument& opened, prototype::LargeDocumentSession& session);
+  void update_large_document_pointer_drag_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session);
   void complete_large_document_line_seek_profile(
       OpenDocument& opened, prototype::LargeDocumentSession& session,

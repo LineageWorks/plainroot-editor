@@ -238,6 +238,14 @@ void EditorUi::update_large_document_pointer_caret_profile(
       prototype::large_document_profile_line_windows_seek_compositor_input()
           ? "compositor"
           : "pointer";
+  if (prototype::large_document_profile_line_windows_pointer_drag()) {
+    opened.profile_line_window_pointer_drag_external_ready_reported = false;
+    opened.profile_line_window_pointer_drag_external_down = false;
+    opened.profile_line_window_pointer_drag_dispatched = false;
+    opened.profile_line_window_phase = Phase::waiting_for_pointer_drag;
+    update_large_document_pointer_drag_profile(opened, session);
+    return;
+  }
   complete_large_document_line_seek_profile(opened, session, seek_input);
 }
 

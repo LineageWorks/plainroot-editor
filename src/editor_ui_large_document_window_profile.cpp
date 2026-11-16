@@ -839,7 +839,8 @@ void EditorUi::update_large_document_line_window_profile(
       edit_selection_end = edit_cursor + 1;
     }
     opened.profile_line_window_original_view = viewport_before;
-    opened.profile_line_window_expected_cursor = edit_selection_end;
+    opened.profile_line_window_expected_cursor =
+        edit_selection_end + (replace_in_place ? 0 : 1);
     if (!set_selection_range(edit_cursor, edit_selection_end)) {
       fail("edit_selection_failed");
       return;
@@ -1207,6 +1208,7 @@ void EditorUi::update_large_document_line_window_profile(
   case Phase::waiting_for_slider_pointer:
   case Phase::waiting_for_post_edit_source_bidi:
   case Phase::waiting_for_pointer_caret:
+  case Phase::waiting_for_pointer_drag:
     update_large_document_line_seek_profile(opened, session);
     return;
 

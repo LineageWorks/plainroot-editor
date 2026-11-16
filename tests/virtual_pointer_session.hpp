@@ -16,6 +16,9 @@ public:
   bool connect();
   bool click(std::uint32_t x, std::uint32_t y, std::uint32_t width,
              std::uint32_t height) const;
+  bool drag(std::uint32_t start_x, std::uint32_t start_y,
+            std::uint32_t end_x, std::uint32_t end_y,
+            std::uint32_t width, std::uint32_t height) const;
 
 private:
   struct Impl;
