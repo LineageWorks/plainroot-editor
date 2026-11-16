@@ -878,7 +878,8 @@ void LargeDocumentSource::worker_main() {
           continue;
         }
       }
-      if (completion.kind == CompletionKind::source_bidi_refinement &&
+      if ((completion.kind == CompletionKind::source_bidi_refinement ||
+           completion.kind == CompletionKind::view) &&
           completion.error == SourceError::none &&
           completion.source_bidi_visual_index_pending &&
           !bidi_cache_visual_index_task_queued_) {

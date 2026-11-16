@@ -33,21 +33,15 @@ SourceError LargeDocumentSource::read_view(Request &request,
   if (completion == nullptr)
     return SourceError::io_error;
 
-  const auto cached_source_bidi_index_settled = [this](const ViewLine &line) {
+  const auto cached_source_bidi_analysis_settled = [this](const ViewLine &line) {
     if (bidi_cache_analysis_ == nullptr ||
         !bidi_profile_analysis_complete_ ||
         bidi_cache_revision_ != document_revision_ ||
         bidi_cache_line_number_ != line.line_number ||
         bidi_cache_line_offset_ != line.document_byte_offset ||
-        bidi_cache_line_length_ != line.byte_length ||
-        bidi_cache_visual_index_ == nullptr)
+        bidi_cache_line_length_ != line.byte_length)
       return false;
-    plainroot_render_text_bidi_source_visual_index_metrics_v1 metrics{};
-    metrics.struct_size = sizeof(metrics);
-    return plainroot_render_text_bidi_source_visual_index_get_metrics_v1(
-               bidi_cache_visual_index_, &metrics) != 0 &&
-           metrics.status !=
-               PLAINROOT_RENDER_TEXT_BIDI_SOURCE_VISUAL_INDEX_IN_PROGRESS;
+    return true;
   };
 
   const SourceProgress current_progress = progress();
@@ -189,7 +183,7 @@ SourceError LargeDocumentSource::read_view(Request &request,
                 visual_index_pending;
           } else if (needs_source_bidi_refinement(view_line)) {
             bool resolved_from_cache = false;
-            if (cached_source_bidi_index_settled(view_line)) {
+            if (cached_source_bidi_analysis_settled(view_line)) {
               bool bidi_cancelled = false;
               bool bidi_pending = false;
               bool visual_index_pending = false;
@@ -199,10 +193,8 @@ SourceError LargeDocumentSource::read_view(Request &request,
               const bool visual_index_terminal =
                   view_line.source_bidi_global_navigation_terminal();
               resolved_from_cache = resolved && !bidi_pending &&
-                                    !visual_index_pending &&
                                     view_line.source_bidi_window_resolved &&
-                                    (view_line.source_bidi_global_navigation_resolved ||
-                                     visual_index_terminal);
+                                    !view_line.source_bidi_visual_runs.empty();
               if (large_document_profile_enabled())
                 std::fprintf(stderr,
                              "plainroot-editor-large-profile "
@@ -220,6 +212,8 @@ SourceError LargeDocumentSource::read_view(Request &request,
                 view_line.source_bidi_global_navigation_resolved = false;
                 view_line.source_bidi_navigation_runs.clear();
               }
+              completion->source_bidi_visual_index_pending =
+                  visual_index_pending;
             }
             completion->source_bidi_refinement_pending = !resolved_from_cache;
           }
