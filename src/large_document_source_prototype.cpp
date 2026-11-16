@@ -783,10 +783,32 @@ void LargeDocumentSource::worker_main() {
         refinement.line_count = request.line_count;
         refinement.window_line = request.window_line;
         refinement.window_offset = request.window_offset;
+        const auto window = std::find_if(
+            completion.lines.begin(), completion.lines.end(),
+            [&request](const ViewLine &line) {
+              return line.windowed &&
+                     line.line_number == request.window_line;
+            });
+        if (window == completion.lines.end()) {
+          completion.error = SourceError::out_of_range;
+          completion.source_bidi_refinement_pending = false;
+        } else {
+          try {
+            refinement.source_bidi_line = *window;
+          } catch (...) {
+            completion.error = SourceError::out_of_memory;
+            completion.source_bidi_refinement_pending = false;
+          }
+        }
         if (large_document_profile_enabled()) {
           refinement.profile_queued_at = std::chrono::steady_clock::now();
           refinement.profile_request_started_at =
               refinement.profile_queued_at;
+        }
+        if (!completion.source_bidi_refinement_pending) {
+          state_lock.unlock();
+          complete_request(std::move(completion));
+          continue;
         }
         try {
           std::lock_guard lock(mutex_);

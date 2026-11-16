@@ -14,6 +14,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -370,6 +371,7 @@ private:
     std::uint64_t offset = 0;
     std::uint64_t remove_bytes = 0;
     std::uint64_t range_length = 0;
+    std::optional<ViewLine> source_bidi_line;
     std::string inserted;
     std::string search_text;
     std::uint64_t search_from = 0;
@@ -433,7 +435,7 @@ private:
   bool reserve_anchor_capacity();
   bool reserve_oversized_line_capacity();
   std::size_t index_storage_bytes() const;
-  SourceError read_view(const Request &request, ViewCompletion *completion);
+  SourceError read_view(Request &request, ViewCompletion *completion);
   bool resolve_source_bidi_window(ViewLine *line, std::uint64_t request_id,
                                   bool *cancelled, bool *pending,
                                   bool *visual_index_pending);

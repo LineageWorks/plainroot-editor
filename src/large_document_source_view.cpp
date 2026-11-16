@@ -28,7 +28,7 @@ using detail::kScanChunkBytes;
 using detail::kSparseLineStride;
 using detail::scanned_current_line_bytes;
 
-SourceError LargeDocumentSource::read_view(const Request &request,
+SourceError LargeDocumentSource::read_view(Request &request,
                                            ViewCompletion *completion) {
   if (completion == nullptr)
     return SourceError::io_error;
@@ -59,6 +59,25 @@ SourceError LargeDocumentSource::read_view(const Request &request,
   if (request.document_revision != document_revision_) {
     completion->document_revision = document_revision_;
     return SourceError::stale_revision;
+  }
+  if (request.kind == Request::Kind::source_bidi_refinement &&
+      request.source_bidi_line.has_value()) {
+    ViewLine view_line = std::move(*request.source_bidi_line);
+    request.source_bidi_line.reset();
+    bool bidi_cancelled = false;
+    bool bidi_pending = false;
+    bool visual_index_pending = false;
+    (void)resolve_source_bidi_window(&view_line, request.request_id,
+                                     &bidi_cancelled, &bidi_pending,
+                                     &visual_index_pending);
+    view_line.source_bidi_analysis_cancelled = bidi_cancelled;
+    completion->source_bidi_refinement_pending = bidi_pending;
+    completion->source_bidi_visual_index_pending = visual_index_pending;
+    if (bidi_pending)
+      request.source_bidi_line = std::move(view_line);
+    else
+      completion->lines.push_back(std::move(view_line));
+    return SourceError::none;
   }
   if (request.first_line > known_lines && current_progress.line_count_exact)
     return SourceError::out_of_range;
