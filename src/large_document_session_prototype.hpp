@@ -121,6 +121,8 @@ class LargeDocumentSession final {
   bool line_window_active_at(std::size_t view_offset) const;
   RequestStatus replace_view(std::string_view next_text,
                              Selection next_selection);
+  /* Replaces the mapped document selection, including a local viewport caret,
+   * without expanding the text-area buffer for a large clipboard payload. */
   RequestStatus replace_document_selection(std::string_view inserted);
   RequestStatus undo();
   RequestStatus redo();

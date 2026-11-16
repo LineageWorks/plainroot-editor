@@ -14,8 +14,12 @@ fixture="$1"
 paste_bytes="${2:-4096}"
 profile_dir="${3:-$workspace_root/build/large-document-measurements/clipboard-paste-$(date -u +%Y%m%dT%H%M%SZ)}"
 paste_mode="${4:-replace-all}"
-if [[ ! "$paste_bytes" =~ ^[1-9][0-9]*$ ]] || ((paste_bytes > 4096)); then
-  printf 'error: paste payload must be between 1 and 4096 bytes\n' >&2
+maximum_paste_bytes=$((1024 * 1024))
+if [[ ! "$paste_bytes" =~ ^[1-9][0-9]*$ ]] ||
+    ((${#paste_bytes} > ${#maximum_paste_bytes})) ||
+    ((10#$paste_bytes > maximum_paste_bytes)); then
+  printf 'error: paste payload must be between 1 byte and 1 MiB (%u bytes)\n' \
+    "$maximum_paste_bytes" >&2
   exit 2
 fi
 if [[ "$paste_mode" != replace-all && "$paste_mode" != append-eof ]]; then

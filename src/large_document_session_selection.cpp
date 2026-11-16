@@ -64,9 +64,7 @@ RequestStatus LargeDocumentSession::replace_document_selection(
   const std::uint64_t end = std::max(document_selection_.anchor,
                                      document_selection_.cursor);
   const bool whole_document = begin == 0 && end == current.source_size_bytes;
-  if ((!whole_document && !selection_extends_past_viewport()) ||
-      (!whole_document && begin == end) ||
-      begin > current.source_size_bytes || end > current.source_size_bytes ||
+  if (begin > current.source_size_bytes || end > current.source_size_bytes ||
       inserted.size() > std::numeric_limits<std::uint64_t>::max() - begin)
     return RequestStatus::invalid_argument;
 

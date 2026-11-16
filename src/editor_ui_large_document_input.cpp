@@ -206,6 +206,9 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   }
   if (event->type != PLAINROOT_UI_EVENT_KEY_DOWN)
     return PLAINROOT_UI_RESULT_OK;
+  if (opened != nullptr)
+    opened->pending_large_document_paste =
+        event->key == PLAINROOT_UI_KEY_PASTE;
   std::size_t anchor = 0;
   std::size_t cursor = 0;
   std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;

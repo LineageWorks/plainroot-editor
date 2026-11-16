@@ -15,6 +15,8 @@ namespace {
 
 #define _(message) plainroot_i18n_gettext_v1("plainroot-editor", message)
 
+constexpr std::uint32_t kDirectSourcePasteThresholdBytes = 4 * 1024;
+
 }  // namespace
 
 prototype::LargeDocumentSession *EditorUi::active_large_document() const {
@@ -32,6 +34,11 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
     return PLAINROOT_UI_RESULT_OK;
   auto *session = self->active_large_document();
   if (session == nullptr) return PLAINROOT_UI_RESULT_OK;
+  auto *opened = self->active_open_document_;
+  const bool large_clipboard_paste =
+      opened != nullptr && opened->pending_large_document_paste &&
+      utf8_length > kDirectSourcePasteThresholdBytes;
+  if (opened != nullptr) opened->pending_large_document_paste = false;
   if (session->viewport_pending() && !session->viewport_editable()) {
     *handled = 1;
     return PLAINROOT_UI_RESULT_OK;
@@ -50,7 +57,7 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
       PLAINROOT_UI_RESULT_OK)
     session->set_selection({anchor, cursor}, anchor_affinity, cursor_affinity);
   if (session->selection_extends_past_viewport() ||
-      session->document_selection_is_all()) {
+      session->document_selection_is_all() || large_clipboard_paste) {
     *handled = 1;
     if (utf8 == nullptr) {
       self->set_status(_("This long-line selection cannot be edited yet."));
@@ -60,10 +67,18 @@ plainroot_ui_result_v1 EditorUi::large_document_text_input(
             std::string_view(utf8, utf8_length)) ==
         prototype::RequestStatus::queued) {
       (void)plainroot_ui_widget_set_enabled_v1(widget, 0);
+      if (opened != nullptr && session->operation_pending()) {
+        if (prototype::large_document_profile_enabled())
+          opened->profile_edit_started_at =
+              prototype::LargeDocumentProfileClock::now();
+        opened->large_document_restore_focus_after_edit = true;
+      }
       self->set_status(
           _("Please wait for the current file operation to finish."));
     } else {
-      self->set_status(_("This long-line selection cannot be edited yet."));
+      self->set_status(large_clipboard_paste
+                           ? _("The document change could not be recorded.")
+                           : _("This long-line selection cannot be edited yet."));
     }
   }
   return PLAINROOT_UI_RESULT_OK;

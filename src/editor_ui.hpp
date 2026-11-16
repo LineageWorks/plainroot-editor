@@ -127,6 +127,7 @@ class EditorUi final {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     std::unique_ptr<prototype::LargeDocumentSession> large_document;
     bool large_document_initial_view_pending = false;
+    bool pending_large_document_paste = false;
     int pending_large_clipboard_fd = -1;
     std::uint64_t pending_large_clipboard_bytes = 0;
     bool pending_large_clipboard_cut = false;
