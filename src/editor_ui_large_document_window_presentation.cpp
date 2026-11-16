@@ -288,8 +288,10 @@ bool EditorUi::handle_large_document_line_window_presentation_feedback(
                                large_document_profile_line_windows_seek_pointer_input()
                            ? "synthetic-slider-pointer"
                            : "synthetic-slider-key")
-              : opened->profile_line_window_presentation_step ==
-                        "pointer-caret"
+              : (opened->profile_line_window_presentation_step ==
+                         "pointer-caret" ||
+                 opened->profile_line_window_presentation_step ==
+                         "pointer-drag")
                     ? (prototype::
                                large_document_profile_line_windows_compositor_pointer_input()
                            ? "compositor-virtual-pointer"
