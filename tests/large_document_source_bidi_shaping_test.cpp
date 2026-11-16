@@ -106,11 +106,45 @@ bool verify_glyph_cluster_window_edges(const RenderContext &context) {
   result = plainroot::editor::prototype::detail::align_shaping_window(
       context.get(), tab_text, PLAINROOT_RENDER_TEXT_LTR, "en", 8, 8, &start,
       &end);
-  return check(
+  if (!check(
       result == plainroot::editor::prototype::detail::ShapingWindowResult::
                     aligned &&
           start == 7 && end == tab_text.size(),
-      "aligns glyph clusters around a tab without shaping the control");
+      "aligns glyph clusters around a tab without shaping the control"))
+    return false;
+
+  std::string tab_heavy_text;
+  for (std::size_t index = 0; index < 700; ++index)
+    tab_heavy_text.append("x\t");
+  const std::size_t cluster_start = tab_heavy_text.size() + 7;
+  tab_heavy_text.append("office\tffi\t");
+  for (std::size_t index = 0; index < 700; ++index)
+    tab_heavy_text.append("y\t");
+  start = cluster_start + 1;
+  end = cluster_start + 2;
+  result = plainroot::editor::prototype::detail::align_shaping_window(
+      context.get(), tab_heavy_text, PLAINROOT_RENDER_TEXT_LTR, "en",
+      cluster_start + 1, 8, &start, &end);
+  if (!check(
+      result == plainroot::editor::prototype::detail::ShapingWindowResult::
+                    aligned &&
+          start == cluster_start && end == cluster_start + 3,
+      "aligns a ligature in a long tab-separated probe context"))
+    return false;
+
+  const std::size_t first_ligature_start = tab_heavy_text.size();
+  tab_heavy_text.append("office\tffi\t");
+  start = first_ligature_start + 2;
+  end = first_ligature_start + 8;
+  result = plainroot::editor::prototype::detail::align_shaping_window(
+      context.get(), tab_heavy_text, PLAINROOT_RENDER_TEXT_LTR, "en",
+      first_ligature_start + 4, 8, &start, &end);
+  return check(
+      result == plainroot::editor::prototype::detail::ShapingWindowResult::
+                    aligned &&
+          start == first_ligature_start + 1 &&
+          end == first_ligature_start + 7,
+      "aligns both cluster edges across a control-separated run");
 }
 
 struct RemoveFixture final {

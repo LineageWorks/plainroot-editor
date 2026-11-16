@@ -212,26 +212,27 @@ align_shaping_window(const plainroot_render_text_context *context,
     while (end_probe_end < text.size() &&
            (static_cast<unsigned char>(text[end_probe_end]) & 0xc0U) == 0x80U)
       ++end_probe_end;
-    const bool edge_probes_overlap =
-        aligned_start_probe_end >= end_probe_start;
     const auto append_run_probe_boundaries =
         [&](std::size_t run_start, std::size_t run_end) {
-          const bool intersects_start_probe =
-              run_start < aligned_start_probe_end &&
-              run_end > start_probe_start;
-          const bool intersects_end_probe =
-              run_start < end_probe_end && run_end > end_probe_start;
-          if (!intersects_start_probe && !intersects_end_probe) {
+          // Runs separated by a control already have safe boundaries at both
+          // ends. Only the run containing a requested edge can change where
+          // that edge must move to avoid splitting a shaped cluster. Shaping
+          // every short run in the padding is needlessly expensive for
+          // tab-heavy long lines.
+          const bool contains_start_edge =
+              run_start < *window_start && *window_start < run_end;
+          const bool contains_end_edge =
+              run_start < *window_end && *window_end < run_end;
+          if (!contains_start_edge && !contains_end_edge) {
             boundaries.push_back(run_start);
             boundaries.push_back(run_end);
             return true;
           }
-          if (edge_probes_overlap ||
-              (intersects_start_probe && intersects_end_probe))
+          if (contains_start_edge && contains_end_edge)
             return append_run_boundaries(
                 context, text, run_start, run_end, start_probe_start,
                 end_probe_end, paragraph_direction, language, &boundaries);
-          if (intersects_start_probe)
+          if (contains_start_edge)
             return append_run_boundaries(
                 context, text, run_start, run_end, start_probe_start,
                 aligned_start_probe_end, paragraph_direction, language,
