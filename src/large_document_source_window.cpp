@@ -27,15 +27,23 @@ constexpr std::size_t kMaximumBidiLookbackBytes =
     kBidiWindowLookaheadBytes;
 constexpr std::size_t kMaximumCompleteParagraphBytes = 256 * 1024;
 
-bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
-  if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
+struct PrefixContext final {
+  std::size_t latest_reset_pair = 0;
+  std::size_t latest_strong_bidi = 0;
+  bool has_reset_pair = false;
+  bool has_strong_bidi = false;
+};
+
+bool scan_prefix_context(std::string_view prefix, bool include_bidi,
+                         PrefixContext *context) {
+  if (context == nullptr ||
+      prefix.size() > static_cast<std::size_t>(INT32_MAX))
     return false;
+  *context = {};
   const auto *bytes = reinterpret_cast<const std::uint8_t *>(prefix.data());
   const auto length = static_cast<std::int32_t>(prefix.size());
   std::int32_t cursor = 0;
   bool previous_was_reset = false;
-  std::size_t latest = 0;
-  bool found = false;
   while (cursor < length) {
     const std::int32_t codepoint_start = cursor;
     UChar32 codepoint = 0;
@@ -45,41 +53,21 @@ bool latest_reset_pair(std::string_view prefix, std::size_t *offset) {
     const bool reset = detail::is_grapheme_context_reset(
         static_cast<std::uint32_t>(codepoint));
     if (reset && previous_was_reset) {
-      latest = static_cast<std::size_t>(codepoint_start);
-      found = true;
+      context->latest_reset_pair = static_cast<std::size_t>(codepoint_start);
+      context->has_reset_pair = true;
     }
     previous_was_reset = reset;
-  }
-  if (found)
-    *offset = latest;
-  return found;
-}
-
-bool latest_strong_bidi_codepoint(std::string_view prefix,
-                                  std::size_t *offset) {
-  if (offset == nullptr || prefix.size() > static_cast<std::size_t>(INT32_MAX))
-    return false;
-  const auto *bytes = reinterpret_cast<const std::uint8_t *>(prefix.data());
-  const auto length = static_cast<std::int32_t>(prefix.size());
-  std::int32_t cursor = 0;
-  std::size_t latest = 0;
-  bool found = false;
-  while (cursor < length) {
-    const std::int32_t codepoint_start = cursor;
-    UChar32 codepoint = 0;
-    U8_NEXT(bytes, cursor, length, codepoint);
-    if (codepoint < 0)
-      return false;
-    const UCharDirection direction = u_charDirection(codepoint);
-    if (direction == U_LEFT_TO_RIGHT || direction == U_RIGHT_TO_LEFT ||
-        direction == U_RIGHT_TO_LEFT_ARABIC) {
-      latest = static_cast<std::size_t>(codepoint_start);
-      found = true;
+    if (include_bidi) {
+      const UCharDirection direction = u_charDirection(codepoint);
+      if (direction == U_LEFT_TO_RIGHT || direction == U_RIGHT_TO_LEFT ||
+          direction == U_RIGHT_TO_LEFT_ARABIC) {
+        context->latest_strong_bidi =
+            static_cast<std::size_t>(codepoint_start);
+        context->has_strong_bidi = true;
+      }
     }
   }
-  if (found)
-    *offset = latest;
-  return found;
+  return true;
 }
 
 void append_utf8_codepoint(std::uint32_t codepoint, std::string *text) {
@@ -222,14 +210,18 @@ SourceError LargeDocumentSource::read_line_window(
          (static_cast<unsigned char>(buffer[prefix_size]) & 0xc0U) == 0x80U)
     --prefix_size;
   std::size_t segment_start_in_buffer = 0;
+  PrefixContext prefix_context;
   if (context_offset != 0 && !complete_paragraph_context) {
     // Reset pairs let ordinary prose discard irrelevant shaping context. A
     // continuous joining run (for example, Arabic letters with a combining
     // mark after every letter) has no such pair. Keep the already bounded
     // lookback in that case; rejecting it would make a valid distant viewport
     // unavailable even though the full shaping input still fits the limit.
-    (void)latest_reset_pair(available.substr(0, prefix_size),
-                            &segment_start_in_buffer);
+    if (!scan_prefix_context(available.substr(0, prefix_size),
+                             needs_bidi_context, &prefix_context))
+      return SourceError::invalid_text;
+    if (prefix_context.has_reset_pair)
+      segment_start_in_buffer = prefix_context.latest_reset_pair;
   }
   std::string bidi_seed;
   const std::size_t maximum_context_bytes =
@@ -237,12 +229,10 @@ SourceError LargeDocumentSource::read_line_window(
                                  : kMaximumShapingContextBytes;
   if (needs_bidi_context && context_offset != 0 &&
       !complete_paragraph_context) {
-    std::size_t strong_context_start = 0;
-    const bool has_strong_context = latest_strong_bidi_codepoint(
-        available.substr(0, prefix_size), &strong_context_start);
-    if (has_strong_context) {
+    if (prefix_context.has_strong_bidi) {
       segment_start_in_buffer =
-          std::min(segment_start_in_buffer, strong_context_start);
+          std::min(segment_start_in_buffer,
+                   prefix_context.latest_strong_bidi);
     } else if (paragraph_summary != nullptr &&
                paragraph_summary->last_strong_context_known &&
                paragraph_summary->last_strong_byte_offset < context_offset) {
