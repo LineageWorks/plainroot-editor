@@ -61,9 +61,11 @@ editing and preview are planned for a later phase.
   presentation and 56.585 ms with FIFO, so editor presentation under that
   background workload still misses the p95 target. The 0.423 ms difference
   does not establish a useful policy benefit, and toolkit windows retain FIFO
-  by default. Broader file-shape and
-  hardware coverage, physical input, and clipboard workloads across payload
-  sizes remain open, so this work does not change the default file-size limit.
+  by default. Wayland clipboard profiles passed exact 30-run round trips for
+  4 KiB and 1 MiB paste payloads, plus exact 256 MiB Copy/Cut readbacks.
+  Broader file-shape and hardware coverage, physical input, and clipboard
+  payloads beyond these profiles remain open, so this work does not change the
+  default file-size limit.
   See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
