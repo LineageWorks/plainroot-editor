@@ -220,7 +220,10 @@ plainroot_ui_result_v1 EditorUi::large_document_input(
   };
   if (event->type == PLAINROOT_UI_EVENT_POINTER_DOWN) {
     session->clear_document_selection();
-    self->schedule_large_document_selection_sync();
+    // The text-area default handler places the caret on pointer-down. Defer
+    // syncing that transient selection until pointer-move or pointer-up so a
+    // long-line drag can request its next viewport before queuing a stale
+    // intermediate frame.
     *handled = PLAINROOT_UI_EVENT_UNHANDLED_NO_REDRAW;
     return PLAINROOT_UI_RESULT_OK;
   }

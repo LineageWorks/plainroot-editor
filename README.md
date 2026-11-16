@@ -52,11 +52,16 @@ editing and preview are planned for a later phase.
   fully resident warm opens. On the 256 MiB single-line fixture, 30 cold and
   30 warm opens presented the line-1 viewport before indexing completed, with
   57.139 ms and 55.947 ms open-to-presented p95, respectively. The separate
-  cross-window pointer-drag presentation gate remains open: the latest 30-run
-  FIFO recheck measured 63.333 ms p95 against the 50 ms target. One 30-run
-  deferred-refresh prototype measured 57.170 ms p95 / 62.961 ms p99, an
-  improvement in this run that still misses the target and needs a matched
-  follow-up before attributing the change. Broader file-shape and
+  cross-window pointer-drag presentation target passed in its app-only 30-run
+  profile at 49.009 ms p95 / 49.107 ms p99 with FIFO, narrowly meeting the
+  50 ms p95 and 66.7 ms p99 targets. The additional private-memory growth was
+  54,840 KiB p95 and 54,916 KiB maximum, below the 65,536 KiB budget.
+  All 60 exact saved-byte checks passed. In matched profiles with wallpaperd
+  and its sound-visualizer active, pointer-drag p95 was 56.162 ms with low-latency
+  presentation and 56.585 ms with FIFO, so editor presentation under that
+  background workload still misses the p95 target. The 0.423 ms difference
+  does not establish a useful policy benefit, and toolkit windows retain FIFO
+  by default. Broader file-shape and
   hardware coverage, physical input, and clipboard workloads across payload
   sizes remain open, so this work does not change the default file-size limit.
   See the
