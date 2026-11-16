@@ -47,12 +47,14 @@ editing and preview are planned for a later phase.
   presentation was 57.277 ms p95, and additional private memory was 9,384 KiB
   p95. This headless synthetic-input run met the provisional ordinary-row
   profile targets on this machine, but does not establish physical 60 Hz
-  behavior. The separate cross-window pointer-drag presentation gate remains
-  inconsistent: its latest 30-run FIFO recheck measured 63.112 ms p95 against
-  the 50 ms target, and the clean control varied widely from the earlier run.
-  Broader file-shape and hardware coverage, physical input, and clipboard
-  workloads across payload sizes remain open, so this work does not change the
-  default file-size limit. See the
+  behavior. A separate page-cache-controlled first-viewport matrix on the same
+  fixture measured 63.758 ms p95 for 30 cold opens and 63.888 ms p95 for 30
+  fully resident warm opens. The separate cross-window pointer-drag
+  presentation gate remains inconsistent: its latest 30-run FIFO recheck
+  measured 63.112 ms p95 against the 50 ms target, and the clean control varied
+  widely from the earlier run. Broader file-shape and hardware coverage,
+  physical input, and clipboard workloads across payload sizes remain open, so
+  this work does not change the default file-size limit. See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
 
