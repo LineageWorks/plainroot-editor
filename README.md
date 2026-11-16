@@ -39,11 +39,14 @@ editing and preview are planned for a later phase.
   files, including early bounded editing, undo/redo, and asynchronous saving
   while a long line is still indexing. Long-line bidi analysis now advances in
   bounded worker slices and resumes after a newer viewport cancels the current
-  slice. One 30-run, 256 MiB mixed-script long-line profile now passes the
-  compositor-presentation, sampled-memory, save-conflict, and exact-byte gates
-  on the current machine. Broader file-shape and hardware coverage, physical
-  input, clipboard payloads, and post-edit source-bidi refinement remain open,
-  so this work does not change the default file-size limit. See the
+  slice. A 30-run, 256 MiB mixed-script long-line profile meets the measured
+  presentation, sampled-memory, save-conflict, and exact-byte gates for its
+  post-edit source-bidi workload on this machine. Cross-window pointer-drag
+  presentation remains inconsistent: the latest 30-run FIFO recheck measured
+  63.112 ms p95 against the 50 ms target, and its clean control varied widely
+  from the earlier run. Broader file-shape and hardware coverage, physical
+  input, and clipboard workloads across payload sizes remain open, so this
+  work does not change the default file-size limit. See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
 
