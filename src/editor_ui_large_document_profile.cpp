@@ -80,6 +80,17 @@ void EditorUi::advance_large_document_interaction_profile(
                          opened.profile_interaction_edit_presented_ms);
     }
     opened.profile_interaction_target = 0;
+    const char* save_path =
+        std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTION_SAVE");
+    if (session.progress().known_line_starts == 1 && save_path != nullptr &&
+        *save_path != '\0') {
+      if (save_large_document_to(save_path, false)) {
+        opened.profile_interaction_waiting_for_save = true;
+        return;
+      }
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=interaction-save success=0\n");
+    }
     plainroot_toolkit_application_quit(application_);
     return;
   }
@@ -289,6 +300,16 @@ void EditorUi::advance_large_document_interaction_profile(
 void EditorUi::update_large_document_interaction_profile(
     OpenDocument& opened, prototype::LargeDocumentSession& session,
     const prototype::SessionUpdate* update) {
+  if (opened.profile_interaction_waiting_for_save) {
+    if (update != nullptr && update->save_finished) {
+      opened.profile_interaction_waiting_for_save = false;
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=interaction-save success=%u\n",
+                   update->operation_succeeded ? 1U : 0U);
+      plainroot_toolkit_application_quit(application_);
+    }
+    return;
+  }
   if (opened.profile_interaction_waiting_for_presentation) return;
   if (opened.profile_history_target != 0 ||
       opened.profile_history_started) {

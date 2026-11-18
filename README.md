@@ -231,7 +231,9 @@ each edited row within the prototype's 6 KiB per-line limit.
 For an ASCII fixture containing one long logical line, the profile instead
 seeks to three byte offsets and alternates each seek with a same-size
 replacement in the visible window. Replacements alternate on repeated visits,
-and the profile checks the resulting viewport text for every edit.
+and the profile checks the resulting viewport text for every edit. It then
+saves to a separate file and compares every byte against the original fixture
+with the expected replacements.
 For a complete real-window run with an empty-editor memory baseline, use
 `just measure-large-document-interactions OUTPUT_DIR FIXTURE [ACTIONS [EDIT_BYTES]]`
 from `plainroot-desktop`. The recipe uses workspace-built Plainroot libraries

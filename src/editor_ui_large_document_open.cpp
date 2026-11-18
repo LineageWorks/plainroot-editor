@@ -192,6 +192,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
                  ? 1
                  : prototype::large_document_profile_interaction_count());
   destination->profile_interaction_completed = 0;
+  destination->profile_interaction_waiting_for_save = false;
   destination->profile_interaction_target_line = 0;
   destination->profile_interaction_insert_text.clear();
   destination->profile_interaction_started = false;

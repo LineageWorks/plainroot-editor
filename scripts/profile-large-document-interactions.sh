@@ -65,7 +65,7 @@ fi
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
 for output in editor.log process-memory.tsv runtime-libraries.txt fixture.sha256 \
-  memory-comparison.tsv profile-status.txt; do
+  memory-comparison.tsv profile-status.txt single-line-saved.txt; do
   if [[ -e "$output_dir/$output" ]]; then
     printf 'error: refusing to overwrite %s\n' "$output_dir/$output" >&2
     exit 2
@@ -122,6 +122,7 @@ env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
     PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS="$baseline_settle_ms" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS="$actions" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES="$edit_bytes" \
+    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTION_SAVE="$output_dir/single-line-saved.txt" \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_PRESENTATIONS=1 \
     XDG_STATE_HOME="$output_dir/profile-state" \
     "$editor" "$fixture" >"$output_dir/editor.log" 2>&1 &
@@ -168,6 +169,54 @@ if ((sampler_status != 0)); then
     "$sampler_status" >&2
   cat "$output_dir/memory-sampler.log" >&2
   exit 1
+fi
+
+if grep -Eq 'op=interaction-start .* lines=1 ' "$output_dir/editor.log"; then
+  grep -Fq 'op=interaction-save success=1' "$output_dir/editor.log" || {
+    printf 'error: single-line profile did not save the edited document\n' >&2
+    exit 1
+  }
+  python3 - "$fixture" "$output_dir/single-line-saved.txt" "$actions" "$edit_bytes" <<'PY'
+import os
+import sys
+
+fixture, saved, actions, edit_bytes = sys.argv[1:]
+size = os.stat(fixture).st_size
+window_bytes = 6144
+offsets = (2 * window_bytes, size // 2, size - 2 * window_bytes)
+edit_count = int(actions) // 2
+edit_bytes = int(edit_bytes)
+
+with open(fixture, "rb") as original, open(saved, "rb") as actual:
+    replacements = []
+    for region, offset in enumerate(offsets):
+        visits = (edit_count + 2 - region) // 3
+        if visits:
+            original.seek(offset)
+            first = original.read(1)
+            first_edit = b"y" if first == b"x" else b"x"
+            last_edit = first_edit if visits % 2 else (b"x" if first_edit == b"y" else b"y")
+            replacements.append((offset, last_edit * edit_bytes))
+
+    original.seek(0)
+    start = 0
+    while chunk := original.read(1024 * 1024):
+        expected = bytearray(chunk)
+        end = start + len(expected)
+        for offset, replacement in replacements:
+            overlap_start = max(start, offset)
+            overlap_end = min(end, offset + len(replacement))
+            if overlap_start < overlap_end:
+                expected[overlap_start - start:overlap_end - start] = (
+                    replacement[overlap_start - offset:overlap_end - offset]
+                )
+        if actual.read(len(expected)) != expected:
+            raise SystemExit(f"error: saved document differs in byte range [{start}, {end})")
+        start = end
+    if actual.read(1):
+        raise SystemExit("error: saved document contains extra bytes")
+print(f"single_line_exact_saved_bytes={size} edits={edit_count}")
+PY
 fi
 
 baseline_line_count=$(grep -Fc \
