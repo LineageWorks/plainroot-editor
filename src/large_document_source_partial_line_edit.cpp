@@ -19,7 +19,7 @@ bool LargeDocumentSource::partial_current_line_edit_range_supported(
 
   const std::uint64_t scanned_line_bytes = scanned_current_line_bytes(
       scan_offset_, current_line_start_, pending_carriage_return_,
-      utf8_remaining_);
+      utf8_minimum_, utf8_remaining_);
   if (scanned_line_bytes <= kMaximumLineBytes ||
       scanned_line_bytes >
           std::numeric_limits<std::uint64_t>::max() - current_line_start_)

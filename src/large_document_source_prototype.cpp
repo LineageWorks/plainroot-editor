@@ -384,13 +384,11 @@ void LargeDocumentSource::worker_main() {
           return true;
         if (candidate.kind == Request::Kind::view ||
             candidate.kind == Request::Kind::source_bidi_refinement) {
-          const bool current_row_is_placeholder =
-              scan_offset_ >= current_line_start_ &&
-              scan_offset_ - current_line_start_ > kMaximumLineBytes &&
-              utf8_remaining_ == 0;
           const std::uint64_t scanned_current_line = scanned_current_line_bytes(
               scan_offset_, current_line_start_, pending_carriage_return_,
-              utf8_remaining_);
+              utf8_minimum_, utf8_remaining_);
+          const bool current_row_is_placeholder =
+              scanned_current_line > kMaximumLineBytes;
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
           if (candidate.window_line != 0) {

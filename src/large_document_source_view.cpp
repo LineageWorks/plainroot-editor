@@ -81,11 +81,11 @@ SourceError LargeDocumentSource::read_view(Request &request,
       current_progress.index_complete
           ? known_lines
           : (next_line_number_ == 0 ? 0 : next_line_number_ - 1);
+  const std::uint64_t scanned_line_bytes = scanned_current_line_bytes(
+      scan_offset_, current_line_start_, pending_carriage_return_,
+      utf8_minimum_, utf8_remaining_);
   const bool current_row_is_placeholder =
-      !current_progress.index_complete &&
-      scan_offset_ >= current_line_start_ &&
-      scan_offset_ - current_line_start_ > kMaximumLineBytes &&
-      utf8_remaining_ == 0;
+      !current_progress.index_complete && scanned_line_bytes > kMaximumLineBytes;
   const std::uint64_t last_line =
       current_progress.index_complete
           ? std::min(last_requested, known_lines)
@@ -238,10 +238,6 @@ SourceError LargeDocumentSource::read_view(Request &request,
 
     if (current_row_is_placeholder && line_number == next_line_number_) {
       if (line_number >= request.first_line) {
-        const std::uint64_t scanned_line_bytes =
-            scanned_current_line_bytes(scan_offset_, current_line_start_,
-                                       pending_carriage_return_,
-                                       utf8_remaining_);
         const ParagraphSummary partial_paragraph_summary =
             current_line_summary_builder_.finish(scanned_line_bytes);
         if (request.window_line == line_number &&

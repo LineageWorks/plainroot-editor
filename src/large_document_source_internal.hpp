@@ -39,14 +39,20 @@ inline bool add_would_overflow(std::uint64_t left, std::uint64_t right) {
 
 inline std::uint64_t scanned_current_line_bytes(
     std::uint64_t scan_offset, std::uint64_t line_start,
-    bool pending_carriage_return, std::uint8_t utf8_remaining) {
+    bool pending_carriage_return, std::uint32_t utf8_minimum,
+    std::uint8_t utf8_remaining) {
   if (scan_offset < line_start)
     return 0;
   std::uint64_t scanned = scan_offset - line_start;
   if (pending_carriage_return && scanned != 0)
     --scanned;
-  if (utf8_remaining != 0)
-    scanned -= std::min<std::uint64_t>(scanned, 4);
+  if (utf8_remaining != 0) {
+    // The UTF-8 validator retains the sequence width as its minimum scalar.
+    // Exclude only the bytes of the unfinished sequence already read.
+    const std::uint64_t width =
+        utf8_minimum == 0x80 ? 2 : utf8_minimum == 0x800 ? 3 : 4;
+    scanned -= std::min(scanned, width - utf8_remaining);
+  }
   return scanned;
 }
 

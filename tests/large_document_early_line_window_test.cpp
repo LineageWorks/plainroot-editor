@@ -44,6 +44,12 @@ bool make_fixture(const std::filesystem::path &path) {
   if (!output) return false;
   for (std::uint64_t written = 0; written < kLongLineBytes;) {
     chunk.fill('M');
+    // Every interior scan boundary splits a UTF-8 character. The window near
+    // the start must be usable from the validated prefix of the current row.
+    if (written != 0)
+      chunk.front() = kRtlStrongPrefix.back();
+    if (written + chunk.size() < kLongLineBytes)
+      chunk.back() = kRtlStrongPrefix.front();
     if (written == 0) {
       std::fill_n(chunk.begin(), kInitialWindowBytes, 'L');
       std::copy(kRtlStrongPrefix.begin(), kRtlStrongPrefix.end(),
