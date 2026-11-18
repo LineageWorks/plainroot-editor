@@ -28,8 +28,9 @@ LargeDocumentSource::LargeDocumentSource(
     std::string path, Wakeup wakeup, void *wakeup_data,
     std::size_t bidi_visual_index_limit_bytes,
     std::shared_ptr<plainroot_render_text_context> shaping_context,
-    std::string shaping_language)
-    : path_(std::move(path)), shaping_context_(std::move(shaping_context)),
+    std::string shaping_language, std::uint64_t maximum_open_bytes)
+    : path_(std::move(path)), maximum_open_bytes_(maximum_open_bytes),
+      shaping_context_(std::move(shaping_context)),
       shaping_language_(std::move(shaping_language)), wakeup_(wakeup),
       wakeup_data_(wakeup_data),
       bidi_visual_index_limit_bytes_(bidi_visual_index_limit_bytes) {}

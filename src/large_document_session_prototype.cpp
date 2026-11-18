@@ -42,11 +42,11 @@ LargeDocumentSession::LargeDocumentSession(
     std::string path, Wakeup wakeup, void *wakeup_data,
     std::size_t bidi_visual_index_limit_bytes,
     std::shared_ptr<plainroot_render_text_context> shaping_context,
-    std::string shaping_language)
+    std::string shaping_language, std::uint64_t maximum_open_bytes)
     : document_id_(next_document_identity()), source_path_(path),
       source_(std::move(path), wakeup, wakeup_data,
               bidi_visual_index_limit_bytes, std::move(shaping_context),
-              std::move(shaping_language)) {}
+              std::move(shaping_language), maximum_open_bytes) {}
 
 bool LargeDocumentSession::start() {
   if (!source_.start())

@@ -35,7 +35,7 @@ editing and preview are planned for a later phase.
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
 - The editor uses its whole-document path for files below 8 MiB and its
-  file-backed large-document path by default for files at or above 8 MiB.
+  file-backed path for files from 8 through 64 MiB by default.
   The large-document path has exercised 256 MiB files, including early
   bounded editing, undo/redo, and asynchronous saving while a long line is
   still indexing. A clean 30-run 256 MiB mixed-script
@@ -152,9 +152,10 @@ The default build includes the file-backed large-document path. The source
 probe is available for development. Opening a regular file checks its size
 asynchronously. Files at least 8 MiB are routed to the file-backed path before
 the whole-document reader runs; smaller files continue through the normal path.
-The threshold remains provisional. Large-document support is built and enabled
-by default; set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to use only the
-whole-document path, which accepts files up to 64 MiB.
+The threshold remains provisional. Normal opens are limited to 64 MiB during
+qualification. Set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` to exercise the
+file-backed path above 64 MiB or `PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to use
+only the whole-document implementation.
 The source workload suite covers 16 MiB with 400,000 short rows and 256 MiB
 with 4,194,304 ordinary rows, including sparse-index accounting,
 head/middle/tail reads, a middle-row edit, and an exact streamed save. These

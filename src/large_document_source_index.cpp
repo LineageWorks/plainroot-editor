@@ -51,6 +51,10 @@ bool LargeDocumentSource::open_source() {
                     native_error);
     return false;
   }
+  if (maximum_open_bytes_ != 0 && info.size_bytes > maximum_open_bytes_) {
+    publish_failure(SourceError::result_too_large, 0);
+    return false;
+  }
   file_version_known_ = true;
   saved_file_version_ = original_file_version_;
   saved_file_version_known_ = true;

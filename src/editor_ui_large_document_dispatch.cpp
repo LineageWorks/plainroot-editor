@@ -431,6 +431,8 @@ void EditorUi::dispatch_large_document_completions() {
       (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
       if (update.source_error == prototype::SourceError::source_changed)
         set_status(_("The source file changed in place. Reopen it before saving."));
+      else if (update.source_error == prototype::SourceError::result_too_large)
+        report_file_error(PLAINROOT_CORE_FS_TOO_LARGE, "open", 0);
       else
         set_status(_("Unable to display the document."));
     }

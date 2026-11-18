@@ -36,6 +36,12 @@ inline bool large_document_path_enabled() {
   return setting == "1" || setting == "true";
 }
 
+inline bool large_document_open_limit_override_enabled() {
+  const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENTS");
+  return value != nullptr &&
+         (std::string_view(value) == "1" || std::string_view(value) == "true");
+}
+
 inline constexpr std::uint64_t kLargeDocumentPreviewThresholdBytes =
     8ULL * 1024ULL * 1024ULL;
 

@@ -158,6 +158,22 @@ int main(int argc, char **argv) {
   if (!check(make_fixture(fixture), "write 256 MiB single-line fixture"))
     return 1;
 
+  {
+    LargeDocumentSource limited_source(
+        fixture.string(), nullptr, nullptr,
+        LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, {}, "und",
+        PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES);
+    if (!check(limited_source.start(), "start the size-limited source"))
+      return 1;
+    const bool finished = limited_source.wait_for_index(30s);
+    const auto progress = limited_source.progress();
+    if (!check(finished && !progress.index_complete && progress.failed &&
+                   progress.bytes_scanned == 0 &&
+                   progress.error == SourceError::result_too_large,
+               "reject the oversized open before indexing"))
+      return 1;
+  }
+
   bool ok = true;
   {
     LargeDocumentSource source(fixture.string());

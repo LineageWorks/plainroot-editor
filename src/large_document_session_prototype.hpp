@@ -72,7 +72,8 @@ public:
       std::size_t bidi_visual_index_limit_bytes =
           LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes,
       std::shared_ptr<plainroot_render_text_context> shaping_context = {},
-      std::string shaping_language = "und");
+      std::string shaping_language = "und",
+      std::uint64_t maximum_open_bytes = 0);
   ~LargeDocumentSession() = default;
   LargeDocumentSession(const LargeDocumentSession &) = delete;
   LargeDocumentSession &operator=(const LargeDocumentSession &) = delete;

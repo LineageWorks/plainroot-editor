@@ -290,7 +290,9 @@ void EditorUi::complete_open_stat(
       metadata.kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE &&
       metadata.size_bytes >=
           prototype::kLargeDocumentPreviewThresholdBytes &&
-      prototype::large_document_path_enabled()) {
+      prototype::large_document_path_enabled() &&
+      (metadata.size_bytes <= Document::kMaximumFileBytes ||
+       prototype::large_document_open_limit_override_enabled())) {
     const std::string path = pending_open_path_;
     const bool replace_active = pending_open_replaces_active_;
     if (document_ != nullptr && text_area_ != nullptr)
@@ -389,6 +391,7 @@ void EditorUi::complete_open(
   if (result != PLAINROOT_CORE_FS_OK) {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     if (!is_draft && result == PLAINROOT_CORE_FS_TOO_LARGE &&
+        prototype::large_document_open_limit_override_enabled() &&
         start_large_document(path, replace_active)) {
       profile_pending_large_open_started_at_.reset();
       profile_pending_large_open_started_monotonic_ns_ = 0;

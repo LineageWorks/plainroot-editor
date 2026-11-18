@@ -249,7 +249,8 @@ public:
       std::size_t bidi_visual_index_limit_bytes =
           kDefaultBidiVisualIndexLimitBytes,
       std::shared_ptr<plainroot_render_text_context> shaping_context = {},
-      std::string shaping_language = "und");
+      std::string shaping_language = "und",
+      std::uint64_t maximum_open_bytes = 0);
   ~LargeDocumentSource();
 
   LargeDocumentSource(const LargeDocumentSource &) = delete;
@@ -476,6 +477,7 @@ private:
   void notify_wakeup();
 
   const std::string path_;
+  const std::uint64_t maximum_open_bytes_;
   std::shared_ptr<plainroot_render_text_context> shaping_context_;
   const std::string shaping_language_;
   Wakeup wakeup_ = nullptr;
