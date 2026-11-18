@@ -244,6 +244,10 @@ request, while `process-memory.summary.tsv` retains the full launch-to-exit
 trace. The runner checks all requested navigation and edit actions, logs
 retained editor capacities after the actions, verifies that the source fixture
 is unchanged, then exits the nested session it started. It reports sampled
+latency and each target comparison in `interaction-latency.tsv`. The
+`profile-status.txt` file indicates whether the workload completed and
+its correctness checks passed.
+It also reports sampled
 private-memory growth against a 64 MiB budget; one run is diagnostic and does
 not replace the repeated release-acceptance matrix. The defaults are 1,000
 actions, 4,096-byte edits, a 500 ms settling interval, and a 25 ms memory

@@ -65,7 +65,7 @@ fi
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
 for output in editor.log process-memory.tsv runtime-libraries.txt fixture.sha256 \
-  memory-comparison.tsv profile-status.txt single-line-saved.txt; do
+  memory-comparison.tsv profile-status.txt single-line-saved.txt interaction-latency.tsv; do
   if [[ -e "$output_dir/$output" ]]; then
     printf 'error: refusing to overwrite %s\n' "$output_dir/$output" >&2
     exit 2
@@ -378,6 +378,44 @@ if ((!pending_view_edit_enabled)); then
   printf 'Interaction profile passed: navigation=%s edits=%s\n' \
     "$navigation_samples" "$edit_samples"
   printf '%s\n' "$tracked_memory_line"
+  LC_ALL=C awk -v nav="$expected_navigation" -v edits="$expected_edits" '
+    BEGIN {
+      split("navigation edit presented-navigation presented-edit", kinds)
+      printf "kind\tsamples\tp95_ms\tp99_ms\ttarget_p95_ms\ttarget_p99_ms\tresult\n"
+    }
+    /op=interaction-percentiles / {
+      delete fields
+      for (i = 1; i <= NF; i++) {
+        split($i, field, "=")
+        fields[field[1]] = field[2]
+      }
+      kind = fields["kind"]
+      samples[kind] = fields["samples"]
+      p95[kind] = fields["p95_ms"]
+      p99[kind] = fields["p99_ms"]
+      reports[kind]++
+    }
+    END {
+      for (i = 1; i <= 4; i++) {
+        kind = kinds[i]
+        expected = i % 2 ? nav : edits
+        limit95 = i <= 2 ? 16.7 : 50
+        limit99 = i <= 2 ? 33.4 : 66.7
+        if (!expected) continue
+        if (reports[kind] != 1 || samples[kind] != expected ||
+            p95[kind] !~ /^[0-9]+([.][0-9]+)?$/ ||
+            p99[kind] !~ /^[0-9]+([.][0-9]+)?$/)
+          result = "incomplete"
+        else if (p95[kind] + 0 > limit95 || p99[kind] + 0 > limit99)
+          result = "failed"
+        else
+          result = "within-target"
+        printf "%s\t%d\t%s\t%s\t%.1f\t%.1f\t%s\n", kind, samples[kind],
+          p95[kind], p99[kind], limit95, limit99, result
+      }
+    }
+  ' "$output_dir/editor.log" >"$output_dir/interaction-latency.tsv"
+  cat -- "$output_dir/interaction-latency.tsv"
 else
   pending_noneditable_guard_count=$(grep -Fc \
     'op=pending-view-input-guard result=pass viewport_editable=0' \
