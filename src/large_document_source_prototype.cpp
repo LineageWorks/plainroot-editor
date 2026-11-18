@@ -13,6 +13,17 @@ using detail::add_would_overflow;
 using detail::kMaximumOutstandingRequests;
 using detail::scanned_current_line_bytes;
 
+namespace {
+bool trace_index_slices() {
+  static const bool enabled = [] {
+    const char *value =
+        std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INDEX_SLICES");
+    return value != nullptr && std::string_view(value) == "1";
+  }();
+  return enabled;
+}
+} // namespace
+
 LargeDocumentSource::LargeDocumentSource(
     std::string path, Wakeup wakeup, void *wakeup_data,
     std::size_t bidi_visual_index_limit_bytes,
@@ -250,6 +261,24 @@ RequestStatus LargeDocumentSource::queue_request(Request request,
   } catch (...) {
     return RequestStatus::out_of_memory;
   }
+  if (replaces_latest_window_request && is_window_request &&
+      trace_index_slices() && large_document_profile_enabled()) {
+    const auto &queued = requests_.back();
+    const auto queued_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                               queued.profile_queued_at.time_since_epoch())
+                               .count();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=window-queued request=%llu "
+                 "steady_ns=%lld line=%llu offset=%llu indexed_starts=%llu "
+                 "scanned_bytes=%llu index_complete=%u\n",
+                 static_cast<unsigned long long>(id),
+                 static_cast<long long>(queued_ns),
+                 static_cast<unsigned long long>(queued.window_line),
+                 static_cast<unsigned long long>(queued.window_offset),
+                 static_cast<unsigned long long>(progress_.indexed_line_starts),
+                 static_cast<unsigned long long>(progress_.bytes_scanned),
+                 static_cast<unsigned>(progress_.index_complete));
+  }
   if (replaces_latest_window_request) {
     latest_window_request_valid_ = is_window_request;
     if (latest_window_request_valid_)
@@ -326,6 +355,7 @@ void LargeDocumentSource::worker_main() {
 
   constexpr std::uint64_t kScanProfileReportBytes = 16ULL * 1024ULL * 1024ULL;
   const bool profile_scan = large_document_profile_enabled();
+  const bool profile_scan_slices = profile_scan && trace_index_slices();
   std::uint64_t scan_profile_lock_wait_ns = 0;
   std::uint64_t scan_profile_wall_ns = 0;
   std::uint64_t scan_profile_cpu_ns = 0;
@@ -911,6 +941,7 @@ void LargeDocumentSource::worker_main() {
       const auto scan_started = profile_scan
                                     ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point{};
+      const auto slice_offset = profile_scan_slices ? scan_offset_ : 0;
       const std::uint64_t scan_cpu_started =
           profile_scan ? large_document_profile_thread_cpu_ns() : 0;
       const bool scan_succeeded = scan_chunk();
@@ -919,7 +950,26 @@ void LargeDocumentSource::worker_main() {
       const auto scan_finished = profile_scan
                                      ? std::chrono::steady_clock::now()
                                      : std::chrono::steady_clock::time_point{};
+      const auto slice_end_offset = profile_scan_slices ? scan_offset_ : 0;
       state_lock.unlock();
+
+      if (profile_scan_slices) {
+        const auto ns = [](std::chrono::steady_clock::time_point time) {
+          return static_cast<long long>(
+              std::chrono::duration_cast<std::chrono::nanoseconds>(
+                  time.time_since_epoch()).count());
+        };
+        std::fprintf(stderr,
+                     "plainroot-editor-large-profile op=index-scan-slice "
+                     "wait_started_ns=%lld started_ns=%lld finished_ns=%lld "
+                     "cpu_ns=%llu start_offset=%llu end_offset=%llu\n",
+                     ns(lock_wait_started), ns(scan_started), ns(scan_finished),
+                     static_cast<unsigned long long>(
+                         scan_cpu_finished >= scan_cpu_started
+                             ? scan_cpu_finished - scan_cpu_started : 0),
+                     static_cast<unsigned long long>(slice_offset),
+                     static_cast<unsigned long long>(slice_end_offset));
+      }
 
       if (profile_scan) {
         scan_profile_lock_wait_ns += static_cast<std::uint64_t>(
