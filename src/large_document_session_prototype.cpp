@@ -17,8 +17,7 @@ std::uint64_t next_document_identity() {
   return identity;
 }
 
-bool remap_offset_after_edit(std::uint64_t offset,
-                             const EditCompletion &edit,
+bool remap_offset_after_edit(std::uint64_t offset, const EditCompletion &edit,
                              std::uint64_t *remapped) {
   if (remapped == nullptr ||
       edit.removed_bytes >
@@ -31,44 +30,27 @@ bool remap_offset_after_edit(std::uint64_t offset,
   }
   const std::uint64_t base =
       offset >= removed_end ? offset - edit.removed_bytes : edit.change_offset;
-  if (edit.inserted_bytes >
-      std::numeric_limits<std::uint64_t>::max() - base)
+  if (edit.inserted_bytes > std::numeric_limits<std::uint64_t>::max() - base)
     return false;
   *remapped = base + edit.inserted_bytes;
   return true;
 }
 
-void try_log_memory_profile(std::string_view stage,
-                            const LargeDocumentSession& session) {
-  LargeDocumentMemoryProfile profile;
-  if (session.try_memory_profile(&profile)) {
-    log_large_document_memory_profile(stage, profile);
-    return;
-  }
-  std::fprintf(stderr,
-               "plainroot-editor-large-profile "
-               "op=memory-snapshot-deferred stage=%.*s "
-               "reason=document-state-busy\n",
-               static_cast<int>(stage.size()), stage.data());
-}
+} // namespace
 
-}  // namespace
-
-LargeDocumentSession::LargeDocumentSession(std::string path, Wakeup wakeup,
-                                           void *wakeup_data,
-                                           std::size_t
-                                               bidi_visual_index_limit_bytes,
-                                           std::shared_ptr<
-                                               plainroot_render_text_context>
-                                               shaping_context,
-                                           std::string shaping_language)
+LargeDocumentSession::LargeDocumentSession(
+    std::string path, Wakeup wakeup, void *wakeup_data,
+    std::size_t bidi_visual_index_limit_bytes,
+    std::shared_ptr<plainroot_render_text_context> shaping_context,
+    std::string shaping_language)
     : document_id_(next_document_identity()), source_path_(path),
       source_(std::move(path), wakeup, wakeup_data,
               bidi_visual_index_limit_bytes, std::move(shaping_context),
               std::move(shaping_language)) {}
 
 bool LargeDocumentSession::start() {
-  if (!source_.start()) return false;
+  if (!source_.start())
+    return false;
   return request_view() == RequestStatus::queued;
 }
 
@@ -77,7 +59,8 @@ void LargeDocumentSession::stop() { source_.stop(); }
 void LargeDocumentSession::set_selection(Selection selection,
                                          std::uint32_t anchor_affinity,
                                          std::uint32_t cursor_affinity) {
-  if (pending_stream_id_ != 0) return;
+  if (pending_stream_id_ != 0)
+    return;
   selection.anchor = std::min(selection.anchor, viewport_text_.size());
   selection.cursor = std::min(selection.cursor, viewport_text_.size());
   if (anchor_affinity != kCaretAffinityLeading &&
@@ -122,7 +105,8 @@ void LargeDocumentSession::set_selection(Selection selection,
 }
 
 void LargeDocumentSession::clear_document_selection() {
-  if (pending_stream_id_ != 0) return;
+  if (pending_stream_id_ != 0)
+    return;
   document_selection_valid_ = false;
   document_selection_anchor_line_ = 0;
   document_selection_cursor_line_ = 0;
@@ -130,7 +114,8 @@ void LargeDocumentSession::clear_document_selection() {
 
 bool LargeDocumentSession::document_selection(
     DocumentSelection *selection) const {
-  if (selection == nullptr || !document_selection_valid_) return false;
+  if (selection == nullptr || !document_selection_valid_)
+    return false;
   *selection = document_selection_;
   return true;
 }
@@ -149,10 +134,8 @@ void LargeDocumentSession::remember_document_selection_for_view_change() {
   if (document_selection_valid_) {
     pending_document_anchor_ = document_selection_.anchor;
     pending_document_cursor_ = document_selection_.cursor;
-    pending_document_anchor_affinity_ =
-        document_selection_anchor_affinity_;
-    pending_document_cursor_affinity_ =
-        document_selection_cursor_affinity_;
+    pending_document_anchor_affinity_ = document_selection_anchor_affinity_;
+    pending_document_cursor_affinity_ = document_selection_cursor_affinity_;
     pending_document_anchor_line_ = document_selection_anchor_line_;
     pending_document_cursor_line_ = document_selection_cursor_line_;
     pending_document_selection_valid_ = true;
@@ -169,8 +152,7 @@ void LargeDocumentSession::remember_document_selection_for_view_change() {
   }
 }
 
-bool LargeDocumentSession::wait_for_update(
-    std::chrono::milliseconds timeout) {
+bool LargeDocumentSession::wait_for_update(std::chrono::milliseconds timeout) {
   return source_.wait_for_completion(timeout);
 }
 
@@ -180,8 +162,7 @@ RequestStatus LargeDocumentSession::request_view() {
   const SourceProgress current = source_.progress();
   const bool append = line_window_line_ == 0 &&
                       viewport_first_line_ == desired_first_line_ &&
-                      !lines_.empty() &&
-                      lines_.size() < kViewportLines &&
+                      !lines_.empty() && lines_.size() < kViewportLines &&
                       (!current.line_count_exact ||
                        lines_.back().line_number < current.known_line_starts);
   const std::uint64_t first_line =
@@ -207,9 +188,7 @@ RequestStatus LargeDocumentSession::request_view() {
   return result;
 }
 
-RequestStatus LargeDocumentSession::refresh_view() {
-  return request_view();
-}
+RequestStatus LargeDocumentSession::refresh_view() { return request_view(); }
 
 RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
   if (pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
@@ -245,12 +224,13 @@ RequestStatus LargeDocumentSession::navigate_lines(std::int64_t delta) {
   return result;
 }
 
-RequestStatus LargeDocumentSession::navigate_to_line(
-    std::uint64_t one_based_line) {
+RequestStatus
+LargeDocumentSession::navigate_to_line(std::uint64_t one_based_line) {
   if (pending_operation_id_ != 0 || pending_stream_id_ != 0 ||
       deferred_edit_view_pending_)
     return RequestStatus::queue_full;
-  if (one_based_line == 0) return RequestStatus::invalid_argument;
+  if (one_based_line == 0)
+    return RequestStatus::invalid_argument;
   const SourceProgress current = source_.progress();
   if (current.line_count_exact && one_based_line > current.known_line_starts)
     return RequestStatus::invalid_argument;
@@ -283,7 +263,8 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
     return false;
   std::size_t common = 0;
   const std::size_t limit = std::min(before.size(), after.size());
-  while (common < limit && before[common] == after[common]) ++common;
+  while (common < limit && before[common] == after[common])
+    ++common;
   while (common > 0 &&
          ((common < before.size() &&
            (static_cast<unsigned char>(before[common]) & 0xc0U) == 0x80U) ||
@@ -292,10 +273,8 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
     --common;
 
   std::size_t suffix = 0;
-  while (suffix < before.size() - common &&
-         suffix < after.size() - common &&
-         before[before.size() - suffix - 1] ==
-             after[after.size() - suffix - 1])
+  while (suffix < before.size() - common && suffix < after.size() - common &&
+         before[before.size() - suffix - 1] == after[after.size() - suffix - 1])
     ++suffix;
   while (suffix > 0) {
     const std::size_t before_start = before.size() - suffix;
@@ -305,7 +284,8 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
          (static_cast<unsigned char>(before[before_start]) & 0xc0U) == 0x80U) ||
         (after_start < after.size() &&
          (static_cast<unsigned char>(after[after_start]) & 0xc0U) == 0x80U);
-    if (!splits_codepoint) break;
+    if (!splits_codepoint)
+      break;
     --suffix;
   }
   *prefix = common;
@@ -314,19 +294,19 @@ bool LargeDocumentSession::compute_edit(std::string_view before,
   return common <= *removed_end && common <= *inserted_end;
 }
 
-RequestStatus LargeDocumentSession::replace_view(
-    std::string_view next_text, Selection next_selection) {
-  if (pending_stream_id_ != 0) return RequestStatus::queue_full;
-  const bool edit_in_flight = pending_operation_id_ != 0 &&
-                              pending_edit_view_match_;
+RequestStatus LargeDocumentSession::replace_view(std::string_view next_text,
+                                                 Selection next_selection) {
+  if (pending_stream_id_ != 0)
+    return RequestStatus::queue_full;
+  const bool edit_in_flight =
+      pending_operation_id_ != 0 && pending_edit_view_match_;
   const bool pending_view_is_append =
       pending_view_id_ != 0 && pending_view_append_ &&
       pending_view_anchor_line_ == desired_first_line_ &&
       viewport_first_line_ == desired_first_line_;
   if ((pending_view_id_ != 0 && !pending_view_is_append) ||
       (pending_operation_id_ != 0 && !edit_in_flight) ||
-      pending_save_id_ != 0 ||
-      pending_find_id_ != 0 || pending_find_view_ ||
+      pending_save_id_ != 0 || pending_find_id_ != 0 || pending_find_view_ ||
       lines_.empty() || next_text.size() > kMaximumViewportTextBytes)
     return RequestStatus::invalid_argument;
   std::size_t prefix = 0;
@@ -445,14 +425,16 @@ RequestStatus LargeDocumentSession::save_as(std::string_view path,
       pending_stream_id_ != 0 || pending_find_id_ != 0 || pending_find_view_)
     return RequestStatus::queue_full;
   std::uint64_t request_id = 0;
-  const auto result = source_.request_save_as(path, revision_, allow_overwrite,
-                                               &request_id);
-  if (result == RequestStatus::queued) pending_save_id_ = request_id;
+  const auto result =
+      source_.request_save_as(path, revision_, allow_overwrite, &request_id);
+  if (result == RequestStatus::queued)
+    pending_save_id_ = request_id;
   return result;
 }
 
 bool LargeDocumentSession::take_update(SessionUpdate *update) {
-  if (update == nullptr) return false;
+  if (update == nullptr)
+    return false;
   *update = {};
   ViewCompletion completion;
   bool received = false;
@@ -461,7 +443,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
     if (large_document_profile_enabled() &&
         completion.profile_queued_at.time_since_epoch().count() != 0 &&
         completion.profile_worker_started_at.time_since_epoch().count() != 0 &&
-        completion.profile_worker_completed_at.time_since_epoch().count() != 0) {
+        completion.profile_worker_completed_at.time_since_epoch().count() !=
+            0) {
       const auto session_received_at = LargeDocumentProfileClock::now();
       const auto milliseconds = [](auto later, auto earlier) {
         return std::chrono::duration<double, std::milli>(later - earlier)
@@ -500,8 +483,7 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         operation = "stream-pipeline";
         break;
       }
-      const auto lock_acquired =
-          completion.profile_document_lock_acquired_at;
+      const auto lock_acquired = completion.profile_document_lock_acquired_at;
       const auto request_started =
           completion.profile_request_started_at.time_since_epoch().count() != 0
               ? completion.profile_request_started_at
@@ -509,35 +491,32 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       const bool has_lock_timing =
           lock_acquired.time_since_epoch().count() != 0;
       const double lock_wait_ms =
-          has_lock_timing
-              ? milliseconds(lock_acquired,
-                             completion.profile_worker_started_at)
-              : 0.0;
+          has_lock_timing ? milliseconds(lock_acquired,
+                                         completion.profile_worker_started_at)
+                          : 0.0;
       const double work_ms =
-          has_lock_timing
-              ? milliseconds(completion.profile_worker_completed_at,
-                             lock_acquired)
-              : milliseconds(completion.profile_worker_completed_at,
-                             completion.profile_worker_started_at);
-      std::fprintf(stderr,
-                   "plainroot-editor-large-profile op=%s request=%llu "
-                   "queue_ms=%.3f document_lock_wait_ms=%.3f "
-                   "work_ms=%.3f worker_ms=%.3f "
-                   "completion_dispatch_ms=%.3f total_ms=%.3f "
-                   "request_age_ms=%.3f\n",
-                   operation,
-                   static_cast<unsigned long long>(completion.request_id),
-                   milliseconds(completion.profile_worker_started_at,
-                                completion.profile_queued_at),
-                   lock_wait_ms, work_ms,
-                   milliseconds(completion.profile_worker_completed_at,
-                                completion.profile_worker_started_at),
-                   milliseconds(session_received_at,
-                                completion.profile_worker_completed_at),
-                   milliseconds(session_received_at,
-                                completion.profile_queued_at),
-                   milliseconds(completion.profile_worker_completed_at,
-                                request_started));
+          has_lock_timing ? milliseconds(completion.profile_worker_completed_at,
+                                         lock_acquired)
+                          : milliseconds(completion.profile_worker_completed_at,
+                                         completion.profile_worker_started_at);
+      std::fprintf(
+          stderr,
+          "plainroot-editor-large-profile op=%s request=%llu "
+          "queue_ms=%.3f document_lock_wait_ms=%.3f "
+          "work_ms=%.3f worker_ms=%.3f "
+          "completion_dispatch_ms=%.3f total_ms=%.3f "
+          "request_age_ms=%.3f\n",
+          operation, static_cast<unsigned long long>(completion.request_id),
+          milliseconds(completion.profile_worker_started_at,
+                       completion.profile_queued_at),
+          lock_wait_ms, work_ms,
+          milliseconds(completion.profile_worker_completed_at,
+                       completion.profile_worker_started_at),
+          milliseconds(session_received_at,
+                       completion.profile_worker_completed_at),
+          milliseconds(session_received_at, completion.profile_queued_at),
+          milliseconds(completion.profile_worker_completed_at,
+                       request_started));
     }
     std::uint64_t refinement_line = 0;
     std::uint64_t refinement_window_offset = 0;
@@ -578,13 +557,11 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         viewport_first_line_ = requested_anchor;
         update->viewport_changed = true;
         source_bidi_refinement_request_id_ =
-            completion.source_bidi_refinement_pending &&
-                    refinement_line != 0
+            completion.source_bidi_refinement_pending && refinement_line != 0
                 ? completion.request_id
                 : 0;
         source_bidi_refinement_line_ = refinement_line;
-        source_bidi_refinement_window_offset_ =
-            refinement_window_offset;
+        source_bidi_refinement_window_offset_ = refinement_window_offset;
         source_bidi_refinement_first_line_ = requested_anchor;
         if (deferred_edit_view_pending_ &&
             requested_anchor == deferred_edit_first_line_ &&
@@ -607,10 +584,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             if (map_document_offset(pending_document_anchor_, &anchor) &&
                 map_document_offset(pending_document_cursor_, &cursor)) {
               selection_ = {anchor, cursor};
-              selection_anchor_affinity_ =
-                  pending_document_anchor_affinity_;
-              selection_cursor_affinity_ =
-                  pending_document_cursor_affinity_;
+              selection_anchor_affinity_ = pending_document_anchor_affinity_;
+              selection_cursor_affinity_ = pending_document_cursor_affinity_;
               document_selection_ = {pending_document_anchor_,
                                      pending_document_cursor_};
               document_selection_valid_ = true;
@@ -618,10 +593,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                   pending_document_anchor_affinity_;
               document_selection_cursor_affinity_ =
                   pending_document_cursor_affinity_;
-              document_selection_anchor_line_ =
-                  line_for_view_offset(anchor);
-              document_selection_cursor_line_ =
-                  line_for_view_offset(cursor);
+              document_selection_anchor_line_ = line_for_view_offset(anchor);
+              document_selection_cursor_line_ = line_for_view_offset(cursor);
               pending_document_selection_valid_ = false;
               update->find_finished = true;
               update->find_found = true;
@@ -642,9 +615,10 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         }
         const bool requested_window_missing =
             line_window_line_ != 0 &&
-            std::none_of(lines_.begin(), lines_.end(), [this](const ViewLine &line) {
-              return line.line_number == line_window_line_ && line.windowed;
-            });
+            std::none_of(
+                lines_.begin(), lines_.end(), [this](const ViewLine &line) {
+                  return line.line_number == line_window_line_ && line.windowed;
+                });
         const bool waiting_on_oversized_line =
             !completion.index_complete && !lines_.empty() &&
             (lines_.back().oversized || lines_.back().windowed);
@@ -671,8 +645,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
                 ? completion.known_line_starts - kViewportLines + 1
                 : 1;
         (void)request_view();
-      } else if (pending_edit_view_match_ && completion.error !=
-                                                SourceError::stale_revision) {
+      } else if (pending_edit_view_match_ &&
+                 completion.error != SourceError::stale_revision) {
         pending_line_window_seek_ = false;
         pending_edit_view_text_.clear();
         pending_edit_view_match_ = false;
@@ -691,12 +665,11 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         }
         update->viewport_failed = true;
       }
-      if (desired_first_line_ != requested_anchor &&
-          pending_view_id_ == 0 && pending_operation_id_ == 0)
+      if (desired_first_line_ != requested_anchor && pending_view_id_ == 0 &&
+          pending_operation_id_ == 0)
         (void)request_view();
     } else if (completion.kind == CompletionKind::source_bidi_refinement &&
-               completion.request_id ==
-                   source_bidi_refinement_request_id_) {
+               completion.request_id == source_bidi_refinement_request_id_) {
       source_bidi_refinement_request_id_ = 0;
       if (completion.error == SourceError::none &&
           completion.document_revision == revision_ &&
@@ -746,26 +719,27 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             visible->source_bidi_navigation_runs =
                 std::move(refined->source_bidi_navigation_runs);
             update->viewport_changed = true;
-            if (large_document_profile_enabled())
-              try_log_memory_profile("source-bidi-complete", *this);
+            capture_memory_profile("source-bidi-complete",
+                                   completion.source_memory_profile_valid
+                                       ? &completion.source_memory_profile
+                                       : nullptr);
           }
         }
       }
-    } else if (completion.kind ==
-                   CompletionKind::source_bidi_visual_index &&
+    } else if (completion.kind == CompletionKind::source_bidi_visual_index &&
                completion.error == SourceError::none &&
                completion.document_revision == revision_ &&
                completion.first_line == desired_first_line_ &&
                completion.first_line == viewport_first_line_ &&
                pending_view_id_ == 0 && pending_operation_id_ == 0) {
-      const auto refined = std::find_if(
-          completion.lines.begin(), completion.lines.end(),
-          [](const ViewLine &line) {
-            return line.windowed &&
-                   ((line.source_bidi_global_navigation_resolved &&
-                     !line.source_bidi_navigation_runs.empty()) ||
-                    line.source_bidi_global_navigation_terminal());
-          });
+      const auto refined =
+          std::find_if(completion.lines.begin(), completion.lines.end(),
+                       [](const ViewLine &line) {
+                         return line.windowed &&
+                                ((line.source_bidi_global_navigation_resolved &&
+                                  !line.source_bidi_navigation_runs.empty()) ||
+                                 line.source_bidi_global_navigation_terminal());
+                       });
       if (refined != completion.lines.end()) {
         const auto visible = std::find_if(
             lines_.begin(), lines_.end(), [&refined](const ViewLine &line) {
@@ -785,8 +759,10 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
             visible->source_bidi_navigation_runs =
                 std::move(refined->source_bidi_navigation_runs);
           update->viewport_changed = true;
-          if (large_document_profile_enabled())
-            try_log_memory_profile("source-bidi-visual-index-complete", *this);
+          capture_memory_profile("source-bidi-visual-index-complete",
+                                 completion.source_memory_profile_valid
+                                     ? &completion.source_memory_profile
+                                     : nullptr);
         }
       }
     } else if (completion.kind == CompletionKind::find_next &&
@@ -808,17 +784,15 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         document_selection_valid_ = false;
         pending_document_selection_valid_ = true;
         pending_find_view_ = true;
-        desired_first_line_ = completion.match_line > 5
-                                  ? completion.match_line - 5
-                                  : 1;
+        desired_first_line_ =
+            completion.match_line > 5 ? completion.match_line - 5 : 1;
         const SourceProgress current = source_.progress();
         if (current.line_count_exact) {
           const std::uint64_t maximum_first =
               current.known_line_starts > kViewportLines
                   ? current.known_line_starts - kViewportLines + 1
                   : 1;
-          desired_first_line_ =
-              std::min(desired_first_line_, maximum_first);
+          desired_first_line_ = std::min(desired_first_line_, maximum_first);
         }
         if (request_view() != RequestStatus::queued) {
           update->find_finished = true;
@@ -834,7 +808,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
       update->operation_succeeded = completion.save_committed;
       update->save_conflict = completion.save_conflict;
       update->source_changed = completion.source_changed;
-      if (completion.save_committed) dirty_ = false;
+      if (completion.save_committed)
+        dirty_ = false;
     } else if (completion.kind == CompletionKind::stream_range &&
                completion.request_id == pending_stream_id_) {
       pending_stream_id_ = 0;
@@ -955,7 +930,8 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
         if (completion.kind == CompletionKind::edit && !document_range_edit &&
             !completion.edit.reset_selection && !completion.edit.no_op)
           pending_document_selection_valid_ = false;
-        if (document_range_edit) pending_document_range_edit_ = false;
+        if (document_range_edit)
+          pending_document_range_edit_ = false;
         if (!attached_viewport_applied && !completion.edit.no_op) {
           viewport_first_line_ = 0;
           (void)request_view();
@@ -983,11 +959,10 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
   const SourceProgress current = source_.progress();
   // Index completion wakes the session without producing a view completion.
   // Refill a partial viewport on that wakeup once the row map is exact.
-  if (current.index_complete && !current.failed &&
-      pending_view_id_ == 0 && pending_operation_id_ == 0 &&
-      pending_save_id_ == 0 && pending_stream_id_ == 0 &&
-      pending_find_id_ == 0 && !pending_find_view_ && !lines_.empty() &&
-      lines_.size() < kViewportLines &&
+  if (current.index_complete && !current.failed && pending_view_id_ == 0 &&
+      pending_operation_id_ == 0 && pending_save_id_ == 0 &&
+      pending_stream_id_ == 0 && pending_find_id_ == 0 && !pending_find_view_ &&
+      !lines_.empty() && lines_.size() < kViewportLines &&
       viewport_first_line_ == desired_first_line_ &&
       lines_.back().line_number < current.known_line_starts)
     (void)request_view();
@@ -1002,10 +977,9 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
     update->deferred_edit_failed = true;
   }
   if (deferred_edit_view_pending_ && !current.failed &&
-      pending_operation_id_ == 0 &&
-      pending_view_id_ == 0 && pending_save_id_ == 0 &&
-      pending_find_id_ == 0 && !pending_find_view_ && !lines_.empty() &&
-      viewport_first_line_ == deferred_edit_first_line_ &&
+      pending_operation_id_ == 0 && pending_view_id_ == 0 &&
+      pending_save_id_ == 0 && pending_find_id_ == 0 && !pending_find_view_ &&
+      !lines_.empty() && viewport_first_line_ == deferred_edit_first_line_ &&
       desired_first_line_ == deferred_edit_first_line_) {
     std::string deferred;
     deferred.swap(deferred_edit_view_text_);
@@ -1022,9 +996,11 @@ bool LargeDocumentSession::take_update(SessionUpdate *update) {
   update->preserve_optimistic_edit =
       update->preserve_optimistic_edit || deferred_edit_view_pending_;
   update->source_failed = current.failed;
-  if (current.failed) update->source_error = current.error;
-  if (!received && !current.failed) return false;
+  if (current.failed)
+    update->source_error = current.error;
+  if (!received && !current.failed)
+    return false;
   return received || current.failed;
 }
 
-}  // namespace plainroot::editor::prototype
+} // namespace plainroot::editor::prototype

@@ -142,6 +142,37 @@ struct ViewLine final {
   std::vector<SourceBidiNavigationRun> source_bidi_navigation_runs;
 };
 
+/* Retained large-document model and viewport capacities. This excludes
+ * transient worker, toolkit, graphics, and allocator overhead. */
+struct LargeDocumentMemoryProfile final {
+  std::size_t path_string_capacity_bytes = 0;
+  std::size_t sparse_index_capacity_bytes = 0;
+  std::size_t inserted_text_capacity_bytes = 0;
+  std::size_t piece_descriptor_capacity_bytes = 0;
+  std::size_t history_capacity_bytes = 0;
+  std::size_t viewport_line_storage_capacity_bytes = 0;
+  std::size_t viewport_bidi_run_capacity_bytes = 0;
+  std::size_t viewport_bidi_navigation_capacity_bytes = 0;
+  std::size_t viewport_line_text_capacity_bytes = 0;
+  std::size_t viewport_shaping_context_capacity_bytes = 0;
+  std::size_t viewport_text_capacity_bytes = 0;
+  std::size_t pending_edit_text_capacity_bytes = 0;
+  std::size_t bidi_analysis_capacity_bytes = 0;
+  std::size_t bidi_visual_index_capacity_bytes = 0;
+
+  std::size_t total_capacity_bytes() const {
+    return path_string_capacity_bytes + sparse_index_capacity_bytes +
+           inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
+           history_capacity_bytes + viewport_line_storage_capacity_bytes +
+           viewport_bidi_run_capacity_bytes +
+           viewport_bidi_navigation_capacity_bytes +
+           viewport_line_text_capacity_bytes +
+           viewport_shaping_context_capacity_bytes +
+           viewport_text_capacity_bytes + pending_edit_text_capacity_bytes +
+           bidi_analysis_capacity_bytes + bidi_visual_index_capacity_bytes;
+  }
+};
+
 struct ViewCompletion final {
   CompletionKind kind = CompletionKind::view;
   std::uint64_t request_id = 0;
@@ -171,6 +202,8 @@ struct ViewCompletion final {
   std::uint64_t search_bytes_scanned = 0;
   std::uint64_t stream_bytes_written = 0;
   plainroot_core_fs_result_v1 save_result = PLAINROOT_CORE_FS_NOT_READY;
+  LargeDocumentMemoryProfile source_memory_profile;
+  bool source_memory_profile_valid = false;
   SourceError error = SourceError::none;
   std::int32_t native_error = 0;
   std::vector<ViewLine> lines;
@@ -196,38 +229,6 @@ struct SourceProgress final {
   std::int32_t native_error = 0;
 };
 
-/* Retained large-document model and viewport capacities. This excludes
- * transient worker, toolkit, graphics, and allocator overhead. */
-struct LargeDocumentMemoryProfile final {
-  std::size_t path_string_capacity_bytes = 0;
-  std::size_t sparse_index_capacity_bytes = 0;
-  std::size_t inserted_text_capacity_bytes = 0;
-  std::size_t piece_descriptor_capacity_bytes = 0;
-  std::size_t history_capacity_bytes = 0;
-  std::size_t viewport_line_storage_capacity_bytes = 0;
-  std::size_t viewport_bidi_run_capacity_bytes = 0;
-  std::size_t viewport_bidi_navigation_capacity_bytes = 0;
-  std::size_t viewport_line_text_capacity_bytes = 0;
-  std::size_t viewport_shaping_context_capacity_bytes = 0;
-  std::size_t viewport_text_capacity_bytes = 0;
-  std::size_t pending_edit_text_capacity_bytes = 0;
-  std::size_t bidi_analysis_capacity_bytes = 0;
-  std::size_t bidi_visual_index_capacity_bytes = 0;
-
-  std::size_t total_capacity_bytes() const {
-    return path_string_capacity_bytes + sparse_index_capacity_bytes +
-           inserted_text_capacity_bytes + piece_descriptor_capacity_bytes +
-           history_capacity_bytes + viewport_line_storage_capacity_bytes +
-           viewport_bidi_run_capacity_bytes +
-           viewport_bidi_navigation_capacity_bytes +
-           viewport_line_text_capacity_bytes +
-           viewport_shaping_context_capacity_bytes +
-           viewport_text_capacity_bytes +
-           pending_edit_text_capacity_bytes +
-           bidi_analysis_capacity_bytes + bidi_visual_index_capacity_bytes;
-  }
-};
-
 /* Private development prototype. One worker owns the Reader and serializes
  * scanning, seeking, and viewport reads. Returned lines own at most the
  * requested bounded byte budget. */
@@ -243,13 +244,12 @@ public:
 
   using Wakeup = void (*)(void *user_data);
 
-  explicit LargeDocumentSource(std::string path, Wakeup wakeup = nullptr,
-                               void *wakeup_data = nullptr,
-                               std::size_t bidi_visual_index_limit_bytes =
-                                   kDefaultBidiVisualIndexLimitBytes,
-                               std::shared_ptr<plainroot_render_text_context>
-                                   shaping_context = {},
-                               std::string shaping_language = "und");
+  explicit LargeDocumentSource(
+      std::string path, Wakeup wakeup = nullptr, void *wakeup_data = nullptr,
+      std::size_t bidi_visual_index_limit_bytes =
+          kDefaultBidiVisualIndexLimitBytes,
+      std::shared_ptr<plainroot_render_text_context> shaping_context = {},
+      std::string shaping_language = "und");
   ~LargeDocumentSource();
 
   LargeDocumentSource(const LargeDocumentSource &) = delete;
@@ -290,11 +290,11 @@ public:
                                 std::uint64_t viewport_window_line = 0,
                                 std::uint64_t viewport_window_offset = 0);
   RequestStatus request_undo(std::uint64_t expected_revision,
-                            std::uint64_t *request_id);
+                             std::uint64_t *request_id);
   RequestStatus request_redo(std::uint64_t expected_revision,
-                            std::uint64_t *request_id);
+                             std::uint64_t *request_id);
   RequestStatus request_revert(std::uint64_t expected_revision,
-                              std::uint64_t *request_id);
+                               std::uint64_t *request_id);
   /* The caller sets allow_overwrite only after an explicit user confirmation.
    * The source rejects changed save targets by default. */
   RequestStatus request_save_as(std::string_view path,
@@ -304,11 +304,9 @@ public:
   /* Streams a revision-checked byte range to a duplicated seekable fd using
    * bounded memory. The caller retains ownership of output_fd and can cancel
    * the request by its returned request_id. */
-  RequestStatus request_stream_range(std::uint64_t offset,
-                                     std::uint64_t length,
+  RequestStatus request_stream_range(std::uint64_t offset, std::uint64_t length,
                                      std::uint64_t expected_revision,
-                                     int output_fd,
-                                     std::uint64_t *request_id);
+                                     int output_fd, std::uint64_t *request_id);
   bool take_completion(ViewCompletion *completion);
   bool wait_for_completion(std::chrono::milliseconds timeout);
   bool wait_for_index(std::chrono::milliseconds timeout);
@@ -404,31 +402,34 @@ private:
   bool partial_current_line_edit_range_supported(
       std::uint64_t offset, std::uint64_t remove_bytes,
       const SourceProgress &previous) const;
-  SourceError repair_partial_current_line_edit(
-      const EditCompletion &change, std::string_view inserted,
-      const SourceProgress &previous);
-  SourceError repair_flat_oversized_line_edit(
-      const OversizedLine &line, const EditCompletion &change,
-      std::string_view inserted = {});
+  SourceError repair_partial_current_line_edit(const EditCompletion &change,
+                                               std::string_view inserted,
+                                               const SourceProgress &previous);
+  SourceError repair_flat_oversized_line_edit(const OversizedLine &line,
+                                              const EditCompletion &change,
+                                              std::string_view inserted = {});
   SourceError repair_indexed_flat_oversized_line_edit(
       const OversizedLine &line, const EditCompletion &change,
       std::string_view inserted, const SourceProgress &previous);
-  SourceError repair_split_oversized_line_edit(
-      const OversizedLine &line, const EditCompletion &change,
-      std::string_view inserted);
-  SourceError repair_merged_oversized_line_edit(
-      const OversizedLine &line, const EditCompletion &change);
-  SourceError repair_oversized_line_history_edit(
-      const EditCompletion &change, const SourceProgress &previous);
-  OversizedEditPlan plan_oversized_line_history_edit(
-      const EditCompletion &change, const SourceProgress &previous,
-      OversizedLine *line) const;
-  SourceError restart_partial_index_after_edit(
-      const EditCompletion &change, const SourceProgress &previous);
+  SourceError repair_split_oversized_line_edit(const OversizedLine &line,
+                                               const EditCompletion &change,
+                                               std::string_view inserted);
+  SourceError repair_merged_oversized_line_edit(const OversizedLine &line,
+                                                const EditCompletion &change);
+  SourceError
+  repair_oversized_line_history_edit(const EditCompletion &change,
+                                     const SourceProgress &previous);
+  OversizedEditPlan
+  plan_oversized_line_history_edit(const EditCompletion &change,
+                                   const SourceProgress &previous,
+                                   OversizedLine *line) const;
+  SourceError restart_partial_index_after_edit(const EditCompletion &change,
+                                               const SourceProgress &previous);
   SourceError reset_index_after_revert();
-  OversizedEditPlan plan_oversized_line_edit(
-      std::uint64_t offset, std::uint64_t remove_bytes,
-      std::string_view inserted, OversizedLine *line) const;
+  OversizedEditPlan plan_oversized_line_edit(std::uint64_t offset,
+                                             std::uint64_t remove_bytes,
+                                             std::string_view inserted,
+                                             OversizedLine *line) const;
   SourceError read_original(std::uint64_t byte_offset,
                             std::span<char> destination,
                             std::size_t *bytes_read,
@@ -439,6 +440,8 @@ private:
   bool reserve_anchor_capacity();
   bool reserve_oversized_line_capacity();
   std::size_t index_storage_bytes() const;
+  /* Requires document_state_mutex_ to be held by the caller. */
+  LargeDocumentMemoryProfile memory_profile_while_locked() const;
   SourceError read_view(Request &request, ViewCompletion *completion);
   bool resolve_source_bidi_window(ViewLine *line, std::uint64_t request_id,
                                   bool *cancelled, bool *pending,
@@ -446,32 +449,27 @@ private:
   bool advance_source_bidi_visual_index(bool *pending);
   bool attach_source_bidi_navigation(ViewLine *line);
   void clear_bidi_analysis_cache() noexcept;
-  static std::uint32_t bidi_source_read_at(
-      void *user_data, std::uint64_t identity, std::uint64_t revision,
-      std::uint64_t byte_offset, char *destination,
-      std::size_t requested_bytes, std::size_t *bytes_read) noexcept;
-  SourceError find_next(const Request &request,
-                        ViewCompletion *completion);
-  SourceError save_snapshot(const Request &request,
-                            ViewCompletion *completion);
-  SourceError stream_range(const Request &request,
-                           ViewCompletion *completion);
+  static std::uint32_t
+  bidi_source_read_at(void *user_data, std::uint64_t identity,
+                      std::uint64_t revision, std::uint64_t byte_offset,
+                      char *destination, std::size_t requested_bytes,
+                      std::size_t *bytes_read) noexcept;
+  SourceError find_next(const Request &request, ViewCompletion *completion);
+  SourceError save_snapshot(const Request &request, ViewCompletion *completion);
+  SourceError stream_range(const Request &request, ViewCompletion *completion);
   SourceError read_line(std::uint64_t byte_offset, std::string *line,
                         std::uint64_t *next_byte_offset,
                         std::uint64_t *line_byte_length, bool *oversized,
                         bool *line_complete, std::int32_t *native_error,
                         bool retain_text);
-  SourceError read_line_window(std::uint64_t line_start,
-                               std::uint64_t line_length,
-                               bool line_length_known,
-                               std::uint64_t requested_offset,
-                               const ParagraphSummary *paragraph_summary,
-                               std::string *text,
-                               std::string *shaping_context,
-                               std::uint32_t *shaping_context_item_offset,
-                               bool *shaping_context_is_complete_paragraph,
-                               std::uint64_t *actual_offset,
-                               std::int32_t *native_error);
+  SourceError
+  read_line_window(std::uint64_t line_start, std::uint64_t line_length,
+                   bool line_length_known, std::uint64_t requested_offset,
+                   const ParagraphSummary *paragraph_summary, std::string *text,
+                   std::string *shaping_context,
+                   std::uint32_t *shaping_context_item_offset,
+                   bool *shaping_context_is_complete_paragraph,
+                   std::uint64_t *actual_offset, std::int32_t *native_error);
   bool seek_absolute(std::uint64_t byte_offset, std::int32_t *native_error);
   void publish_failure(SourceError error, std::int32_t native_error);
   void complete_request(ViewCompletion completion);
@@ -522,8 +520,8 @@ private:
   std::uint32_t bidi_cache_paragraph_direction_ = 0;
   std::size_t bidi_cache_capacity_bytes_ = 0;
   bool bidi_cache_index_reported_ = false;
-  plainroot_render_text_bidi_source_visual_index_v1 *
-      bidi_cache_visual_index_ = nullptr;
+  plainroot_render_text_bidi_source_visual_index_v1 *bidi_cache_visual_index_ =
+      nullptr;
   std::size_t bidi_cache_visual_index_capacity_bytes_ = 0;
   std::size_t bidi_visual_index_limit_bytes_ =
       kDefaultBidiVisualIndexLimitBytes;

@@ -1,7 +1,7 @@
 #include "large_document_source_prototype.hpp"
-#include "large_document_source_internal.hpp"
-#include "large_document_profile.hpp"
 #include "large_document_piece_table_prototype.hpp"
+#include "large_document_profile.hpp"
+#include "large_document_source_internal.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -10,17 +10,14 @@
 
 namespace plainroot::editor::prototype {
 using detail::add_would_overflow;
-using detail::scanned_current_line_bytes;
 using detail::kMaximumOutstandingRequests;
+using detail::scanned_current_line_bytes;
 
-LargeDocumentSource::LargeDocumentSource(std::string path, Wakeup wakeup,
-                                         void *wakeup_data,
-                                         std::size_t
-                                             bidi_visual_index_limit_bytes,
-                                         std::shared_ptr<
-                                             plainroot_render_text_context>
-                                             shaping_context,
-                                         std::string shaping_language)
+LargeDocumentSource::LargeDocumentSource(
+    std::string path, Wakeup wakeup, void *wakeup_data,
+    std::size_t bidi_visual_index_limit_bytes,
+    std::shared_ptr<plainroot_render_text_context> shaping_context,
+    std::string shaping_language)
     : path_(std::move(path)), shaping_context_(std::move(shaping_context)),
       shaping_language_(std::move(shaping_language)), wakeup_(wakeup),
       wakeup_data_(wakeup_data),
@@ -90,13 +87,13 @@ RequestStatus LargeDocumentSource::request_line_window(
 }
 
 RequestStatus LargeDocumentSource::request_find_next(
-    std::string_view needle, std::uint64_t from_offset,
-    std::uint64_t from_line,
+    std::string_view needle, std::uint64_t from_offset, std::uint64_t from_line,
     std::uint64_t document_revision, std::uint64_t *request_id) {
-  if (request_id != nullptr) *request_id = 0;
+  if (request_id != nullptr)
+    *request_id = 0;
   if (request_id == nullptr || needle.empty() || from_line == 0 ||
-      needle.size() > kMaximumSearchBytes || needle.find('\0') !=
-                                                   std::string_view::npos ||
+      needle.size() > kMaximumSearchBytes ||
+      needle.find('\0') != std::string_view::npos ||
       needle.find('\n') != std::string_view::npos ||
       needle.find('\r') != std::string_view::npos ||
       !LargeDocumentPieceTable::valid_utf8(needle))
@@ -119,7 +116,8 @@ RequestStatus LargeDocumentSource::request_replace_all(
     std::string_view needle, std::string_view replacement,
     std::uint64_t document_revision, std::uint64_t viewport_first_line,
     std::uint32_t viewport_line_count, std::uint64_t *request_id) {
-  if (request_id != nullptr) *request_id = 0;
+  if (request_id != nullptr)
+    *request_id = 0;
   if (request_id == nullptr || needle.empty() ||
       needle.size() > kMaximumSearchBytes ||
       replacement.size() > LargeDocumentPieceTable::kMaximumEditBytes ||
@@ -152,10 +150,8 @@ RequestStatus LargeDocumentSource::request_replace_all(
 RequestStatus LargeDocumentSource::request_replace(
     std::uint64_t offset, std::uint64_t remove_bytes, std::string_view inserted,
     std::uint64_t expected_revision, std::uint64_t *request_id,
-    std::uint64_t viewport_first_line,
-    std::uint32_t viewport_line_count,
-    std::uint64_t viewport_window_line,
-    std::uint64_t viewport_window_offset) {
+    std::uint64_t viewport_first_line, std::uint32_t viewport_line_count,
+    std::uint64_t viewport_window_line, std::uint64_t viewport_window_offset) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr || inserted.size() > kMaximumEditBytes)
@@ -166,10 +162,8 @@ RequestStatus LargeDocumentSource::request_replace(
        add_would_overflow(viewport_first_line, viewport_line_count - 1)))
     return RequestStatus::invalid_argument;
   if (viewport_window_line != 0 &&
-      (viewport_first_line == 0 ||
-        viewport_window_line < viewport_first_line ||
-        viewport_window_line >
-            viewport_first_line + viewport_line_count - 1))
+      (viewport_first_line == 0 || viewport_window_line < viewport_first_line ||
+       viewport_window_line > viewport_first_line + viewport_line_count - 1))
     return RequestStatus::invalid_argument;
   Request request;
   request.kind = Request::Kind::replace;
@@ -188,8 +182,8 @@ RequestStatus LargeDocumentSource::request_replace(
   return queue_request(std::move(request), request_id);
 }
 
-RequestStatus LargeDocumentSource::request_undo(
-    std::uint64_t expected_revision, std::uint64_t *request_id) {
+RequestStatus LargeDocumentSource::request_undo(std::uint64_t expected_revision,
+                                                std::uint64_t *request_id) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr)
@@ -200,8 +194,8 @@ RequestStatus LargeDocumentSource::request_undo(
   return queue_request(std::move(request), request_id);
 }
 
-RequestStatus LargeDocumentSource::request_redo(
-    std::uint64_t expected_revision, std::uint64_t *request_id) {
+RequestStatus LargeDocumentSource::request_redo(std::uint64_t expected_revision,
+                                                std::uint64_t *request_id) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr)
@@ -212,8 +206,9 @@ RequestStatus LargeDocumentSource::request_redo(
   return queue_request(std::move(request), request_id);
 }
 
-RequestStatus LargeDocumentSource::request_revert(
-    std::uint64_t expected_revision, std::uint64_t *request_id) {
+RequestStatus
+LargeDocumentSource::request_revert(std::uint64_t expected_revision,
+                                    std::uint64_t *request_id) {
   if (request_id != nullptr)
     *request_id = 0;
   if (request_id == nullptr)
@@ -225,7 +220,7 @@ RequestStatus LargeDocumentSource::request_revert(
 }
 
 RequestStatus LargeDocumentSource::queue_request(Request request,
-                                                std::uint64_t *request_id) {
+                                                 std::uint64_t *request_id) {
   if (request_id == nullptr)
     return RequestStatus::invalid_argument;
   std::lock_guard lock(mutex_);
@@ -329,8 +324,7 @@ void LargeDocumentSource::worker_main() {
   if (!open_source())
     return;
 
-  constexpr std::uint64_t kScanProfileReportBytes =
-      16ULL * 1024ULL * 1024ULL;
+  constexpr std::uint64_t kScanProfileReportBytes = 16ULL * 1024ULL * 1024ULL;
   const bool profile_scan = large_document_profile_enabled();
   std::uint64_t scan_profile_lock_wait_ns = 0;
   std::uint64_t scan_profile_wall_ns = 0;
@@ -364,10 +358,9 @@ void LargeDocumentSource::worker_main() {
               scan_offset_ >= current_line_start_ &&
               scan_offset_ - current_line_start_ > kMaximumLineBytes &&
               utf8_remaining_ == 0;
-          const std::uint64_t scanned_current_line =
-              scanned_current_line_bytes(scan_offset_, current_line_start_,
-                                         pending_carriage_return_,
-                                         utf8_remaining_);
+          const std::uint64_t scanned_current_line = scanned_current_line_bytes(
+              scan_offset_, current_line_start_, pending_carriage_return_,
+              utf8_remaining_);
           const std::uint64_t completed_line_count =
               next_line_number_ == 0 ? 0 : next_line_number_ - 1;
           if (candidate.window_line != 0) {
@@ -376,8 +369,7 @@ void LargeDocumentSource::worker_main() {
                        : candidate.window_line <= completed_line_count ||
                              (candidate.window_line == next_line_number_ &&
                               current_row_is_placeholder &&
-                              candidate.window_offset <
-                                  scanned_current_line);
+                              candidate.window_offset < scanned_current_line);
           }
           return candidate.document_revision != document_revision_ ||
                  candidate.first_line <= completed_line_count ||
@@ -391,12 +383,10 @@ void LargeDocumentSource::worker_main() {
               candidate.remove_bytes <=
                   progress_.bytes_scanned - candidate.offset;
           const std::uint64_t end =
-              within_scanned_bytes
-                  ? candidate.offset + candidate.remove_bytes
-                  : 0;
+              within_scanned_bytes ? candidate.offset + candidate.remove_bytes
+                                   : 0;
           return progress_.size_known && within_scanned_bytes &&
-                 (end < progress_.bytes_scanned ||
-                  progress_.line_count_exact);
+                 (end < progress_.bytes_scanned || progress_.line_count_exact);
         }
         if (candidate.kind == Request::Kind::find_next)
           return progress_.size_known;
@@ -404,7 +394,8 @@ void LargeDocumentSource::worker_main() {
           return progress_.size_known;
         if (candidate.kind == Request::Kind::save_as)
           return progress_.size_known;
-        if (candidate.kind == Request::Kind::revert) return true;
+        if (candidate.kind == Request::Kind::revert)
+          return true;
         if (candidate.kind == Request::Kind::undo ||
             candidate.kind == Request::Kind::redo)
           return progress_.size_known;
@@ -424,14 +415,12 @@ void LargeDocumentSource::worker_main() {
           active_stream_request_id_ = request.request_id;
         }
         if (large_document_profile_enabled()) {
-          request.profile_worker_started_at =
-              std::chrono::steady_clock::now();
+          request.profile_worker_started_at = std::chrono::steady_clock::now();
           if (request.profile_request_started_at.time_since_epoch().count() ==
               0)
             request.profile_request_started_at = request.profile_queued_at;
           if (request.kind == Request::Kind::source_bidi_visual_index) {
-            if (bidi_visual_profile_started_at_.time_since_epoch().count() ==
-                0)
+            if (bidi_visual_profile_started_at_.time_since_epoch().count() == 0)
               bidi_visual_profile_started_at_ =
                   request.profile_request_started_at;
             if (request.profile_queued_at.time_since_epoch().count() != 0 &&
@@ -509,8 +498,7 @@ void LargeDocumentSource::worker_main() {
       completion.profile_queued_at = request.profile_queued_at;
       completion.profile_request_started_at =
           request.profile_request_started_at;
-      completion.profile_worker_started_at =
-          request.profile_worker_started_at;
+      completion.profile_worker_started_at = request.profile_worker_started_at;
       try {
         bool source_snapshot_valid = true;
         if (request.kind == Request::Kind::revert) {
@@ -535,8 +523,7 @@ void LargeDocumentSource::worker_main() {
           } else {
             completion.error = read_view(request, &completion);
           }
-        } else if (request.kind ==
-                   Request::Kind::source_bidi_visual_index) {
+        } else if (request.kind == Request::Kind::source_bidi_visual_index) {
           if (request.document_revision != document_revision_) {
             completion.document_revision = document_revision_;
             completion.error = SourceError::stale_revision;
@@ -548,8 +535,7 @@ void LargeDocumentSource::worker_main() {
           } else {
             bool visual_index_pending = false;
             (void)advance_source_bidi_visual_index(&visual_index_pending);
-            completion.source_bidi_visual_index_pending =
-                visual_index_pending;
+            completion.source_bidi_visual_index_pending = visual_index_pending;
             if (!visual_index_pending) {
               Request materialize;
               {
@@ -557,34 +543,28 @@ void LargeDocumentSource::worker_main() {
                 if (latest_window_request_valid_ &&
                     latest_window_request_.document_revision ==
                         request.document_revision &&
-                    latest_window_request_.window_line ==
-                        request.window_line &&
+                    latest_window_request_.window_line == request.window_line &&
                     latest_window_request_.line_count != 0) {
-                  materialize.kind =
-                      Request::Kind::source_bidi_refinement;
+                  materialize.kind = Request::Kind::source_bidi_refinement;
                   materialize.request_id =
                       latest_request_id_.load(std::memory_order_acquire);
                   materialize.document_revision =
                       latest_window_request_.document_revision;
-                  materialize.first_line =
-                      latest_window_request_.first_line;
-                  materialize.line_count =
-                      latest_window_request_.line_count;
-                  materialize.window_line =
-                      latest_window_request_.window_line;
+                  materialize.first_line = latest_window_request_.first_line;
+                  materialize.line_count = latest_window_request_.line_count;
+                  materialize.window_line = latest_window_request_.window_line;
                   materialize.window_offset =
                       latest_window_request_.window_offset;
                 }
                 if (materialize.request_id != 0) {
                   completion.request_id = materialize.request_id;
-                  completion.document_revision =
-                      materialize.document_revision;
+                  completion.document_revision = materialize.document_revision;
                   completion.first_line = materialize.first_line;
                 }
               }
               completion.error = materialize.request_id != 0
-                                    ? read_view(materialize, &completion)
-                                    : SourceError::none;
+                                     ? read_view(materialize, &completion)
+                                     : SourceError::none;
               completion.kind = CompletionKind::source_bidi_visual_index;
             }
           }
@@ -601,7 +581,8 @@ void LargeDocumentSource::worker_main() {
             completion.edit.result = EditResult::stale_revision;
             completion.error = SourceError::stale_revision;
           } else {
-            completion.error = process_replace_all_request(request, &completion);
+            completion.error =
+                process_replace_all_request(request, &completion);
           }
         } else if (request.kind == Request::Kind::save_as) {
           if (request.document_revision != document_revision_) {
@@ -618,8 +599,7 @@ void LargeDocumentSource::worker_main() {
             completion.error = stream_range(request, &completion);
           }
         } else if (request.kind == Request::Kind::replace) {
-          completion.error =
-              process_replace_request(request, &completion);
+          completion.error = process_replace_request(request, &completion);
         } else if (editable_ == nullptr) {
           completion.edit.result = EditResult::not_ready;
           completion.edit.document_revision = document_revision_;
@@ -728,20 +708,17 @@ void LargeDocumentSource::worker_main() {
           bidi_profile_max_queue_wait_ns_ =
               std::max(bidi_profile_max_queue_wait_ns_, queue_wait_ns);
         }
-        if (bidi_profile_analysis_complete_ &&
-            !bidi_profile_reported_ && completion.error == SourceError::none) {
-          const auto request_age = std::chrono::steady_clock::now() -
-                                   bidi_profile_started_at_;
+        if (bidi_profile_analysis_complete_ && !bidi_profile_reported_ &&
+            completion.error == SourceError::none) {
+          const auto request_age =
+              std::chrono::steady_clock::now() - bidi_profile_started_at_;
           const std::uint64_t request_age_ns = static_cast<std::uint64_t>(
-              std::chrono::duration_cast<std::chrono::nanoseconds>(
-                  request_age)
+              std::chrono::duration_cast<std::chrono::nanoseconds>(request_age)
                   .count());
           const std::uint64_t accounted_ns =
-              bidi_profile_queue_wait_ns_ +
-              bidi_profile_analysis_wall_ns_;
+              bidi_profile_queue_wait_ns_ + bidi_profile_analysis_wall_ns_;
           const std::uint64_t residual_ns =
-              request_age_ns > accounted_ns ? request_age_ns - accounted_ns
-                                             : 0;
+              request_age_ns > accounted_ns ? request_age_ns - accounted_ns : 0;
           const auto milliseconds = [](std::uint64_t nanoseconds) {
             return static_cast<double>(nanoseconds) / 1'000'000.0;
           };
@@ -786,8 +763,7 @@ void LargeDocumentSource::worker_main() {
         const auto window = std::find_if(
             completion.lines.begin(), completion.lines.end(),
             [&request](const ViewLine &line) {
-              return line.windowed &&
-                     line.line_number == request.window_line;
+              return line.windowed && line.line_number == request.window_line;
             });
         if (window == completion.lines.end()) {
           completion.error = SourceError::out_of_range;
@@ -802,8 +778,7 @@ void LargeDocumentSource::worker_main() {
         }
         if (large_document_profile_enabled()) {
           refinement.profile_queued_at = std::chrono::steady_clock::now();
-          refinement.profile_request_started_at =
-              refinement.profile_queued_at;
+          refinement.profile_request_started_at = refinement.profile_queued_at;
         }
         if (!completion.source_bidi_refinement_pending) {
           state_lock.unlock();
@@ -913,14 +888,25 @@ void LargeDocumentSource::worker_main() {
           completion.source_bidi_visual_index_pending = false;
         }
       }
+      if (large_document_profile_enabled() &&
+          completion.error == SourceError::none &&
+          ((request.kind == Request::Kind::source_bidi_refinement &&
+            completion.kind == CompletionKind::source_bidi_refinement &&
+            !completion.source_bidi_refinement_pending) ||
+           (request.kind == Request::Kind::source_bidi_visual_index &&
+            completion.kind == CompletionKind::source_bidi_visual_index &&
+            !completion.source_bidi_visual_index_pending))) {
+        completion.source_memory_profile = memory_profile_while_locked();
+        completion.source_memory_profile_valid = true;
+      }
       state_lock.unlock();
       if (refinement_requeued)
         continue;
       complete_request(std::move(completion));
     } else if (should_scan) {
-      const auto lock_wait_started = profile_scan
-                                         ? std::chrono::steady_clock::now()
-                                         : std::chrono::steady_clock::time_point{};
+      const auto lock_wait_started =
+          profile_scan ? std::chrono::steady_clock::now()
+                       : std::chrono::steady_clock::time_point{};
       std::unique_lock state_lock(document_state_mutex_);
       const auto scan_started = profile_scan
                                     ? std::chrono::steady_clock::now()
@@ -936,16 +922,14 @@ void LargeDocumentSource::worker_main() {
       state_lock.unlock();
 
       if (profile_scan) {
-        scan_profile_lock_wait_ns +=
-            static_cast<std::uint64_t>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    scan_started - lock_wait_started)
-                    .count());
-        scan_profile_wall_ns +=
-            static_cast<std::uint64_t>(
-                std::chrono::duration_cast<std::chrono::nanoseconds>(
-                    scan_finished - scan_started)
-                    .count());
+        scan_profile_lock_wait_ns += static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(
+                scan_started - lock_wait_started)
+                .count());
+        scan_profile_wall_ns += static_cast<std::uint64_t>(
+            std::chrono::duration_cast<std::chrono::nanoseconds>(scan_finished -
+                                                                 scan_started)
+                .count());
         if (scan_cpu_started != 0 && scan_cpu_finished >= scan_cpu_started)
           scan_profile_cpu_ns += scan_cpu_finished - scan_cpu_started;
         ++scan_profile_chunks;
@@ -960,21 +944,20 @@ void LargeDocumentSource::worker_main() {
           const auto milliseconds = [](std::uint64_t nanoseconds) {
             return static_cast<double>(nanoseconds) / 1'000'000.0;
           };
-          std::fprintf(stderr,
-                       "plainroot-editor-large-profile op=index-scan-batch "
-                       "bytes=%llu chunks=%llu wall_ms=%.3f cpu_ms=%.3f "
-                       "document_lock_wait_ms=%.3f complete=%u failed=%u\n",
-                       static_cast<unsigned long long>(
-                           current.bytes_scanned >= scan_profile_reported_bytes
-                               ? current.bytes_scanned -
-                                     scan_profile_reported_bytes
-                               : current.bytes_scanned),
-                       static_cast<unsigned long long>(scan_profile_chunks),
-                       milliseconds(scan_profile_wall_ns),
-                       milliseconds(scan_profile_cpu_ns),
-                       milliseconds(scan_profile_lock_wait_ns),
-                       current.index_complete ? 1U : 0U,
-                       current.failed ? 1U : 0U);
+          std::fprintf(
+              stderr,
+              "plainroot-editor-large-profile op=index-scan-batch "
+              "bytes=%llu chunks=%llu wall_ms=%.3f cpu_ms=%.3f "
+              "document_lock_wait_ms=%.3f complete=%u failed=%u\n",
+              static_cast<unsigned long long>(
+                  current.bytes_scanned >= scan_profile_reported_bytes
+                      ? current.bytes_scanned - scan_profile_reported_bytes
+                      : current.bytes_scanned),
+              static_cast<unsigned long long>(scan_profile_chunks),
+              milliseconds(scan_profile_wall_ns),
+              milliseconds(scan_profile_cpu_ns),
+              milliseconds(scan_profile_lock_wait_ns),
+              current.index_complete ? 1U : 0U, current.failed ? 1U : 0U);
           scan_profile_reported_bytes = current.bytes_scanned;
           scan_profile_lock_wait_ns = 0;
           scan_profile_wall_ns = 0;
@@ -982,7 +965,8 @@ void LargeDocumentSource::worker_main() {
           scan_profile_chunks = 0;
         }
       }
-      if (!scan_succeeded) return;
+      if (!scan_succeeded)
+        return;
       std::this_thread::yield();
     }
   }
@@ -1032,11 +1016,10 @@ void LargeDocumentSource::complete_request(ViewCompletion completion) {
   const bool profile_partial_view_pause =
       large_document_profile_pending_view_edit() &&
       completion.kind == CompletionKind::view &&
-      completion.error == SourceError::none &&
-      !completion.range_complete && !completion.index_complete;
+      completion.error == SourceError::none && !completion.range_complete &&
+      !completion.index_complete;
   if (large_document_profile_enabled())
-    completion.profile_worker_completed_at =
-        std::chrono::steady_clock::now();
+    completion.profile_worker_completed_at = std::chrono::steady_clock::now();
   {
     std::lock_guard lock(mutex_);
     if (stop_requested_)

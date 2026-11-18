@@ -3,9 +3,9 @@
 #include "document.hpp"
 #include "large_document_source_prototype.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -59,7 +59,7 @@ struct LineWindowSeekInfo final {
  * large-document source. It maps UTF-8 edits in the visible text back to
  * 64-bit document byte ranges and serializes edits with source revisions. */
 class LargeDocumentSession final {
- public:
+public:
   using Wakeup = LargeDocumentSource::Wakeup;
   static constexpr std::uint32_t kViewportLines = 16;
   static constexpr std::size_t kMaximumEditableLineBytes =
@@ -83,10 +83,9 @@ class LargeDocumentSession final {
   /* Re-read the current viewport after source metadata becomes available. */
   RequestStatus refresh_view();
   bool take_update(SessionUpdate *update);
-  void set_selection(
-      Selection selection,
-      std::uint32_t anchor_affinity = kCaretAffinityLeading,
-      std::uint32_t cursor_affinity = kCaretAffinityLeading);
+  void set_selection(Selection selection,
+                     std::uint32_t anchor_affinity = kCaretAffinityLeading,
+                     std::uint32_t cursor_affinity = kCaretAffinityLeading);
   std::uint32_t selection_anchor_affinity() const {
     return selection_anchor_affinity_;
   }
@@ -98,19 +97,19 @@ class LargeDocumentSession final {
   bool document_selection_is_all() const;
   bool selection_extends_past_viewport() const;
   bool select_all();
-  RequestStatus find_next(std::string_view needle, std::size_t from_view_offset);
+  RequestStatus find_next(std::string_view needle,
+                          std::size_t from_view_offset);
   RequestStatus replace_all(std::string_view needle,
                             std::string_view replacement);
   bool cancel_find_next();
   RequestStatus navigate_lines(std::int64_t delta);
   RequestStatus extend_selection_lines(std::int64_t delta);
   RequestStatus navigate_to_line(std::uint64_t one_based_line);
-  RequestStatus navigate_line_window(std::size_t view_offset,
-                                     int direction,
+  RequestStatus navigate_line_window(std::size_t view_offset, int direction,
                                      bool extend_selection = false);
-  RequestStatus navigate_line_window_horizontal(
-      std::size_t view_offset, bool right, bool fallback_rtl,
-      bool extend_selection = false);
+  RequestStatus navigate_line_window_horizontal(std::size_t view_offset,
+                                                bool right, bool fallback_rtl,
+                                                bool extend_selection = false);
   RequestStatus navigate_line_window_edge(int direction,
                                           bool extend_selection = false);
   bool line_window_seek_info(LineWindowSeekInfo *info) const;
@@ -129,11 +128,11 @@ class LargeDocumentSession final {
   RequestStatus undo();
   RequestStatus redo();
   RequestStatus revert();
-  RequestStatus save_as(std::string_view path,
-                       bool allow_overwrite = false);
+  RequestStatus save_as(std::string_view path, bool allow_overwrite = false);
   RequestStatus stream_document_selection(int output_fd,
                                           std::uint64_t *byte_length);
-  /* Cancel the pending selection stream without closing the document session. */
+  /* Cancel the pending selection stream without closing the document session.
+   */
   bool cancel_stream();
 
   const std::string &viewport_text() const { return viewport_text_; }
@@ -173,19 +172,21 @@ class LargeDocumentSession final {
   LargeDocumentMemoryProfile memory_profile() const;
   bool try_memory_profile(LargeDocumentMemoryProfile *profile) const;
 
- private:
+private:
+  void capture_memory_profile(
+      std::string_view stage,
+      const LargeDocumentMemoryProfile *source_snapshot = nullptr);
+  LargeDocumentMemoryProfile
+  complete_memory_profile(LargeDocumentMemoryProfile profile) const;
   RequestStatus request_view();
   bool update_viewport(ViewCompletion &completion, bool append);
   bool rebuild_viewport_text();
-  RequestStatus request_line_window(const ViewLine &line,
-                                    std::uint64_t requested_offset,
-                                    std::uint64_t selected_document_offset,
-                                    bool extend_selection, int direction,
-                                    std::size_t view_offset,
-                                    bool waiting_for_append,
-                                    bool line_window_seek = false,
-                                    std::optional<std::uint32_t>
-                                        target_cursor_affinity = std::nullopt);
+  RequestStatus request_line_window(
+      const ViewLine &line, std::uint64_t requested_offset,
+      std::uint64_t selected_document_offset, bool extend_selection,
+      int direction, std::size_t view_offset, bool waiting_for_append,
+      bool line_window_seek = false,
+      std::optional<std::uint32_t> target_cursor_affinity = std::nullopt);
   bool line_window_boundary_is_rtl_at(std::size_t view_offset,
                                       bool fallback_rtl) const;
   std::uint64_t line_for_view_offset(std::size_t view_offset) const;
@@ -196,9 +197,8 @@ class LargeDocumentSession final {
   bool map_document_offset(std::uint64_t document_offset,
                            std::size_t *view_offset) const;
   void remember_document_selection_for_view_change();
-  static bool compute_edit(std::string_view before,
-                           std::string_view after, std::size_t *prefix,
-                           std::size_t *removed_end,
+  static bool compute_edit(std::string_view before, std::string_view after,
+                           std::size_t *prefix, std::size_t *removed_end,
                            std::size_t *inserted_end);
 
   const std::uint64_t document_id_;
@@ -227,14 +227,10 @@ class LargeDocumentSession final {
   Selection selection_{};
   std::uint32_t selection_anchor_affinity_ = kCaretAffinityLeading;
   std::uint32_t selection_cursor_affinity_ = kCaretAffinityLeading;
-  std::uint32_t document_selection_anchor_affinity_ =
-      kCaretAffinityLeading;
-  std::uint32_t document_selection_cursor_affinity_ =
-      kCaretAffinityLeading;
-  std::uint32_t pending_document_anchor_affinity_ =
-      kCaretAffinityLeading;
-  std::uint32_t pending_document_cursor_affinity_ =
-      kCaretAffinityLeading;
+  std::uint32_t document_selection_anchor_affinity_ = kCaretAffinityLeading;
+  std::uint32_t document_selection_cursor_affinity_ = kCaretAffinityLeading;
+  std::uint32_t pending_document_anchor_affinity_ = kCaretAffinityLeading;
+  std::uint32_t pending_document_cursor_affinity_ = kCaretAffinityLeading;
   DocumentSelection document_selection_{};
   Selection pending_selection_{};
   std::string pending_edit_view_text_;
@@ -264,4 +260,4 @@ class LargeDocumentSession final {
   bool dirty_ = false;
 };
 
-}  // namespace plainroot::editor::prototype
+} // namespace plainroot::editor::prototype
