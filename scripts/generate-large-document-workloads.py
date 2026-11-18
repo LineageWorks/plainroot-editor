@@ -26,6 +26,11 @@ def main() -> None:
     parser.add_argument("--large-mib", type=int, default=256)
     parser.add_argument("--dense-mib", type=int, default=16)
     parser.add_argument(
+        "--sustained-single-line-only",
+        action="store_true",
+        help="generate only the ASCII fixture for the sustained horizontal edit profile",
+    )
+    parser.add_argument(
         "--pending-append-mib",
         type=int,
         default=0,
@@ -41,6 +46,14 @@ def main() -> None:
         parser.error("pending-append workload size cannot be negative")
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    if args.sustained_single_line_only:
+        path = args.output_dir / "sustained-single-line.txt"
+        actual = write_repeated(
+            path, b"PlainrootEditor0123456789abcdef-", args.large_mib * MIB
+        )
+        print(f"fixture={path} bytes={actual} logical-lines=1")
+        return
+
     ordinary = (b"The quick brown fox jumps over the lazy dog. ".ljust(120, b" ") + b"\n")
     dense = "شَّ مرحبا Plainroot 123! שלום\n".encode("utf-8")
     workloads = [

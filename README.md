@@ -234,6 +234,8 @@ replacement in the visible window. Replacements alternate on repeated visits,
 and the profile checks the resulting viewport text for every edit. It then
 saves to a separate file and compares every byte against the original fixture
 with the expected replacements.
+Generate the reference 256 MiB fixture with
+`python3 scripts/generate-large-document-workloads.py --output-dir FIXTURES --sustained-single-line-only`.
 Set `PLAINROOT_PROFILE_RENDER=1` and `PLAINROOT_PROFILE_RENDER_COMMAND_DIFF=1`
 to produce `verified-edit-frames.tsv`. It matches worker-verified viewport
 text to submitted command revisions and successful presentation feedback.
