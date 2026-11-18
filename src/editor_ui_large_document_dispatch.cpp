@@ -42,6 +42,7 @@ void EditorUi::dispatch_large_document_completions() {
             *session))
       opened->profile_index_memory_pending = false;
 #endif
+    const bool was_dirty = session->dirty();
     prototype::SessionUpdate update;
     if (!session->take_update(&update)) {
       const auto progress = session->progress();
@@ -228,9 +229,17 @@ void EditorUi::dispatch_large_document_completions() {
           perform_action_after_revert = true;
         }
       }
-      update_title();
-      update_status_position();
-      refresh_open_documents();
+      const bool ordinary_edit =
+          update.operation_succeeded &&
+          update.operation == prototype::CompletionKind::edit &&
+          !update.replace_all_finished;
+      if (!ordinary_edit || was_dirty != session->dirty()) {
+        update_title();
+        refresh_open_documents();
+      }
+      if (!ordinary_edit || !update.viewport_changed ||
+          update.preserve_optimistic_edit)
+        update_status_position();
       if (update.operation == prototype::CompletionKind::edit &&
           opened->profile_edit_started_at.has_value()) {
         prototype::log_large_document_profile(
