@@ -102,6 +102,11 @@ if [[ "$PROFILE_SEEK_INPUT" == compositor &&
   printf 'error: compositor slider seeking also requires compositor text-area input\n' >&2
   exit 2
 fi
+if [[ "$PROFILE_SEEK_CARET_INPUT" == compositor &&
+      "$EDITOR_LAUNCHER" == "$EDITOR" ]]; then
+  printf 'error: compositor pointer input requires setting PLAINROOT_EDITOR_PROFILE_LAUNCHER to the compositor-pointer driver\n' >&2
+  exit 2
+fi
 if [[ "$PROFILE_POINTER_DRAG" == 1 &&
       ( "$PROFILE_SEEK" != 1 ||
         ( "$PROFILE_SEEK_INPUT" != pointer &&
