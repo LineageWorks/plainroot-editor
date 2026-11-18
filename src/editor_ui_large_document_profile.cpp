@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <functional>
 #include <vector>
 
 namespace plainroot::editor {
@@ -498,6 +499,18 @@ void EditorUi::update_large_document_interaction_profile(
     opened.profile_interaction_action_active = false;
     plainroot_toolkit_application_quit(application_);
     return;
+  }
+  const char* trace_commands = std::getenv("PLAINROOT_PROFILE_RENDER_COMMAND_DIFF");
+  if (!opened.profile_interaction_is_navigation &&
+      session.progress().known_line_starts == 1 && trace_commands != nullptr &&
+      std::string_view(trace_commands) == "1") {
+    const std::string_view viewport = session.viewport_text();
+    std::fprintf(stderr,
+                 "plainroot-editor-large-profile op=interaction-edit-fingerprint "
+                 "sample=%llu bytes=%zu fingerprint=%zx\n",
+                 static_cast<unsigned long long>(
+                     opened.profile_interaction_completed + 1),
+                 viewport.size(), std::hash<std::string_view>{}(viewport));
   }
   try {
     auto& samples = opened.profile_interaction_is_navigation
