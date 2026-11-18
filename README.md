@@ -234,6 +234,10 @@ replacement in the visible window. Replacements alternate on repeated visits,
 and the profile checks the resulting viewport text for every edit. It then
 saves to a separate file and compares every byte against the original fixture
 with the expected replacements.
+Set `PLAINROOT_PROFILE_RENDER=1` and `PLAINROOT_PROFILE_RENDER_COMMAND_DIFF=1`
+to produce `verified-edit-frames.tsv`. It matches worker-verified viewport
+text to submitted command revisions and successful presentation feedback.
+The reported timing ends at the first matching frame.
 For a complete real-window run with an empty-editor memory baseline, use
 `just measure-large-document-interactions OUTPUT_DIR FIXTURE [ACTIONS [EDIT_BYTES]]`
 from `plainroot-desktop`. The recipe uses workspace-built Plainroot libraries

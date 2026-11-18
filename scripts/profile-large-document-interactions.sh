@@ -65,7 +65,8 @@ fi
 mkdir -p -- "$output_dir"
 output_dir=$(cd -- "$output_dir" && pwd -P)
 for output in editor.log process-memory.tsv runtime-libraries.txt fixture.sha256 \
-  memory-comparison.tsv profile-status.txt single-line-saved.txt interaction-latency.tsv; do
+  memory-comparison.tsv profile-status.txt single-line-saved.txt interaction-latency.tsv \
+  verified-edit-frames.tsv; do
   if [[ -e "$output_dir/$output" ]]; then
     printf 'error: refusing to overwrite %s\n' "$output_dir/$output" >&2
     exit 2
@@ -217,6 +218,15 @@ with open(fixture, "rb") as original, open(saved, "rb") as actual:
         raise SystemExit("error: saved document contains extra bytes")
 print(f"single_line_exact_saved_bytes={size} edits={edit_count}")
 PY
+  if [[ "${PLAINROOT_PROFILE_RENDER_COMMAND_DIFF:-0}" == 1 ]] &&
+      ((10#$actions >= 2)); then
+    python3 "$workspace_root/plainroot-editor/scripts/correlate-large-document-edit-frames.py" \
+      "$output_dir/editor.log" "$((10#$actions / 2))" >"$output_dir/verified-edit-frames.tsv" || {
+      printf 'error: verified edit-frame trace is incomplete; enable PLAINROOT_PROFILE_RENDER=1\n' >&2
+      exit 1
+    }
+    tail -n 1 "$output_dir/verified-edit-frames.tsv"
+  fi
 fi
 
 baseline_line_count=$(grep -Fc \
