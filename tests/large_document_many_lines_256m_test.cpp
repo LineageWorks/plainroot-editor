@@ -20,6 +20,7 @@ using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
 
 constexpr std::uint64_t kDocumentBytes = 256ULL * 1024ULL * 1024ULL;
+constexpr std::string_view kBom = "\xef\xbb\xbf";
 constexpr std::uint64_t kLineCount = kDocumentBytes / 64;
 constexpr std::size_t kChunkBytes = 64 * 1024;
 constexpr std::uint64_t kEditLine = kLineCount / 2;
@@ -52,6 +53,21 @@ std::string make_line(std::uint64_t line_number, std::size_t length) {
   return line;
 }
 
+std::string_view line_ending(std::uint64_t line_number) {
+  if (line_number == kLineCount)
+    return {};
+  switch (line_number % 3) {
+    case 0: return "\r\n";
+    case 1: return "\n";
+    default: return "\r";
+  }
+}
+
+std::size_t line_content_length(std::uint64_t line_number) {
+  return line_number == kLineCount ? 64 - kBom.size()
+                                  : 64 - line_ending(line_number).size();
+}
+
 bool write_fixture(const std::filesystem::path &path) {
   std::ofstream output(path, std::ios::binary | std::ios::trunc);
   if (!output)
@@ -59,10 +75,11 @@ bool write_fixture(const std::filesystem::path &path) {
 
   std::string pending;
   pending.reserve(kChunkBytes + 64);
+  pending.append(kBom);
   std::array<char, 64> line{};
   for (std::uint64_t line_number = 1; line_number <= kLineCount;
        ++line_number) {
-    const std::size_t content_length = line_number == kLineCount ? 64 : 63;
+    const std::size_t content_length = line_content_length(line_number);
     std::fill_n(line.begin(), content_length,
                 static_cast<char>('a' + line_number % 26));
     std::uint64_t suffix = line_number;
@@ -71,8 +88,7 @@ bool write_fixture(const std::filesystem::path &path) {
       suffix /= 10;
     }
     pending.append(line.data(), content_length);
-    if (line_number != kLineCount)
-      pending.push_back('\n');
+    pending.append(line_ending(line_number));
 
     if (pending.size() >= kChunkBytes) {
       output.write(pending.data(),
@@ -126,7 +142,7 @@ bool read_and_verify_lines(LargeDocumentSource &source,
   for (std::size_t index = 0; index < completion.lines.size(); ++index) {
     const std::uint64_t line_number = first_line + index;
     const auto &line = completion.lines[index];
-    const std::size_t content_length = line_number == kLineCount ? 64 : 63;
+    const std::size_t content_length = line_content_length(line_number);
     if (line.line_number != line_number || line.oversized || line.windowed ||
         line.document_byte_offset != (line_number - 1) * 64 ||
         line.utf8 != make_line(line_number, content_length))
@@ -202,8 +218,8 @@ int main(int argc, char **argv) {
   if (!check(progress.index_complete && progress.line_count_exact &&
                  progress.known_line_starts == kLineCount &&
                  progress.indexed_line_starts == kLineCount &&
-                 progress.source_size_bytes == kDocumentBytes,
-             "index reports the exact 256 MiB size and row count"))
+                 progress.source_size_bytes == kDocumentBytes - kBom.size(),
+             "index reports the exact logical byte and row counts, excluding the BOM"))
     return 1;
 
   const auto memory_before_edit = source.memory_profile();
@@ -227,13 +243,19 @@ int main(int argc, char **argv) {
              "queue a bounded edit in an ordinary middle row"))
     return 1;
   ViewCompletion edited;
-  if (!check(await_request(source, edit_id, &edited) &&
+  const bool edit_completed = await_request(source, edit_id, &edited);
+  if (!check(edit_completed &&
                  edited.error == SourceError::none &&
                  edited.edit.result ==
                      plainroot::editor::prototype::EditResult::applied &&
                  edited.document_revision == 2,
-             "edit the middle row without changing the document size"))
+             "edit the middle row without changing the document size")) {
+    std::cerr << "completed=" << edit_completed
+              << " source_error=" << static_cast<int>(edited.error)
+              << " edit_result=" << static_cast<int>(edited.edit.result)
+              << " revision=" << edited.document_revision << '\n';
     return 1;
+  }
 
   std::uint64_t save_id = 0;
   if (!check(source.request_save_as(fixture.saved.string(), 2, false,
@@ -251,11 +273,12 @@ int main(int argc, char **argv) {
   const auto memory_after_save = source.memory_profile();
   const bool exact_save =
       !error && saved_size == kDocumentBytes &&
-      files_match_with_edit(fixture.source, fixture.saved, edited_offset);
+      files_match_with_edit(fixture.source, fixture.saved,
+                            edited_offset + kBom.size());
   source.stop();
 
   if (!check(exact_save,
-             "saved output matches all source bytes plus the one-byte edit"))
+             "saved output preserves the BOM and mixed line endings around the edit"))
     return 1;
 
   std::cout << "256 MiB / " << kLineCount

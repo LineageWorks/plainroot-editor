@@ -212,16 +212,19 @@ SourceError LargeDocumentSource::repair_index_after_edit(
 
   if (remaining != 0)
     return fail(SourceError::invalid_text);
+  // A join anchor is a known line start in the unchanged suffix. If the
+  // preceding byte is a pending CR, the anchor is after a standalone CR.
+  if (pending_carriage_return) {
+    if (!finish_line(carriage_return_offset, new_join_byte) ||
+        !begin_line(new_join_byte))
+      return fail(SourceError::index_budget_exceeded);
+  }
   if (has_join) {
-    if (pending_carriage_return || line_start != new_join_byte ||
+    if (line_start != new_join_byte ||
         line_bytes != 0 || line_number != new_join_line)
       return fail(SourceError::io_error);
   } else {
-    if (pending_carriage_return) {
-      if (!finish_line(carriage_return_offset, new_join_byte) ||
-          !begin_line(new_join_byte))
-        return fail(SourceError::index_budget_exceeded);
-    } else if (!finish_line(new_join_byte, new_join_byte)) {
+    if (!pending_carriage_return && !finish_line(new_join_byte, new_join_byte)) {
       return fail(SourceError::index_budget_exceeded);
     }
     if (line_number != editable_->line_count())
