@@ -94,7 +94,33 @@ void EditorUi::advance_large_document_interaction_profile(
   opened.profile_interaction_view_ready = false;
   opened.profile_interaction_operation_ready = false;
 
+  const bool single_line = session.progress().known_line_starts == 1;
   if (opened.profile_interaction_is_navigation) {
+    if (single_line) {
+      prototype::LineWindowSeekInfo info;
+      auto status = prototype::RequestStatus::invalid_argument;
+      if (session.line_window_seek_info(&info)) {
+        constexpr auto window =
+            prototype::LargeDocumentSource::kMaximumLineBytes;
+        const std::array<std::uint64_t, 3> targets = {
+            2 * window, info.byte_length / 2, info.byte_length - 2 * window};
+        const auto target = targets[(opened.profile_interaction_completed / 2) %
+                                    targets.size()];
+        opened.profile_interaction_target_byte = target;
+        status = session.seek_line_window(info.line_number, target);
+        if (status == prototype::RequestStatus::queued)
+          return;
+      }
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=interaction-aborted "
+                   "reason=horizontal_seek_rejected line=%llu status=%u\n",
+                   static_cast<unsigned long long>(info.line_number),
+                   static_cast<unsigned>(status));
+      opened.profile_interaction_target = 0;
+      opened.profile_interaction_action_active = false;
+      plainroot_toolkit_application_quit(application_);
+      return;
+    }
     const auto progress = session.progress();
     const std::uint64_t maximum_first_line =
         progress.known_line_starts >
@@ -174,6 +200,28 @@ void EditorUi::advance_large_document_interaction_profile(
 
   (void)plainroot_ui_widget_accessibility_perform_action_v1(
       text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  if (single_line) {
+    const auto size = session.viewport_text().size();
+    const auto cursor = session.selection().cursor;
+    const auto bytes = opened.profile_interaction_insert_text.size();
+    if (cursor > size || bytes > size - cursor ||
+        plainroot_ui_text_area_set_selection_v1(text_area_, cursor,
+                                               cursor + bytes) !=
+            PLAINROOT_UI_RESULT_OK) {
+      std::fprintf(stderr,
+                   "plainroot-editor-large-profile op=interaction-aborted "
+                   "reason=horizontal_edit_selection_rejected\n");
+      opened.profile_interaction_target = 0;
+      opened.profile_interaction_action_active = false;
+      plainroot_toolkit_application_quit(application_);
+      return;
+    }
+    session.set_selection({cursor, cursor + bytes});
+    // Alternate the replacement so revisiting an offset always changes it.
+    const char current = session.viewport_text()[cursor];
+    opened.profile_interaction_insert_text.assign(bytes,
+                                                  current == 'x' ? 'y' : 'x');
+  }
   const auto& before = session.viewport_text();
   const auto selection = session.selection();
   const auto begin = std::min(selection.anchor, selection.cursor);
@@ -264,9 +312,15 @@ void EditorUi::update_large_document_interaction_profile(
       return;
     }
     if (!progress.index_complete || !session.viewport_ready()) return;
+    const bool single_line = progress.known_line_starts == 1;
+    if (single_line && session.viewport_pending()) return;
     if (!progress.line_count_exact ||
-        progress.known_line_starts <=
-            prototype::LargeDocumentSession::kViewportLines) {
+        (single_line
+             ? progress.source_size_bytes <
+                   8 * prototype::LargeDocumentSource::kMaximumLineBytes ||
+                   prototype::large_document_profile_burst_chars() != 0
+             : progress.known_line_starts <=
+                   prototype::LargeDocumentSession::kViewportLines)) {
       std::fprintf(stderr,
                    "plainroot-editor-large-profile op=interaction-aborted "
                    "reason=fixture_has_insufficient_lines lines=%llu\n",
@@ -275,6 +329,11 @@ void EditorUi::update_large_document_interaction_profile(
       plainroot_toolkit_application_quit(application_);
       return;
     }
+    prototype::LineWindowSeekInfo seek_info;
+    if (single_line && !session.line_window_seek_info(&seek_info) &&
+        session.navigate_line_window(session.selection().cursor, 0) ==
+            prototype::RequestStatus::queued)
+      return;
     opened.profile_interaction_started = true;
     try {
       const auto edit_bytes = prototype::large_document_profile_edit_bytes();
@@ -286,7 +345,7 @@ void EditorUi::update_large_document_interaction_profile(
         plainroot_toolkit_application_quit(application_);
         return;
       }
-      if (edit_bytes > 1) {
+      if (!single_line && edit_bytes > 1) {
         const std::uint64_t maximum_first_line =
             progress.known_line_starts >
                     prototype::LargeDocumentSession::kViewportLines
@@ -359,9 +418,16 @@ void EditorUi::update_large_document_interaction_profile(
   }
 
   if (opened.profile_interaction_is_navigation) {
-    if (update->viewport_changed &&
-        session.first_line() == opened.profile_interaction_target_line)
+    if (session.progress().known_line_starts == 1) {
+      prototype::LineWindowSeekInfo info;
+      if (update->viewport_changed && session.line_window_seek_info(&info) &&
+          info.window_length != 0 &&
+          info.cursor_offset == opened.profile_interaction_target_byte)
+        opened.profile_interaction_view_ready = true;
+    } else if (update->viewport_changed &&
+               session.first_line() == opened.profile_interaction_target_line) {
       opened.profile_interaction_view_ready = true;
+    }
   } else {
     if (update->viewport_changed) opened.profile_interaction_view_ready = true;
     if (update->operation_finished &&

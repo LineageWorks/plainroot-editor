@@ -228,6 +228,10 @@ By default each profile edit inserts one byte. Set
 to measure larger edit payloads. For payloads larger than one byte, the driver
 uses distinct rows spaced across the head, middle, and tail regions, keeping
 each edited row within the prototype's 6 KiB per-line limit.
+For an ASCII fixture containing one long logical line, the profile instead
+seeks to three byte offsets and alternates each seek with a same-size
+replacement in the visible window. Replacements alternate on repeated visits,
+and the profile checks the resulting viewport text for every edit.
 For a complete real-window run with an empty-editor memory baseline, use
 `just measure-large-document-interactions OUTPUT_DIR FIXTURE [ACTIONS [EDIT_BYTES]]`
 from `plainroot-desktop`. The recipe uses workspace-built Plainroot libraries
