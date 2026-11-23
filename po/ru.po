@@ -489,7 +489,11 @@ msgstr "Недостаточно прав для доступа к файлу."
 msgid "This file is not valid UTF-8 text."
 msgstr "Файл содержит текст в неверной кодировке UTF-8."
 
-#: src/editor_ui_files.cpp:439
+#: src/editor_ui_files.cpp:446
+msgid "The default file size limit is 256 MiB."
+msgstr "По умолчанию максимальный размер файла составляет 256 МиБ."
+
+#: src/editor_ui_files.cpp:450
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "Файлы размером более 64 МиБ пока не поддерживаются."
 

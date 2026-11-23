@@ -285,14 +285,14 @@ void EditorUi::complete_open_stat(
   }
 
   plainroot::core::filesystem::Metadata metadata;
+  const auto large_open_limit = prototype::large_document_open_limit_bytes();
   if (result == PLAINROOT_CORE_FS_OK &&
       request.metadata(metadata) == PLAINROOT_CORE_FS_OK &&
       metadata.kind == PLAINROOT_CORE_FS_ENTRY_REGULAR_FILE &&
       metadata.size_bytes >=
           prototype::kLargeDocumentPreviewThresholdBytes &&
       prototype::large_document_path_enabled() &&
-      (metadata.size_bytes <= Document::kMaximumFileBytes ||
-       prototype::large_document_open_limit_override_enabled())) {
+      (large_open_limit == 0 || metadata.size_bytes <= large_open_limit)) {
     const std::string path = pending_open_path_;
     const bool replace_active = pending_open_replaces_active_;
     if (document_ != nullptr && text_area_ != nullptr)

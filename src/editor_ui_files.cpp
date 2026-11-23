@@ -440,6 +440,13 @@ void EditorUi::report_file_error(plainroot_core_fs_result_v1 result,
       set_status(_("This file is not valid UTF-8 text."));
       break;
     case PLAINROOT_CORE_FS_TOO_LARGE:
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+      if (opening && prototype::large_document_path_enabled() &&
+          !prototype::large_document_open_limit_override_enabled()) {
+        set_status(_("The default file size limit is 256 MiB."));
+        break;
+      }
+#endif
       set_status(_("Files larger than 64 MiB are not supported yet."));
       break;
     case PLAINROOT_CORE_FS_INVALID_ARGUMENT:

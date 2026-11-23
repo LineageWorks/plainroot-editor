@@ -1,4 +1,5 @@
 #include "large_document_session_prototype.hpp"
+#include "large_document_profile.hpp"
 
 #include <algorithm>
 #include <array>
@@ -21,6 +22,7 @@ using plainroot::editor::prototype::RequestStatus;
 using plainroot::editor::prototype::SessionUpdate;
 using plainroot::editor::prototype::SourceError;
 using plainroot::editor::prototype::ViewCompletion;
+using plainroot::editor::prototype::kLargeDocumentDefaultOpenLimitBytes;
 
 constexpr std::string_view kRtlStrongPrefix = "\xd7\x90";
 
@@ -159,10 +161,19 @@ int main(int argc, char **argv) {
     return 1;
 
   {
+    const std::filesystem::path oversize_path = fixture.string() + ".oversize";
+    std::ofstream oversize(oversize_path, std::ios::binary | std::ios::trunc);
+    oversize.close();
+    std::error_code resize_error;
+    std::filesystem::resize_file(
+        oversize_path, kLargeDocumentDefaultOpenLimitBytes + 1, resize_error);
+    if (!check(!resize_error, "create a fixture one byte above the default limit"))
+      return 1;
+
     LargeDocumentSource limited_source(
-        fixture.string(), nullptr, nullptr,
+        oversize_path.string(), nullptr, nullptr,
         LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, {}, "und",
-        PLAINROOT_CORE_FS_DEFAULT_MAX_READ_BYTES);
+        kLargeDocumentDefaultOpenLimitBytes);
     if (!check(limited_source.start(), "start the size-limited source"))
       return 1;
     const bool finished = limited_source.wait_for_index(30s);
@@ -254,7 +265,10 @@ int main(int argc, char **argv) {
     const std::filesystem::path save_path = fixture.string() + ".early-save";
     std::error_code ignored;
     std::filesystem::remove(save_path, ignored);
-    LargeDocumentSession session(fixture.string(), nullptr, nullptr);
+    LargeDocumentSession session(
+        fixture.string(), nullptr, nullptr,
+        LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes, {}, "und",
+        kLargeDocumentDefaultOpenLimitBytes);
     ok &= check(session.start(), "start the large-document session");
     ok &= check(wait_for_session(session, [&session] {
                   return session.viewport_ready() &&

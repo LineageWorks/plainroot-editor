@@ -44,6 +44,14 @@ inline bool large_document_open_limit_override_enabled() {
 
 inline constexpr std::uint64_t kLargeDocumentPreviewThresholdBytes =
     8ULL * 1024ULL * 1024ULL;
+inline constexpr std::uint64_t kLargeDocumentDefaultOpenLimitBytes =
+    256ULL * 1024ULL * 1024ULL;
+
+inline std::uint64_t large_document_open_limit_bytes() {
+  return large_document_open_limit_override_enabled()
+             ? 0
+             : kLargeDocumentDefaultOpenLimitBytes;
+}
 
 inline bool large_document_profile_enabled() {
   const char *value = std::getenv("PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE");

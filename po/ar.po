@@ -487,7 +487,11 @@ msgstr "لا تملك صلاحية الوصول إلى الملف."
 msgid "This file is not valid UTF-8 text."
 msgstr "يحتوي الملف على نص غير صالح بترميز UTF-8."
 
-#: src/editor_ui_files.cpp:439
+#: src/editor_ui_files.cpp:446
+msgid "The default file size limit is 256 MiB."
+msgstr "الحدّ الافتراضي لحجم الملف هو 256 ميبيبايت."
+
+#: src/editor_ui_files.cpp:450
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "الملفات الأكبر من 64 MiB غير مدعومة حاليًا."
 

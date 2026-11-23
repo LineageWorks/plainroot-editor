@@ -487,7 +487,11 @@ msgstr "אין הרשאה לגשת לקובץ."
 msgid "This file is not valid UTF-8 text."
 msgstr "הקובץ אינו מכיל טקסט תקין בקידוד UTF-8."
 
-#: src/editor_ui_files.cpp:439
+#: src/editor_ui_files.cpp:446
+msgid "The default file size limit is 256 MiB."
+msgstr "מגבלת ברירת המחדל לגודל קובץ היא 256 MiB."
+
+#: src/editor_ui_files.cpp:450
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr "קבצים שגודלם עולה על 64 MiB אינם נתמכים עדיין."
 

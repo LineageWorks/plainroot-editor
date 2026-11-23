@@ -491,7 +491,11 @@ msgstr ""
 msgid "This file is not valid UTF-8 text."
 msgstr ""
 
-#: src/editor_ui_files.cpp:439
+#: src/editor_ui_files.cpp:446
+msgid "The default file size limit is 256 MiB."
+msgstr ""
+
+#: src/editor_ui_files.cpp:450
 msgid "Files larger than 64 MiB are not supported yet."
 msgstr ""
 

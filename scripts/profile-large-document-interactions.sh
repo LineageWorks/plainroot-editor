@@ -116,8 +116,7 @@ printf 'Starting %s actions with %s-byte edits on %s\n' \
 printf 'Workspace Plainroot libraries are recorded in %s/runtime-libraries.txt\n' \
   "$output_dir"
 
-env PLAINROOT_EDITOR_LARGE_DOCUMENTS=1 \
-    PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
+env PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
     PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_MEMORY_BASELINE=1 \
     PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN=1 \
     PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS="$baseline_settle_ms" \

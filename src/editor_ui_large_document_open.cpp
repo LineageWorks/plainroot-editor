@@ -35,9 +35,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
         path, filesystem_wakeup, this,
         prototype::LargeDocumentSource::kDefaultBidiVisualIndexLimitBytes,
         large_document_shaping_context_, large_document_shaping_language_,
-        prototype::large_document_open_limit_override_enabled()
-            ? 0
-            : Document::kMaximumFileBytes);
+        prototype::large_document_open_limit_bytes());
   } catch (...) {
     set_status(_("Unable to display the document."));
     return true;

@@ -35,7 +35,7 @@ editing and preview are planned for a later phase.
   the first detected line-ending style (LF, CRLF, or CR) are preserved when
   saving. Invalid UTF-8 and files containing NUL bytes are rejected.
 - The editor uses its whole-document path for files below 8 MiB and its
-  file-backed path for files from 8 through 64 MiB by default.
+  file-backed path for files from 8 through 256 MiB by default.
   The large-document path has exercised 256 MiB files, including early
   bounded editing, undo/redo, and asynchronous saving while a long line is
   still indexing. A clean 30-run 256 MiB mixed-script
@@ -78,8 +78,7 @@ editing and preview are planned for a later phase.
   profiles passed exact 30-run round trips for
   4 KiB and 1 MiB paste payloads, plus exact 256 MiB Copy/Cut readbacks.
   Broader file-shape and hardware coverage, physical input, and clipboard
-  payloads beyond these profiles remain open, so this work does not change the
-  default file-size limit.
+  payloads beyond these profiles remain follow-up work.
   See the
   [large-document design and profile](../plainroot-docs/plainroot-editor-large-document-design.md)
   for measurements and remaining acceptance gates.
@@ -152,10 +151,10 @@ The default build includes the file-backed large-document path. The source
 probe is available for development. Opening a regular file checks its size
 asynchronously. Files at least 8 MiB are routed to the file-backed path before
 the whole-document reader runs; smaller files continue through the normal path.
-The threshold remains provisional. Normal opens are limited to 64 MiB during
-qualification. Set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1` to exercise the
-file-backed path above 64 MiB or `PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to use
-only the whole-document implementation.
+Normal opens allow files up to 256 MiB. Set `PLAINROOT_EDITOR_LARGE_DOCUMENTS=1`
+to exercise the file-backed path beyond that limit for development or
+`PLAINROOT_EDITOR_LARGE_DOCUMENTS=0` to use the whole-document implementation,
+which has a 64 MiB limit.
 The source workload suite covers 16 MiB with 400,000 short rows and 256 MiB
 with 4,194,304 ordinary rows, including sparse-index accounting,
 head/middle/tail reads, a middle-row edit, and an exact streamed save. These
