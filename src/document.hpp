@@ -39,7 +39,8 @@ class Document final {
   bool ascii_only() const;
 
   plainroot_core_fs_result_v1 open(std::string path,
-                                   std::int32_t* native_error = nullptr);
+                                   std::int32_t* native_error = nullptr,
+                                   std::uint64_t maximum_bytes = kMaximumFileBytes);
   plainroot_core_fs_result_v1 open_loaded_utf8(
       std::string path, std::string_view contents,
       std::int32_t* native_error = nullptr);

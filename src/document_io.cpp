@@ -118,11 +118,12 @@ bool Document::decode(std::string_view bytes, std::string* text,
 }
 
 plainroot_core_fs_result_v1 Document::open(std::string path,
-                                            std::int32_t* native_error) {
+                                            std::int32_t* native_error,
+                                            std::uint64_t maximum_bytes) {
   if (native_error != nullptr) *native_error = 0;
   plainroot::core::filesystem::Buffer contents;
   const auto result = plainroot::core::filesystem::read_utf8(
-      path, contents, {}, native_error);
+      path, contents, {.maximum_bytes = maximum_bytes}, native_error);
   if (result != PLAINROOT_CORE_FS_OK) return result;
 
   return open_loaded_utf8(std::move(path), contents.text(), native_error);

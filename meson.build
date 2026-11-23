@@ -19,11 +19,28 @@ i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 
 subdir('po')
 
+document_sources = files('src/document.cpp', 'src/document_io.cpp')
+document_api = shared_library(
+  'plainroot-editor-document',
+  document_sources + files('src/document_api.cpp'),
+  include_directories: include_directories('include'),
+  dependencies: core_dep,
+  gnu_symbol_visibility: 'hidden',
+  soversion: '0',
+  version: meson.project_version(),
+  install: true,
+)
+install_headers('include/plainroot/editor/document.h', subdir: 'plainroot/editor')
+import('pkgconfig').generate(
+  document_api,
+  name: 'plainroot-editor-document',
+  description: 'Plainroot ordinary text document model',
+  requires: core_dep,
+)
+
 editor_sources = [
   'src/main.cpp',
   'src/editor_initial_open.cpp',
-  'src/document.cpp',
-  'src/document_io.cpp',
   'src/draft_store.cpp',
   'src/session_store.cpp',
   'src/editor_ui.cpp',
@@ -186,7 +203,7 @@ endif
 
 executable(
   'plainroot-editor',
-  editor_sources,
+  editor_sources + document_sources,
   include_directories: include_directories('src'),
   dependencies: editor_dependencies,
   cpp_args: editor_cpp_args,

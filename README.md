@@ -5,6 +5,15 @@ the Plainroot Toolkit's native C++ consumer pattern and does not use the Lua UI
 adapter. Lua remains an option for future application configuration; Markdown
 editing and preview are planned for a later phase.
 
+## Ordinary document library
+
+The editor installs `plainroot-editor-document` for native applications that
+provide their own editing surface. Discover it through pkg-config and include
+`<plainroot/editor/document.h>`. The interface exposes a bounded UTF-8 open,
+edits and undo/redo, and conflict-checked saves that preserve BOM and line
+endings. It shares the standalone editor's ordinary document model. The
+standalone application owns the file-backed editing path and its session state.
+
 ## First release scope
 
 - Insert and delete text with the multiline text area, including character,
