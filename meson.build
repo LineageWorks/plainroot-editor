@@ -135,6 +135,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: [large_document_icu_dep, large_document_icu_uc_dep],
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test('large-document bounded paragraph summaries',
        large_document_paragraph_summary_test)
@@ -214,6 +215,7 @@ open_path_queue_test = executable(
   'plainroot-editor-open-path-queue-test',
   'tests/open_path_queue_test.cpp',
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('open path queue append and replacement', open_path_queue_test)
 
@@ -227,6 +229,7 @@ document_save_test = executable(
   include_directories: include_directories('src'),
   dependencies: [core_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 test('document save overwrite confirmation contract', document_save_test)
 
@@ -240,6 +243,7 @@ document_mount_lease_probe = executable(
   include_directories: include_directories('src'),
   dependencies: [core_dep],
   install: false,
+  build_by_default: get_option('build_tests'),
 )
 
 if get_option('build_large_document_prototype')
@@ -265,6 +269,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document editable source contract',
@@ -282,6 +287,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document UTF-8 scan-boundary and invalid-input handling',
@@ -299,6 +305,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document source-resolved mixed-script windows',
@@ -316,6 +323,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies + [ui_dep],
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document editor UI bidi windows match full layout',
@@ -333,6 +341,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document bounded windows through continuous combining text',
@@ -350,6 +359,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies + [large_document_render_dep],
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document continuous combining Arabic matches full layout',
@@ -367,6 +377,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document oversized-line metadata and byte preservation',
@@ -390,6 +401,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document 256 MiB single-line edit, save, selection export, and cancellation',
@@ -407,6 +419,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document 16 MiB with 400,000 short lines',
@@ -424,6 +437,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document 256 MiB with 4,194,304 ordinary lines and exact save',
@@ -441,6 +455,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document editing during background indexing',
@@ -464,6 +479,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document bounded asynchronous search',
@@ -487,6 +503,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document bounded atomic Replace All with undo and redo',
@@ -510,6 +527,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document bounded editor viewport and source mapping',
@@ -531,6 +549,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document coalesced burst editing',
@@ -555,6 +574,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document editable bounded long-line windows',
@@ -579,6 +599,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document grapheme-safe pointer seeking in long lines',
@@ -603,6 +624,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document bidi-aware horizontal window boundaries',
@@ -620,6 +642,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies + [large_document_render_dep],
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document weak-bidi context around viewport boundary',
@@ -643,6 +666,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document early editable window during line indexing',
@@ -660,6 +684,7 @@ if get_option('build_large_document_prototype')
     include_directories: include_directories('src'),
     dependencies: large_document_dependencies,
     install: false,
+    build_by_default: get_option('build_tests'),
   )
   test(
     'large-document save detects target replacement during streaming',

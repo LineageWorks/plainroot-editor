@@ -4,3 +4,6 @@ option(
   value: true,
   description: 'Build large-document editing support and development tools',
 )
+
+option('build_tests', type: 'boolean', value: false,
+       description: 'Include test binaries in the default build')
