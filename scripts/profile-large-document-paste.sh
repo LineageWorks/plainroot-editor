@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 editor_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 workspace_root="$(cd -- "$editor_root/.." && pwd -P)"
+source "$workspace_root/scripts/workspace-paths.sh"
+build_root="$(workspace_build_root "$workspace_root")"
 source "$editor_root/scripts/profile-runtime-env.sh"
 
 if (($# < 1 || $# > 4)); then
@@ -12,7 +14,7 @@ if (($# < 1 || $# > 4)); then
 fi
 fixture="$1"
 paste_bytes="${2:-4096}"
-profile_dir="${3:-$workspace_root/build/large-document-measurements/clipboard-paste-$(date -u +%Y%m%dT%H%M%SZ)}"
+profile_dir="${3:-$build_root/large-document-measurements/clipboard-paste-$(date -u +%Y%m%dT%H%M%SZ)}"
 paste_mode="${4:-replace-all}"
 maximum_paste_bytes=$((1024 * 1024))
 if [[ ! "$paste_bytes" =~ ^[1-9][0-9]*$ ]] ||
@@ -48,7 +50,7 @@ for command_name in wl-copy wl-paste python3 sha256sum cmp timeout; do
   fi
 done
 
-editor="${PLAINROOT_EDITOR_BINARY:-$workspace_root/build/plainroot-editor/plainroot-editor}"
+editor="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$build_root/plainroot-editor/plainroot-editor}}"
 if [[ "$editor" != /* ]]; then editor="$workspace_root/$editor"; fi
 if [[ ! -x "$editor" ]]; then
   printf 'error: editor binary is not executable: %s\n' "$editor" >&2

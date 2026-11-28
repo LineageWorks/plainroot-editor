@@ -1,5 +1,12 @@
 # Plainroot Editor
 
+In the Plainroot development workspace, Editor is built and run from the
+`plainroot-desktop-consumers` root. Its build uses uninstalled libraries from
+the sibling `plainroot-api` root; the Consumers README documents the workspace
+commands. The `scripts/build.sh` and `scripts/run.sh` helpers delegate to that
+workspace so Editor does not configure against system-installed Plainroot
+libraries.
+
 Plainroot Editor is a keyboard-first plain-text editor written in C++. It uses
 the Plainroot Toolkit's native C++ consumer pattern and does not use the Lua UI
 adapter. Lua remains an option for future application configuration; Markdown
@@ -143,7 +150,7 @@ forward. Use Edit → View → Show Line Numbers or Hide Line Numbers to control
 
 ## Build and run
 
-From `plainroot-desktop`:
+From `plainroot-desktop-consumers`:
 
 ```sh
 just build-editor
@@ -547,16 +554,16 @@ PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_SEARCH_CANCELS=30 \
 PLAINROOT_PROFILE_RENDER=1 \
-  ./scripts/debug-session.sh -- \
+  ../plainroot-desktop/scripts/debug-session.sh -- \
     ./build/plainroot-editor/plainroot-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=4096 \
   ./build/plainroot-editor/plainroot-editor PATH
-PLAINROOT_REBUILD=0 PLAINROOT_STAGE=0 \
+PLAINROOT_REBUILD=0 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE=1 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_INTERACTIONS=1000 \
-  just run-staged ./build/plainroot-editor/plainroot-editor PATH
+  just run-editor PATH
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_HISTORY_EDITS=128 \
 PLAINROOT_EDITOR_LARGE_DOCUMENT_PROFILE_EDIT_BYTES=32 \
   just measure-large-document-memory \

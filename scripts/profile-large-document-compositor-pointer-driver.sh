@@ -3,8 +3,10 @@ set -Eeuo pipefail
 
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
-EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
-HELPER="${PLAINROOT_EDITOR_VIRTUAL_POINTER_HELPER:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor-virtual-pointer}"
+source "$WORKSPACE_ROOT/scripts/workspace-paths.sh"
+BUILD_ROOT="$(workspace_build_root "$WORKSPACE_ROOT")"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$BUILD_ROOT/plainroot-editor/plainroot-editor}}"
+HELPER="${PLAINROOT_EDITOR_VIRTUAL_POINTER_HELPER:-$BUILD_ROOT/plainroot-editor/plainroot-editor-virtual-pointer}"
 POINTER_SOCKET="${PLAINROOT_EDITOR_VIRTUAL_POINTER_SOCKET:-}"
 TIMEOUT_SECONDS="${PLAINROOT_EDITOR_VIRTUAL_POINTER_TIMEOUT_SECONDS:-300}"
 

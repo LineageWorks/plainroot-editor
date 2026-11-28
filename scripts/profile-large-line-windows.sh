@@ -3,9 +3,10 @@ set -Eeuo pipefail
 
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
-BUILD_ROOT="$WORKSPACE_ROOT/build"
+source "$WORKSPACE_ROOT/scripts/workspace-paths.sh"
+BUILD_ROOT="$(workspace_build_root "$WORKSPACE_ROOT")"
 source "$EDITOR_ROOT/scripts/profile-runtime-env.sh"
-EDITOR="${PLAINROOT_EDITOR_BINARY:-$BUILD_ROOT/plainroot-editor/plainroot-editor}"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$BUILD_ROOT/plainroot-editor/plainroot-editor}}"
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
 fi

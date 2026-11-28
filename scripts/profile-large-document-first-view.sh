@@ -3,8 +3,10 @@ set -Eeuo pipefail
 
 EDITOR_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 WORKSPACE_ROOT="$(cd -- "$EDITOR_ROOT/.." && pwd -P)"
+source "$WORKSPACE_ROOT/scripts/workspace-paths.sh"
+BUILD_ROOT="$(workspace_build_root "$WORKSPACE_ROOT")"
 source "$EDITOR_ROOT/scripts/profile-runtime-env.sh"
-EDITOR="${PLAINROOT_EDITOR_BINARY:-$WORKSPACE_ROOT/build/plainroot-editor/plainroot-editor}"
+EDITOR="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$BUILD_ROOT/plainroot-editor/plainroot-editor}}"
 if [[ "$EDITOR" != /* ]]; then
   EDITOR="$WORKSPACE_ROOT/$EDITOR"
 fi
@@ -12,7 +14,7 @@ RUNS="${2:-30}"
 CACHE_MODE="${PLAINROOT_FIRST_VIEW_CACHE_MODE:-warm}"
 OPEN_MODE="${PLAINROOT_FIRST_VIEW_OPEN_MODE:-deferred}"
 DEFER_INITIAL_OPEN_MS="${PLAINROOT_FIRST_VIEW_DEFER_INITIAL_OPEN_MS:-500}"
-PROFILE_DIR="${3:-$WORKSPACE_ROOT/build/large-document-measurements/first-view-profile-$CACHE_MODE-$OPEN_MODE}"
+PROFILE_DIR="${3:-$BUILD_ROOT/large-document-measurements/first-view-profile-$CACHE_MODE-$OPEN_MODE}"
 
 if [[ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ||
       -z "${PLAINROOT_DEBUG_SESSION_LOG:-}" ||

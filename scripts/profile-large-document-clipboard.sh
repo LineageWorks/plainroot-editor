@@ -3,6 +3,8 @@ set -Eeuo pipefail
 
 editor_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 workspace_root="$(cd -- "$editor_root/.." && pwd -P)"
+source "$workspace_root/scripts/workspace-paths.sh"
+build_root="$(workspace_build_root "$workspace_root")"
 source "$editor_root/scripts/profile-runtime-env.sh"
 
 if (($# < 2 || $# > 3)); then
@@ -11,7 +13,7 @@ if (($# < 2 || $# > 3)); then
 fi
 mode="$1"
 fixture="$2"
-profile_dir="${3:-$workspace_root/build/large-document-measurements/clipboard-$mode-$(date -u +%Y%m%dT%H%M%SZ)}"
+profile_dir="${3:-$build_root/large-document-measurements/clipboard-$mode-$(date -u +%Y%m%dT%H%M%SZ)}"
 baseline_settle_ms="${PLAINROOT_EDITOR_PROFILE_DEFER_INITIAL_OPEN_MS:-500}"
 if [[ "$mode" != copy && "$mode" != cut && "$mode" != cancel &&
       "$mode" != cut-failure ]]; then
@@ -54,7 +56,7 @@ if [[ "$mode" == cut-failure ]] && ! command -v cc >/dev/null 2>&1; then
   exit 2
 fi
 
-editor="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$workspace_root/build/plainroot-editor/plainroot-editor}}"
+editor="${PLAINROOT_EDITOR_BINARY:-${PLAINROOT_EDITOR_BIN:-$build_root/plainroot-editor/plainroot-editor}}"
 if [[ "$editor" != /* ]]; then
   editor="$workspace_root/$editor"
 fi
