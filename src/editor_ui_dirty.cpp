@@ -92,6 +92,8 @@ void EditorUi::begin_deferred_action(FileAction action) {
   if (deferred_action_ != FileAction::none)
     return;
 
+  // The compact file browser occupies the same modal slot as this decision.
+  dismiss_file_navigation(true);
   deferred_action_ = action;
   unsaved_choice_ = UnsavedChoice::none;
   const char* save_label = active_open_document_->pending_overwrite_path.empty()

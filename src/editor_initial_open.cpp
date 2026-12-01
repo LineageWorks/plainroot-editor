@@ -124,7 +124,11 @@ plainroot_toolkit_result_v1 EditorInitialOpen::configure(
 }
 
 void EditorInitialOpen::open_before_run() {
-  if (state_->path.empty() || state_->deferred) return;
+  if (state_->path.empty()) {
+    state_->ui->open_initial_path({});
+    return;
+  }
+  if (state_->deferred) return;
   perform_open(*state_);
 }
 
