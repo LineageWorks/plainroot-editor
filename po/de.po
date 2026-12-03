@@ -940,3 +940,23 @@ msgstr "Die Auswahl kann von dieser Position aus noch nicht erweitert werden."
 #~ msgstr ""
 #~ "Die Vorschau für große Dokumente kann die Quelldatei noch nicht "
 #~ "überschreiben. Verwenden Sie „Speichern unter“ mit einem anderen Pfad."
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column"
+msgstr "Umbruchspalte"
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column (0 uses the editor width)"
+msgstr "Umbruchspalte (0 verwendet die Editorbreite)"
+
+#: src/editor_ui_files.cpp
+msgid "Enter a wrap column from 0 to 1000."
+msgstr "Geben Sie eine Umbruchspalte zwischen 0 und 1000 ein."
+
+#: src/editor_ui_files.cpp
+msgid "Unable to save the wrap column."
+msgstr "Die Umbruchspalte konnte nicht gespeichert werden."
+
+#: src/editor_ui_files.cpp
+msgid "Apply"
+msgstr "Anwenden"

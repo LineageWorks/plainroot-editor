@@ -238,6 +238,29 @@ bool SessionStore::save(const SessionState& state, std::string* error) const {
   return write_encoded(contents, error);
 }
 
+std::uint32_t SessionStore::load_wrap_column() const {
+  if (path_.empty()) return 0;
+  const auto setting = (std::filesystem::path(path_).parent_path() / "wrap-column").native();
+  plainroot::core::filesystem::Buffer buffer;
+  plainroot::core::filesystem::ReadOptions options;
+  options.maximum_bytes = 16;
+  if (plainroot::core::filesystem::read_utf8(setting, buffer, options) != PLAINROOT_CORE_FS_OK)
+    return 0;
+  std::size_t column = 0;
+  return parse_number(buffer.text(), &column) && column <= 1000
+      ? static_cast<std::uint32_t>(column) : 0;
+}
+
+bool SessionStore::save_wrap_column(std::uint32_t column) const {
+  if (path_.empty()) return false;
+  const auto setting = (std::filesystem::path(path_).parent_path() / "wrap-column").native();
+  plainroot::core::filesystem::WriteOptions options;
+  options.flags = PLAINROOT_CORE_FS_WRITE_DURABLE;
+  options.file_mode = 0600;
+  return plainroot::core::filesystem::write_utf8(setting, std::to_string(column), options) ==
+      PLAINROOT_CORE_FS_OK;
+}
+
 bool SessionStore::encode(const SessionState& state, std::string* contents,
                           std::string* error) const {
   if (path_.empty()) {

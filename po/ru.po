@@ -920,3 +920,23 @@ msgstr "Пока нельзя продолжить выделение с это�
 #~ msgstr ""
 #~ "Предварительный режим для больших документов пока не может перезаписывать "
 #~ "исходный файл. Используйте «Сохранить как» и укажите другой путь."
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column"
+msgstr "Столбец переноса"
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column (0 uses the editor width)"
+msgstr "Столбец переноса (0 — по ширине редактора)"
+
+#: src/editor_ui_files.cpp
+msgid "Enter a wrap column from 0 to 1000."
+msgstr "Введите столбец переноса от 0 до 1000."
+
+#: src/editor_ui_files.cpp
+msgid "Unable to save the wrap column."
+msgstr "Не удалось сохранить столбец переноса."
+
+#: src/editor_ui_files.cpp
+msgid "Apply"
+msgstr "Применить"

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -30,6 +31,8 @@ class SessionStore final {
               std::string* error) const;
   bool write_encoded(std::string_view contents, std::string* error) const;
   bool save(const SessionState& state, std::string* error) const;
+  std::uint32_t load_wrap_column() const;
+  bool save_wrap_column(std::uint32_t column) const;
 
  private:
   std::string path_;

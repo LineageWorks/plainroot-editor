@@ -99,6 +99,12 @@ plainroot_ui_result_v1 EditorUi::large_document_scroll(
     *handled = 1;
     return PLAINROOT_UI_RESULT_OK;
   }
+  uint32_t moved = 0;
+  if (plainroot_ui_text_area_scroll_wrapped_rows_v1(widget, delta_y > 0.0F ? 3 : -3,
+                                                   &moved) == PLAINROOT_UI_RESULT_OK && moved) {
+    *handled = 1;
+    return PLAINROOT_UI_RESULT_OK;
+  }
   std::size_t anchor = 0;
   std::size_t cursor = 0;
   std::uint32_t anchor_affinity = prototype::kCaretAffinityLeading;

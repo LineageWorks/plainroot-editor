@@ -910,3 +910,23 @@ msgstr "لا يمكن توسيع التحديد من هذا الموضع الآ�
 #~ msgstr ""
 #~ "لا يمكن لوضع معاينة المستندات الكبيرة الكتابة فوق الملف المصدر بعد. "
 #~ "استخدم «حفظ باسم» وحدد مسارًا مختلفًا."
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column"
+msgstr "عمود التفاف السطر"
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column (0 uses the editor width)"
+msgstr "عمود التفاف السطر (0 لاستخدام عرض المحرر)"
+
+#: src/editor_ui_files.cpp
+msgid "Enter a wrap column from 0 to 1000."
+msgstr "أدخل عمود التفاف بين 0 و1000."
+
+#: src/editor_ui_files.cpp
+msgid "Unable to save the wrap column."
+msgstr "تعذّر حفظ عمود التفاف السطر."
+
+#: src/editor_ui_files.cpp
+msgid "Apply"
+msgstr "تطبيق"

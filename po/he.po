@@ -910,3 +910,23 @@ msgstr "עדיין אי אפשר להרחיב את הבחירה מהמיקום �
 #~ msgstr ""
 #~ "מצב התצוגה המקדימה למסמכים גדולים עדיין אינו יכול לדרוס את קובץ המקור. "
 #~ "השתמשו ב״שמירה בשם״ וציינו נתיב אחר."
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column"
+msgstr "עמודת גלישה"
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column (0 uses the editor width)"
+msgstr "עמודת גלישה (0 לפי רוחב העורך)"
+
+#: src/editor_ui_files.cpp
+msgid "Enter a wrap column from 0 to 1000."
+msgstr "יש להזין עמודת גלישה בין 0 ל־1000."
+
+#: src/editor_ui_files.cpp
+msgid "Unable to save the wrap column."
+msgstr "לא ניתן לשמור את עמודת הגלישה."
+
+#: src/editor_ui_files.cpp
+msgid "Apply"
+msgstr "החלה"

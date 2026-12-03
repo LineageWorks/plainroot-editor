@@ -148,6 +148,11 @@ the shared text-area behavior. Tab inserts a literal tab, rendered at
 four-column stops; Shift+Tab moves focus backward and Ctrl+Tab moves focus
 forward. Use Edit → View → Show Line Numbers or Hide Line Numbers to control the gutter.
 
+Text soft-wraps at the available width. Under **Edit → View → Wrap column**,
+enter `0` to follow the editor width or `1`–`1000` to set a maximum column.
+The column guide appears when it fits in the editor. Editor remembers the
+setting for future sessions. Wrapping and resizing preserve the file bytes.
+
 ## Build and run
 
 From `plainroot-desktop-consumers`:

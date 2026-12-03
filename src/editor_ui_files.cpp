@@ -47,9 +47,8 @@ bool EditorUi::build_prompt_dialog(std::string* error) {
   prompt_title_ = plainroot_ui_label_create_v1(
       context_, _("Go to Line"), length(_("Go to Line")),
       PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
-  const char* placeholder = _("Line number");
   prompt_field_ = plainroot_ui_text_field_create_v1(
-      context_, "", 0, placeholder, length(placeholder), 4096, 1.0F,
+      context_, "", 0, nullptr, 0, 4096, 1.0F,
       nullptr, nullptr);
   auto* buttons = plainroot_ui_wrap_create_v1(context_, 8.0F, 8.0F, 0.0F);
   prompt_accept_button_ = plainroot_ui_button_create_v1(
@@ -75,22 +74,34 @@ bool EditorUi::build_prompt_dialog(std::string* error) {
   }
   (void)plainroot_ui_button_set_style_v1(
       prompt_cancel_button_, PLAINROOT_UI_BUTTON_STYLE_FLAT);
+  (void)plainroot_ui_text_field_set_submit_callback_v1(prompt_field_,
+      [](void* data, plainroot_ui_widget*) { static_cast<EditorUi*>(data)->accept_prompt(); },
+      this);
   return true;
 }
 
 void EditorUi::show_go_to_line_prompt() {
-  if (document_ == nullptr || text_area_ == nullptr) {
+  show_value_prompt(false);
+}
+
+void EditorUi::show_value_prompt(bool wrap_column) {
+  if (text_area_ == nullptr || (!wrap_column && document_ == nullptr)) {
     set_status(_("No file is open."));
     return;
   }
-  const char* title = _("Go to Line");
-  const char* action = _("Go");
+  prompt_sets_wrap_column_ = wrap_column;
+  const char* title = wrap_column ? _("Wrap column (0 uses the editor width)") : _("Go to Line");
+  const char* action = wrap_column ? _("Apply") : _("Go");
+  const char* name = wrap_column ? _("Wrap column") : _("Line number");
+  uint32_t column = 0;
+  (void)plainroot_ui_text_area_get_wrap_column_v1(text_area_, &column);
+  const auto initial = wrap_column ? std::to_string(column) : std::string{};
   (void)plainroot_ui_widget_set_text_v1(
       prompt_title_, title, static_cast<std::uint32_t>(std::strlen(title)));
   (void)plainroot_ui_widget_set_accessible_name_v1(
-      prompt_field_, _("Line number"), length(_("Line number")));
+      prompt_field_, name, length(name));
   (void)plainroot_ui_widget_set_text_v1(
-      prompt_field_, "", 0);
+      prompt_field_, initial.data(), static_cast<uint32_t>(initial.size()));
   (void)plainroot_ui_widget_set_text_v1(
       prompt_accept_button_, action,
       static_cast<std::uint32_t>(std::strlen(action)));
@@ -107,7 +118,7 @@ void EditorUi::show_go_to_line_prompt() {
 }
 
 void EditorUi::accept_prompt() {
-  if (document_ == nullptr || text_area_ == nullptr) {
+  if (text_area_ == nullptr || (!prompt_sets_wrap_column_ && document_ == nullptr)) {
     set_status(_("No file is open."));
     return;
   }
@@ -123,6 +134,18 @@ void EditorUi::accept_prompt() {
   std::size_t requested_line = 0;
   const auto [end, parse_error] = std::from_chars(
       value.data(), value.data() + value.size(), requested_line);
+  if (prompt_sets_wrap_column_) {
+    if (parse_error != std::errc{} || end != value.data() + value.size() ||
+        requested_line > 1000) {
+      set_status(_("Enter a wrap column from 0 to 1000."));
+    } else {
+      const auto column = static_cast<uint32_t>(requested_line);
+      (void)plainroot_ui_text_area_set_wrap_column_v1(text_area_, column);
+      if (!session_store_.save_wrap_column(column))
+        set_status(_("Unable to save the wrap column."));
+    }
+    return;
+  }
   if (parse_error != std::errc{} || end != value.data() + value.size() ||
       requested_line == 0) {
     set_status(_("Enter a positive line number."));

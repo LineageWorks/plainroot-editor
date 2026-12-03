@@ -76,6 +76,7 @@ bool EditorUi::initialize_file_operations(
         PLAINROOT_LOG_LEVEL_WARN, "session", session_error);
     return true;
   }
+  (void)plainroot_ui_text_area_set_wrap_column_v1(text_area_, session_store_.load_wrap_column());
   bool session_found = false;
   if (!session_store_.load(&restored_session_, &session_found,
                            &session_error)) {

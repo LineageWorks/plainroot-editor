@@ -352,6 +352,7 @@ class EditorUi final {
   bool current_large_document_busy() const;
 
   void show_go_to_line_prompt();
+  void show_value_prompt(bool wrap_column);
   void accept_prompt();
   void show_file_chooser(uint32_t mode);
   void handle_file_chooser_result(
@@ -597,6 +598,7 @@ class EditorUi final {
   plainroot_ui_widget* view_menu_item_ = nullptr;
   plainroot_ui_widget* view_menu_show_line_numbers_item_ = nullptr;
   plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
+  plainroot_ui_widget* view_menu_wrap_column_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
@@ -650,6 +652,7 @@ class EditorUi final {
   plainroot_ui_widget* prompt_field_ = nullptr;
   plainroot_ui_widget* prompt_accept_button_ = nullptr;
   plainroot_ui_widget* prompt_cancel_button_ = nullptr;
+  bool prompt_sets_wrap_column_ = false;
 
   plainroot_ui_widget* unsaved_dialog_ = nullptr;
   plainroot_ui_widget* unsaved_save_button_ = nullptr;

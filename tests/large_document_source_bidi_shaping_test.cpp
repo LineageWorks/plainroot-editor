@@ -352,6 +352,7 @@ create_source_window_layout(const ViewLine &line,
 
 bool capture_ui_window_layout(const ViewLine &line,
                               const std::vector<char> &font_bytes,
+                              float shaped_width,
                               LayoutSnapshot *snapshot) {
   if (snapshot == nullptr || line.utf8.empty() ||
       line.utf8.size() > UINT32_MAX ||
@@ -418,7 +419,9 @@ bool capture_ui_window_layout(const ViewLine &line,
 
   plainroot_ui_rect_v1 bounds{};
   bounds.struct_size = sizeof(bounds);
-  bounds.width = 800.0F;
+  // Give this source-window equivalence probe enough room for the entire
+  // shaped slice. Soft-wrap behavior is covered separately at constrained widths.
+  bounds.width = std::max(800.0F, shaped_width + 64.0F);
   bounds.height = 64.0F;
   if (plainroot_ui_context_layout_v1(context.get(), &bounds) !=
       PLAINROOT_UI_RESULT_OK)
@@ -553,8 +556,12 @@ bool layout_matches_full_paragraph(const ViewLine &line,
              "shapes the source-resolved mixed-direction window"))
     return false;
 
+  plainroot_render_text_metrics_v1 window_metrics{};
+  window_metrics.struct_size = sizeof(window_metrics);
+  if (!plainroot_render_text_layout_metrics_v1(window.get(), &window_metrics))
+    return false;
   LayoutSnapshot ui;
-  if (!check(capture_ui_window_layout(line, font_bytes, &ui),
+  if (!check(capture_ui_window_layout(line, font_bytes, window_metrics.advance_x, &ui),
              "passes the editor source window through plainroot-ui"))
     return false;
 
@@ -647,10 +654,6 @@ bool layout_matches_full_paragraph(const ViewLine &line,
                                           no_run_origin);
   std::vector<float> actual_run_origins(logical_run_order.size(),
                                         no_run_origin);
-  plainroot_render_text_metrics_v1 window_metrics{};
-  window_metrics.struct_size = sizeof(window_metrics);
-  if (!plainroot_render_text_layout_metrics_v1(window.get(), &window_metrics))
-    return false;
   if (!check(
           ui.glyphs.size() == actual_glyph_count &&
               std::abs(ui.advance_x - window_metrics.advance_x) < 0.1F,

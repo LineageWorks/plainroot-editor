@@ -850,3 +850,23 @@ msgstr ""
 #: src/editor_ui_large_document_input.cpp:213
 msgid "Selection cannot be extended from this position yet."
 msgstr ""
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column"
+msgstr ""
+
+#: src/editor_ui_files.cpp
+msgid "Wrap column (0 uses the editor width)"
+msgstr ""
+
+#: src/editor_ui_files.cpp
+msgid "Enter a wrap column from 0 to 1000."
+msgstr ""
+
+#: src/editor_ui_files.cpp
+msgid "Unable to save the wrap column."
+msgstr ""
+
+#: src/editor_ui_files.cpp
+msgid "Apply"
+msgstr ""
