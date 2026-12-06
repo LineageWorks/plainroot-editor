@@ -27,7 +27,10 @@ standalone application owns the file-backed editing path and its session state.
   word, line, and page navigation and selection.
 - Cut, copy, and paste through the toolkit's Wayland text clipboard.
 - Undo and redo with adjacent typing and backspace edits grouped together.
-- Literal, case-sensitive find, replace, and replace-all actions.
+- Literal, case-sensitive Find and Replace in an inline panel. Enter finds the
+  next match and Escape returns focus to the document.
+- Edit → View → Focus mode hides Files and restores the previous sidebar
+  preference on return. At compact widths, Files opens a navigation sheet.
 - Create, open files, browse a selected folder in a file sidebar, reload from
   disk, save, save-as, revert, and go to line.
 - Recover untitled files from the private

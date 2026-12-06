@@ -34,7 +34,7 @@ bool register_shortcuts(plainroot_toolkit_window* window,
     std::uint32_t key;
     std::uint32_t modifiers;
   };
-  const std::array<Shortcut, 10> definitions = {{
+  const std::array<Shortcut, 11> definitions = {{
       {"new", _("Create a new document"), 'n', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"open", _("Open a document"), 'o', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"save", _("Save the document"), 's', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
@@ -43,6 +43,7 @@ bool register_shortcuts(plainroot_toolkit_window* window,
       {"undo", _("Undo the last edit"), 'z', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"redo", _("Redo the last edit"), 'y', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"find", _("Find text"), 'f', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
+      {"dismiss-find", _("Close Find and Replace"), PLAINROOT_TOOLKIT_KEY_ESCAPE, 0},
       {"replace", _("Find and replace text"), 'h',
        PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},
       {"go-to-line", _("Go to a line"), 'g', PLAINROOT_TOOLKIT_SHORTCUT_CONTROL},

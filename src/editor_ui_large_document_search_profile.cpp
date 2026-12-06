@@ -48,9 +48,9 @@ void EditorUi::advance_large_document_search_cancel_profile(
     return;
 
   opened.profile_search_cancel_started = true;
-  if (!opened.profile_search_cancel_dialog_open) {
-    show_find_dialog();
-    opened.profile_search_cancel_dialog_open = true;
+  if (!opened.profile_search_cancel_panel_open) {
+    show_find_panel();
+    opened.profile_search_cancel_panel_open = true;
   }
   constexpr char needle[] = "PLAINROOT_PROFILE_NO_MATCH_CANCEL_SEARCH_7D3C91A2";
   if (plainroot_ui_widget_set_text_v1(
@@ -60,7 +60,7 @@ void EditorUi::advance_large_document_search_cancel_profile(
                  "plainroot-editor-large-profile "
                  "op=search-cancel-profile-failed reason=set-search-text\n");
     opened.profile_search_cancel_target = 0;
-    (void)plainroot_ui_context_dismiss_modal_v1(context_);
+    dismiss_find_panel();
     return;
   }
 
@@ -70,7 +70,7 @@ void EditorUi::advance_large_document_search_cancel_profile(
                  "plainroot-editor-large-profile "
                  "op=search-cancel-profile-failed reason=search-not-queued\n");
     opened.profile_search_cancel_target = 0;
-    (void)plainroot_ui_context_dismiss_modal_v1(context_);
+    dismiss_find_panel();
     return;
   }
   opened.profile_search_cancel_in_flight = true;

@@ -22,13 +22,14 @@ bool EditorUi::build_welcome_view(std::string* error) {
   welcome_view_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 16.0F, 0.0F);
   auto* title = plainroot_ui_label_create_v1(
-      context_, _("Welcome"), length(_("Welcome")),
+      context_, _("Plainroot Editor"), length(_("Plainroot Editor")),
       PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
   auto* message = plainroot_ui_label_create_v1(
-      context_, _("Create or open a document to begin."),
-      length(_("Create or open a document to begin.")),
+      context_, _("Every character matters."),
+      length(_("Every character matters.")),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
-  auto* actions = plainroot_ui_wrap_create_v1(context_, 8.0F, 8.0F, 0.0F);
+  auto* actions = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 0.0F);
   welcome_open_file_button_ = plainroot_ui_button_create_v1(
       context_, _("Open file"), length(_("Open file")), 0.0F,
       button_activated, this);
@@ -82,7 +83,7 @@ bool EditorUi::build_welcome_view(std::string* error) {
   (void)plainroot_ui_button_set_style_v1(
       welcome_open_file_button_, PLAINROOT_UI_BUTTON_STYLE_FILLED);
   (void)plainroot_ui_button_set_style_v1(
-      welcome_new_document_button_, PLAINROOT_UI_BUTTON_STYLE_OUTLINED);
+      welcome_new_document_button_, PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL);
   (void)plainroot_ui_button_set_style_v1(
       welcome_open_folder_button_, PLAINROOT_UI_BUTTON_STYLE_TEXT);
   (void)plainroot_ui_widget_set_accessible_name_v1(

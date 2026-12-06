@@ -304,10 +304,6 @@ msgstr "تعذّر تحديث التنقل بين الملفات."
 msgid "Welcome"
 msgstr "مرحبًا"
 
-#: src/editor_ui_welcome.cpp:28 src/editor_ui_welcome.cpp:29
-msgid "Create or open a document to begin."
-msgstr "أنشئ مستندًا أو افتح مستندًا للبدء."
-
 #: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
 #: src/editor_ui_chooser.cpp:72
 msgid "Open file"
@@ -930,3 +926,21 @@ msgstr "تعذّر حفظ عمود التفاف السطر."
 #: src/editor_ui_files.cpp
 msgid "Apply"
 msgstr "تطبيق"
+
+msgid "Close Editor"
+msgstr "إغلاق المحرر"
+
+msgid "Toggle floating mode"
+msgstr "تبديل وضع النافذة العائمة"
+
+msgid "Unable to toggle floating mode."
+msgstr "تعذر تبديل وضع النافذة العائمة."
+
+msgid "Focus mode"
+msgstr "وضع التركيز"
+
+msgid "Every character matters."
+msgstr "لكل حرف أهميته."
+
+msgid "Close Find and Replace"
+msgstr "إغلاق البحث والاستبدال"

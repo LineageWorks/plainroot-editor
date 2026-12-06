@@ -181,7 +181,7 @@ class EditorUi final {
     std::uint32_t profile_search_cancel_target = 0;
     std::uint32_t profile_search_cancel_completed = 0;
     bool profile_search_cancel_started = false;
-    bool profile_search_cancel_dialog_open = false;
+    bool profile_search_cancel_panel_open = false;
     bool profile_search_cancel_in_flight = false;
     bool profile_search_cancel_requested = false;
     bool profile_search_cancel_waiting_for_presentation = false;
@@ -304,7 +304,6 @@ class EditorUi final {
   enum class UnsavedChoice { none, save, discard, cancel };
 
   static void button_activated(void* user_data, plainroot_ui_widget* widget);
-  static void find_modal_dismissed(void* user_data, std::uint32_t reason);
   void cancel_large_document_search();
   static void tree_event(void* user_data, plainroot_ui_widget* tree,
                          const plainroot_ui_tree_event_v1* event);
@@ -323,7 +322,7 @@ class EditorUi final {
   bool build_edit_menu(std::string* error);
   bool build_view_menu(std::string* error);
   bool build_prompt_dialog(std::string* error);
-  bool build_find_dialog(std::string* error);
+  bool build_find_panel(std::string* error);
   bool build_unsaved_dialog(std::string* error);
   bool append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
               std::string* error);
@@ -333,6 +332,8 @@ class EditorUi final {
   void activate_file_menu_item(plainroot_ui_widget* item);
   void toggle_menu(plainroot_ui_widget* menu, plainroot_ui_widget* action,
                    const char* error_message);
+  void toggle_floating_mode();
+  void load_window_icon();
   void begin_deferred_action(FileAction action);
   void finish_unsaved_dialog(std::uint32_t reason);
   void perform_deferred_action();
@@ -345,6 +346,7 @@ class EditorUi final {
   void update_title();
   void update_status_position();
   void focus_welcome_action();
+  void dismiss_find_panel(bool restore_focus = true);
   void sync_text_area();
   bool current_document_dirty() const;
   bool current_document_has_content() const;
@@ -517,7 +519,7 @@ class EditorUi final {
   void report_file_error(plainroot_core_fs_result_v1 result,
                          const char* operation, std::int32_t native_error);
 
-  void show_find_dialog();
+  void show_find_panel();
   void find_next();
   void replace_current();
   void replace_all();
@@ -578,12 +580,14 @@ class EditorUi final {
   bool restoring_session_ = false;
   bool restore_has_opened_document_ = false;
   bool compact_layout_ = false;
+  bool focus_mode_ = false;
   bool sidebar_expanded_ = true;
   bool navigation_sheet_open_ = false;
   bool focus_editor_after_navigation_sheet_close_ = false;
   plainroot_toolkit_window* window_ = nullptr;
   plainroot_ui_context* context_ = nullptr;
   plainroot_toolkit_app_bar* app_bar_ = nullptr;
+  std::string hyprctl_;
   plainroot_ui_widget* file_menu_ = nullptr;
   plainroot_ui_widget* edit_menu_ = nullptr;
   plainroot_ui_widget* view_menu_ = nullptr;
@@ -599,6 +603,7 @@ class EditorUi final {
   plainroot_ui_widget* view_menu_show_line_numbers_item_ = nullptr;
   plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
   plainroot_ui_widget* view_menu_wrap_column_item_ = nullptr;
+  plainroot_ui_widget* view_menu_focus_item_ = nullptr;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
@@ -609,7 +614,6 @@ class EditorUi final {
       large_document_selection_sync_lifetime_;
 #endif
   plainroot_ui_widget* welcome_view_ = nullptr;
-  plainroot_ui_widget* file_navigation_toolbar_ = nullptr;
   plainroot_ui_widget* file_navigation_button_ = nullptr;
   plainroot_ui_widget* navigation_sheet_ = nullptr;
   plainroot_ui_widget* navigation_sheet_close_button_ = nullptr;
@@ -659,7 +663,7 @@ class EditorUi final {
   plainroot_ui_widget* unsaved_discard_button_ = nullptr;
   plainroot_ui_widget* unsaved_cancel_button_ = nullptr;
 
-  plainroot_ui_widget* find_dialog_ = nullptr;
+  plainroot_ui_widget* find_panel_ = nullptr;
   plainroot_ui_widget* find_field_ = nullptr;
   plainroot_ui_widget* replace_field_ = nullptr;
   plainroot_ui_widget* find_next_button_ = nullptr;

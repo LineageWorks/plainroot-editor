@@ -30,12 +30,13 @@ bool read_field(plainroot_ui_widget* widget, std::string* output) {
 
 }  // namespace
 
-bool EditorUi::build_find_dialog(std::string* error) {
-  find_dialog_ = plainroot_ui_box_create_v1(
-      context_, PLAINROOT_UI_AXIS_VERTICAL, 12.0F, 1.0F);
-  auto* title = plainroot_ui_label_create_v1(
-      context_, _("Find and Replace"), length(_("Find and Replace")),
-      PLAINROOT_UI_COLOR_ON_SURFACE_V3, 0.0F);
+bool EditorUi::build_find_panel(std::string* error) {
+  find_panel_ = plainroot_ui_padding_create_v1(
+      context_, 12.0F, 8.0F, 12.0F, 8.0F, 0.0F);
+  auto* content = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_VERTICAL, 4.0F, 0.0F);
+  auto* find_row = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 4.0F, 0.0F);
   const char* find_placeholder = _("Find text");
   const char* replace_placeholder = _("Replace with");
   find_field_ = plainroot_ui_text_field_create_v1(
@@ -45,8 +46,9 @@ bool EditorUi::build_find_dialog(std::string* error) {
       context_, "", 0, replace_placeholder, length(replace_placeholder),
       1024, 1.0F, nullptr, nullptr);
   auto* actions = plainroot_ui_wrap_create_v1(context_, 8.0F, 8.0F, 0.0F);
-  find_next_button_ = plainroot_ui_button_create_v1(
-      context_, _("Find Next"), length(_("Find Next")), 0.0F,
+  const char* next_label = _("Find Next");
+  find_next_button_ = plainroot_ui_icon_button_create_v1(
+      context_, PLAINROOT_UI_ICON_ARROW_DOWN, next_label, length(next_label), 0.0F,
       button_activated, this);
   replace_current_button_ = plainroot_ui_button_create_v1(
       context_, _("Replace"), length(_("Replace")), 0.0F,
@@ -57,23 +59,27 @@ bool EditorUi::build_find_dialog(std::string* error) {
   find_cancel_search_button_ = plainroot_ui_button_create_v1(
       context_, _("Cancel Search"), length(_("Cancel Search")), 0.0F,
       button_activated, this);
-  find_close_button_ = plainroot_ui_button_create_v1(
-      context_, _("Close"), length(_("Close")), 0.0F,
+  const char* close_label = _("Close Find and Replace");
+  find_close_button_ = plainroot_ui_icon_button_create_v1(
+      context_, PLAINROOT_UI_ICON_CLOSE, close_label, length(close_label), 0.0F,
       button_activated, this);
-  if (find_dialog_ == nullptr || title == nullptr || find_field_ == nullptr ||
+  if (find_panel_ == nullptr || content == nullptr || find_row == nullptr ||
+      find_field_ == nullptr ||
       replace_field_ == nullptr || actions == nullptr ||
       find_next_button_ == nullptr || replace_current_button_ == nullptr ||
       replace_all_button_ == nullptr || find_cancel_search_button_ == nullptr ||
       find_close_button_ == nullptr ||
-      !append(find_dialog_, title, error) ||
-      !append(find_dialog_, find_field_, error) ||
-      !append(find_dialog_, replace_field_, error) ||
-      !append(find_dialog_, actions, error) ||
-      !append(actions, find_next_button_, error) ||
+      !append(editor_area_, find_panel_, error) ||
+      !append(find_panel_, content, error) ||
+      !append(content, find_row, error) ||
+      !append(find_row, find_field_, error) ||
+      !append(find_row, find_next_button_, error) ||
+      !append(find_row, find_close_button_, error) ||
+      !append(content, replace_field_, error) ||
+      !append(content, actions, error) ||
       !append(actions, replace_current_button_, error) ||
       !append(actions, replace_all_button_, error) ||
-      !append(actions, find_cancel_search_button_, error) ||
-      !append(actions, find_close_button_, error))
+      !append(actions, find_cancel_search_button_, error))
     return false;
   if (plainroot_ui_widget_set_accessible_name_v1(
           find_field_, _("Find text"), length(_("Find text"))) !=
@@ -84,19 +90,41 @@ bool EditorUi::build_find_dialog(std::string* error) {
     if (error != nullptr) *error = _("Unable to create the search controls.");
     return false;
   }
+  (void)plainroot_ui_widget_set_surface_color_role_v1(
+      find_panel_, PLAINROOT_UI_COLOR_SURFACE_CONTAINER_V3);
+  (void)plainroot_ui_widget_set_corner_radius_v1(find_panel_, 12.0F);
+  (void)plainroot_ui_widget_set_accessible_name_v1(
+      find_panel_, _("Find and Replace"), length(_("Find and Replace")));
+  (void)plainroot_ui_widget_set_tooltip_v1(find_next_button_, next_label,
+                                          length(next_label));
+  (void)plainroot_ui_widget_set_tooltip_v1(find_close_button_, close_label,
+                                          length(close_label));
   (void)plainroot_ui_button_set_style_v1(
-      find_close_button_, PLAINROOT_UI_BUTTON_STYLE_FLAT);
+      replace_current_button_, PLAINROOT_UI_BUTTON_STYLE_TEXT);
+  (void)plainroot_ui_button_set_style_v1(
+      replace_all_button_, PLAINROOT_UI_BUTTON_STYLE_TEXT);
+  (void)plainroot_ui_text_field_set_submit_callback_v1(
+      find_field_, [](void* data, plainroot_ui_widget*) {
+        static_cast<EditorUi*>(data)->find_next();
+      }, this);
   (void)plainroot_ui_widget_set_visible_v1(find_cancel_search_button_, 0);
+  (void)plainroot_ui_widget_set_visible_v1(find_panel_, 0);
   return true;
 }
 
-void EditorUi::find_modal_dismissed(void* user_data, std::uint32_t reason) {
-  (void)reason;
-  auto* self = static_cast<EditorUi*>(user_data);
-  if (self == nullptr) return;
-#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  self->cancel_large_document_search();
-#endif
+void EditorUi::dismiss_find_panel(bool restore_focus) {
+  std::uint8_t visible = 0;
+  if (find_panel_ == nullptr ||
+      plainroot_ui_widget_get_visible_v1(find_panel_, &visible) !=
+          PLAINROOT_UI_RESULT_OK || visible == 0)
+    return;
+  cancel_large_document_search();
+  (void)plainroot_ui_widget_set_visible_v1(find_panel_, 0);
+  if (restore_focus && document_ != nullptr)
+    (void)plainroot_ui_widget_accessibility_perform_action_v1(
+        text_area_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
 }
 
 void EditorUi::cancel_large_document_search() {
@@ -115,7 +143,7 @@ void EditorUi::cancel_large_document_search() {
 #endif
 }
 
-void EditorUi::show_find_dialog() {
+void EditorUi::show_find_panel() {
   if (document_ == nullptr || text_area_ == nullptr) {
     set_status(_("No file is open."));
     return;
@@ -144,15 +172,15 @@ void EditorUi::show_find_dialog() {
           ? 1
           : 0);
 #endif
-  plainroot_ui_modal_options_v1 options{};
-  options.struct_size = sizeof(options);
-  options.dismiss_on_escape = 1;
-  options.dismiss_on_backdrop = 1;
-  options.width = 520.0F;
-  if (plainroot_ui_context_show_modal_v1(
-          context_, find_dialog_, &options, find_modal_dismissed, this) !=
-      PLAINROOT_UI_RESULT_OK)
+  if (plainroot_ui_widget_set_visible_v1(find_panel_, 1) !=
+      PLAINROOT_UI_RESULT_OK) {
     set_status(_("Unable to open find and replace."));
+    return;
+  }
+  (void)plainroot_ui_widget_accessibility_perform_action_v1(
+      find_field_, PLAINROOT_UI_ACCESSIBILITY_ACTION_FOCUS);
+  if (window_ != nullptr)
+    (void)plainroot_toolkit_window_request_redraw(window_);
 }
 
 void EditorUi::find_next() {

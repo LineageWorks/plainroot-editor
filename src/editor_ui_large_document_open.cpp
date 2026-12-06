@@ -159,7 +159,7 @@ bool EditorUi::start_large_document(std::string path, bool replace_active) {
           : 0;
   destination->profile_search_cancel_completed = 0;
   destination->profile_search_cancel_started = false;
-  destination->profile_search_cancel_dialog_open = false;
+  destination->profile_search_cancel_panel_open = false;
   destination->profile_search_cancel_in_flight = false;
   destination->profile_search_cancel_requested = false;
   destination->profile_search_cancel_waiting_for_presentation = false;

@@ -304,10 +304,6 @@ msgstr "Не удалось обновить навигацию по файла�
 msgid "Welcome"
 msgstr "Добро пожаловать"
 
-#: src/editor_ui_welcome.cpp:28 src/editor_ui_welcome.cpp:29
-msgid "Create or open a document to begin."
-msgstr "Создайте документ или откройте его, чтобы начать."
-
 #: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
 #: src/editor_ui_chooser.cpp:72
 msgid "Open file"
@@ -940,3 +936,21 @@ msgstr "Не удалось сохранить столбец переноса."
 #: src/editor_ui_files.cpp
 msgid "Apply"
 msgstr "Применить"
+
+msgid "Close Editor"
+msgstr "Закрыть редактор"
+
+msgid "Toggle floating mode"
+msgstr "Переключить плавающее окно"
+
+msgid "Unable to toggle floating mode."
+msgstr "Не удалось переключить режим плавающего окна."
+
+msgid "Focus mode"
+msgstr "Режим концентрации"
+
+msgid "Every character matters."
+msgstr "Каждый символ важен."
+
+msgid "Close Find and Replace"
+msgstr "Закрыть поиск и замену"

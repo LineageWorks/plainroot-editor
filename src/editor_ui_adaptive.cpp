@@ -27,6 +27,10 @@ bool EditorUi::attach_window(plainroot_toolkit_window* window) {
           window, window_resized, this) != PLAINROOT_TOOLKIT_RESULT_OK)
     return false;
   window_ = window;
+  (void)plainroot_toolkit_window_set_first_frame_callback_v1(
+      window, [](void* data, plainroot_toolkit_window*) {
+        static_cast<EditorUi*>(data)->load_window_icon();
+      }, this);
   return true;
 }
 
@@ -96,15 +100,13 @@ bool EditorUi::move_sidebar_to_compact_navigation(bool compact) {
 }
 
 void EditorUi::update_file_navigation_layout(bool has_content) {
+  has_content = has_content && !focus_mode_;
   const bool show_sidebar =
       has_content && !compact_layout_ && sidebar_expanded_;
   if (sidebar_slot_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(sidebar_slot_, show_sidebar ? 1 : 0);
   if (folder_sidebar_ != nullptr)
     (void)plainroot_ui_widget_set_visible_v1(folder_sidebar_, has_content ? 1 : 0);
-  if (file_navigation_toolbar_ != nullptr)
-    (void)plainroot_ui_widget_set_visible_v1(
-        file_navigation_toolbar_, has_content ? 1 : 0);
   if (file_navigation_button_ != nullptr) {
     (void)plainroot_ui_widget_set_visible_v1(
         file_navigation_button_, has_content ? 1 : 0);
@@ -125,6 +127,7 @@ void EditorUi::update_file_navigation_layout(bool has_content) {
 }
 
 void EditorUi::toggle_file_navigation() {
+  if (focus_mode_) return;
   const bool has_content = !open_documents_.empty() || !folder_path_.empty() ||
                            !recovery_drafts_.empty();
   if (!has_content) return;
@@ -141,7 +144,8 @@ void EditorUi::toggle_file_navigation() {
 }
 
 void EditorUi::show_file_navigation() {
-  if (!compact_layout_ || navigation_sheet_open_ || context_ == nullptr)
+  if (focus_mode_ || !compact_layout_ || navigation_sheet_open_ ||
+      context_ == nullptr)
     return;
   const bool has_content = !open_documents_.empty() || !folder_path_.empty() ||
                            !recovery_drafts_.empty();

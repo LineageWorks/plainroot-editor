@@ -306,10 +306,6 @@ msgstr "Die Dateinavigation konnte nicht aktualisiert werden."
 msgid "Welcome"
 msgstr "Willkommen"
 
-#: src/editor_ui_welcome.cpp:28 src/editor_ui_welcome.cpp:29
-msgid "Create or open a document to begin."
-msgstr "Erstellen oder öffnen Sie ein Dokument, um zu beginnen."
-
 #: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
 #: src/editor_ui_chooser.cpp:72
 msgid "Open file"
@@ -960,3 +956,21 @@ msgstr "Die Umbruchspalte konnte nicht gespeichert werden."
 #: src/editor_ui_files.cpp
 msgid "Apply"
 msgstr "Anwenden"
+
+msgid "Close Editor"
+msgstr "Editor schließen"
+
+msgid "Toggle floating mode"
+msgstr "Schwebemodus umschalten"
+
+msgid "Unable to toggle floating mode."
+msgstr "Der Schwebemodus konnte nicht umgeschaltet werden."
+
+msgid "Focus mode"
+msgstr "Fokusmodus"
+
+msgid "Every character matters."
+msgstr "Jedes Zeichen zählt."
+
+msgid "Close Find and Replace"
+msgstr "Suchen und Ersetzen schließen"

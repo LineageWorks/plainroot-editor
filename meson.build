@@ -16,6 +16,8 @@ toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.22.1')
 ui_dep = dependency('plainroot-ui', version: '>= 0.38.0')
 core_dep = dependency('plainroot-core', version: '>= 0.7.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
+image_dep = dependency('plainroot-image')
+gio_dep = dependency('gio-2.0')
 
 subdir('po')
 
@@ -59,7 +61,7 @@ editor_sources = [
   'src/editor_ui_watch.cpp',
   'src/editor_ui_search.cpp',
 ]
-editor_dependencies = [toolkit_dep, ui_dep, core_dep, i18n_dep]
+editor_dependencies = [toolkit_dep, ui_dep, core_dep, i18n_dep, image_dep, gio_dep]
 editor_cpp_args = []
 
 large_document_source_files = []

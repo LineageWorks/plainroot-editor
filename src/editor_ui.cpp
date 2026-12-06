@@ -1,10 +1,14 @@
 #include "editor_ui.hpp"
 
+#include <gio/gio.h>
 #include <plainroot/i18n/i18n.h>
+#include <plainroot/image/image.h>
 #include <plainroot/ui/content.h>
 #include <plainroot/ui/theme.h>
+#include <unistd.h>
 
-#include <array>
+#include <cstdio>
+#include <filesystem>
 #include <string_view>
 
 namespace plainroot::editor {
@@ -20,6 +24,19 @@ std::uint32_t length(const char* text) {
 
 void set_error(std::string* error, const char* message) {
   if (error != nullptr) *error = message;
+}
+
+std::string hyprland_controller() {
+  const char* instance = g_getenv("HYPRLAND_INSTANCE_SIGNATURE");
+  if (instance == nullptr || *instance == '\0') return {};
+  const std::filesystem::path name(instance);
+  if (name != name.filename() || name == "." || name == "..") return {};
+  const auto socket = std::filesystem::path(g_get_user_runtime_dir()) /
+                      "hypr" / name / ".socket.sock";
+  std::error_code error;
+  if (!std::filesystem::is_socket(socket, error)) return {};
+  g_autofree char* path = g_find_program_in_path("hyprctl");
+  return path ? path : "";
 }
 
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
@@ -172,39 +189,107 @@ bool EditorUi::append(plainroot_ui_widget* parent, plainroot_ui_widget* child,
   return false;
 }
 
+void EditorUi::toggle_floating_mode() {
+  if (window_ == nullptr || hyprctl_.empty()) return;
+  const std::string request =
+      "for _, window in pairs(hl.get_windows()) do if window.pid == " +
+      std::to_string(getpid()) + " and window.class == 'org.plainroot.Editor' then "
+      "hl.dispatch(hl.dsp.window.float({action='toggle', window=window})); "
+      "return end end";
+  g_autoptr(GError) error = nullptr;
+  g_autoptr(GSubprocess) command = g_subprocess_new(
+      G_SUBPROCESS_FLAGS_STDOUT_SILENCE, &error, hyprctl_.c_str(), "eval",
+      request.c_str(), nullptr);
+  if (command == nullptr) {
+    set_status(_("Unable to toggle floating mode."));
+    return;
+  }
+  g_subprocess_wait_check_async(
+      command, nullptr, [](GObject* object, GAsyncResult* result, gpointer) {
+        g_autoptr(GError) error = nullptr;
+        if (!g_subprocess_wait_check_finish(G_SUBPROCESS(object), result,
+                                            &error) && error != nullptr)
+          std::fprintf(stderr, "plainroot-editor: %s\n", error->message);
+      }, nullptr);
+}
+
+void EditorUi::load_window_icon() {
+  float surface[4]{};
+  plainroot_ui_context_theme_color_v5(context_, PLAINROOT_UI_COLOR_SURFACE_V3,
+                                      surface);
+  const bool dark = 0.2126F * surface[0] + 0.7152F * surface[1] +
+                         0.0722F * surface[2] < 0.5F;
+  const auto relative = std::filesystem::path("icons") /
+      (dark ? "Plainroot-Dark" : "Plainroot-Light") /
+      "48x48/apps/plainroot-editor.png";
+  const auto load = [&](const char* directory) {
+    plainroot_image* raw = nullptr;
+    const auto path = std::filesystem::path(directory) / relative;
+    if (plainroot_image_load_file_v1(path.c_str(), &raw, nullptr, 0) !=
+        PLAINROOT_IMAGE_RESULT_OK)
+      return false;
+    const std::unique_ptr<plainroot_image, decltype(&plainroot_image_destroy)>
+        image(raw, plainroot_image_destroy);
+    plainroot_image_data_v1 pixels{};
+    pixels.struct_size = sizeof(pixels);
+    if (plainroot_image_get_data_v1(image.get(), &pixels) !=
+        PLAINROOT_IMAGE_RESULT_OK)
+      return false;
+    const plainroot_toolkit_image_data_v1 data{
+        sizeof(data), pixels.width, pixels.height, pixels.row_stride,
+        pixels.rgba, pixels.byte_count};
+    plainroot_render_image_id resource{};
+    if (plainroot_toolkit_window_create_image_v1(window_, &data, &resource,
+                                                 nullptr, 0) !=
+        PLAINROOT_TOOLKIT_RESULT_OK)
+      return false;
+    if (plainroot_toolkit_app_bar_set_brand_image_v1(
+            app_bar_, resource, pixels.width, pixels.height) !=
+        PLAINROOT_TOOLKIT_RESULT_OK) {
+      (void)plainroot_toolkit_window_destroy_image_v1(window_, resource, nullptr, 0);
+      return false;
+    }
+    (void)plainroot_toolkit_window_request_redraw(window_);
+    return true;
+  };
+  if (load(g_get_user_data_dir())) return;
+  for (auto directories = g_get_system_data_dirs(); *directories; ++directories)
+    if (load(*directories)) return;
+}
+
 bool EditorUi::build(std::string* error) {
   if (!build_file_menu(error) || !build_edit_menu(error) ||
       !build_view_menu(error))
     return false;
 
-  const char* initial_title = _("Untitled");
+  const char* initial_title = _("Plainroot Editor");
   const char* file_menu_name = _("File menu");
   const char* edit_menu_name = _("Edit menu");
-  plainroot_toolkit_app_bar_action_v1 file_menu_action{};
-  file_menu_action.struct_size = sizeof(file_menu_action);
-  file_menu_action.icon = PLAINROOT_UI_ICON_MENU;
-  file_menu_action.accessible_name_utf8 = file_menu_name;
-  file_menu_action.accessible_name_length = length(file_menu_name);
-  file_menu_action.activated = file_menu_action_activated;
-  file_menu_action.user_data = this;
-  plainroot_toolkit_app_bar_action_v1 edit_menu_action{};
-  edit_menu_action.struct_size = sizeof(edit_menu_action);
-  edit_menu_action.icon = PLAINROOT_UI_ICON_EDIT;
-  edit_menu_action.accessible_name_utf8 = edit_menu_name;
-  edit_menu_action.accessible_name_length = length(edit_menu_name);
-  edit_menu_action.activated = edit_menu_action_activated;
-  edit_menu_action.user_data = this;
-  const std::array<plainroot_toolkit_app_bar_action_v1, 2> app_bar_actions = {
-      file_menu_action, edit_menu_action};
-  plainroot_toolkit_app_bar_options_v1 app_bar_options{};
+  const char* close_name = _("Close Editor");
+  const char* float_name = _("Toggle floating mode");
+  hyprctl_ = hyprland_controller();
+  const plainroot_toolkit_app_bar_action_v2 window_actions[]{
+      {sizeof(plainroot_toolkit_app_bar_action_v2), 1,
+       PLAINROOT_UI_ICON_DESKTOP_WINDOWS, float_name, length(float_name), 1,
+       [](void* data, plainroot_ui_widget*) {
+         static_cast<EditorUi*>(data)->toggle_floating_mode();
+       }, this},
+      {sizeof(plainroot_toolkit_app_bar_action_v2), 2, PLAINROOT_UI_ICON_CLOSE,
+       close_name, length(close_name), 1, [](void* data, plainroot_ui_widget*) {
+         static_cast<EditorUi*>(data)->activate_file_action(FileAction::exit);
+       }, this},
+  };
+  const bool floating_action = !hyprctl_.empty();
+  plainroot_toolkit_app_bar_options_v2 app_bar_options{};
   app_bar_options.struct_size = sizeof(app_bar_options);
-  app_bar_options.title_utf8 = initial_title;
-  app_bar_options.title_length = length(initial_title);
-  app_bar_options.actions = app_bar_actions.data();
-  app_bar_options.action_count =
-      static_cast<std::uint32_t>(app_bar_actions.size());
-  if (plainroot_toolkit_app_bar_create_v1(context_, &app_bar_options,
+  app_bar_options.base = {sizeof(app_bar_options.base), initial_title,
+                          length(initial_title), nullptr, 0};
+  if (plainroot_toolkit_app_bar_create_v2(context_, &app_bar_options,
                                           &app_bar_) !=
+      PLAINROOT_TOOLKIT_RESULT_OK ||
+      plainroot_toolkit_app_bar_set_actions_v2(
+          app_bar_, nullptr, window_actions + (floating_action ? 0 : 1),
+          floating_action ? 2U : 1U) !=
       PLAINROOT_TOOLKIT_RESULT_OK) {
     set_error(error, _("Unable to assemble the editor interface."));
     return false;
@@ -218,8 +303,16 @@ bool EditorUi::build(std::string* error) {
       context_, PLAINROOT_UI_AXIS_VERTICAL, 8.0F, 1.0F);
   editor_area_ = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_VERTICAL, 0.0F, 1.0F);
-  file_navigation_toolbar_ = plainroot_ui_box_create_v1(
+  auto* toolbar = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
+  auto* file_button = plainroot_ui_icon_button_create_v1(
+      context_, PLAINROOT_UI_ICON_MENU, file_menu_name, length(file_menu_name),
+      0.0F, file_menu_action_activated, this);
+  auto* edit_button = plainroot_ui_icon_button_create_v1(
+      context_, PLAINROOT_UI_ICON_EDIT, edit_menu_name, length(edit_menu_name),
+      0.0F, edit_menu_action_activated, this);
+  auto* toolbar_spacer = plainroot_ui_box_create_v1(
+      context_, PLAINROOT_UI_AXIS_HORIZONTAL, 0.0F, 1.0F);
   file_navigation_button_ = plainroot_ui_button_create_v1(
       context_, _("Files"), length(_("Files")), 0.0F, button_activated, this);
   const bool rtl_layout = text_direction_ == PLAINROOT_UI_TEXT_RTL;
@@ -274,7 +367,8 @@ bool EditorUi::build(std::string* error) {
       context_, empty_folder_message, length(empty_folder_message),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 0.0F);
   if (root == nullptr || padding == nullptr || content == nullptr ||
-      editor_area_ == nullptr || file_navigation_toolbar_ == nullptr ||
+      editor_area_ == nullptr || toolbar == nullptr || file_button == nullptr ||
+      edit_button == nullptr || toolbar_spacer == nullptr ||
       file_navigation_button_ == nullptr || editor_pane_ == nullptr ||
       sidebar_slot_ == nullptr || folder_sidebar_ == nullptr ||
       navigation_sheet_ == nullptr || navigation_sheet_header == nullptr ||
@@ -308,12 +402,21 @@ bool EditorUi::build(std::string* error) {
           navigation_sheet_close_button_, hide_files_label,
           length(hide_files_label)) != PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_button_set_style_v1(
-          file_navigation_button_, PLAINROOT_UI_BUTTON_STYLE_OUTLINED) !=
+          file_navigation_button_, PLAINROOT_UI_BUTTON_STYLE_FILLED_TONAL) !=
           PLAINROOT_UI_RESULT_OK) {
     set_error(error, _("Unable to assemble the editor interface."));
     return false;
   }
-  if (!append(file_navigation_toolbar_, file_navigation_button_, error) ||
+  (void)plainroot_ui_widget_set_tooltip_v1(file_button, file_menu_name,
+                                          length(file_menu_name));
+  (void)plainroot_ui_widget_set_tooltip_v1(edit_button, edit_menu_name,
+                                          length(edit_menu_name));
+  (void)plainroot_ui_widget_set_surface_color_role_v1(
+      folder_sidebar_, PLAINROOT_UI_COLOR_SURFACE_CONTAINER_LOW_V3);
+  (void)plainroot_ui_widget_set_corner_radius_v1(folder_sidebar_, 12.0F);
+  if (!append(toolbar, file_button, error) || !append(toolbar, edit_button, error) ||
+      !append(toolbar, toolbar_spacer, error) ||
+      !append(toolbar, file_navigation_button_, error) ||
       !append(navigation_sheet_header, navigation_sheet_title, error) ||
       !append(navigation_sheet_header, navigation_sheet_close_button_, error) ||
       !append(navigation_sheet_, navigation_sheet_header, error))
@@ -325,8 +428,8 @@ bool EditorUi::build(std::string* error) {
   }
   if (!append(root, plainroot_toolkit_app_bar_get_widget_v1(app_bar_), error) ||
       !append(root, padding, error) || !append(padding, content, error) ||
+      !append(content, toolbar, error) ||
       !append(content, editor_pane_, error) ||
-      !append(editor_area_, file_navigation_toolbar_, error) ||
       !append(editor_pane_, rtl_layout ? editor_area_ : sidebar_slot_, error) ||
       !append(sidebar_slot_, folder_sidebar_, error) ||
       !append(folder_sidebar_, sidebar_scroll, error) ||
@@ -362,7 +465,7 @@ bool EditorUi::build(std::string* error) {
       open_documents_list_, _("Open files"), length(_("Open files")));
   (void)plainroot_ui_widget_set_accessible_name_v1(
       recovery_draft_list_, _("Unsaved drafts"), length(_("Unsaved drafts")));
-  if (!build_welcome_view(error)) return false;
+  if (!build_find_panel(error) || !build_welcome_view(error)) return false;
   const char* initial_text = document_ == nullptr ? ""
                                                   : document_->text().data();
   const std::uint32_t initial_text_length =
@@ -412,15 +515,22 @@ bool EditorUi::build(std::string* error) {
 
   auto* status_row = plainroot_ui_box_create_v1(
       context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8.0F, 0.0F);
+  auto* status_padding = plainroot_ui_padding_create_v1(
+      context_, 12.0F, 6.0F, 12.0F, 6.0F, 0.0F);
+  (void)plainroot_ui_widget_set_surface_color_role_v1(
+      status_padding, PLAINROOT_UI_COLOR_SURFACE_CONTAINER_V3);
   const char* ready = _("Ready.");
   status_label_ = plainroot_ui_label_create_v1(
       context_, ready, length(ready),
       PLAINROOT_UI_COLOR_ON_SURFACE_VARIANT_V3, 1.0F);
+  (void)plainroot_ui_label_set_typography_v1(status_label_,
+                                             PLAINROOT_UI_LABEL_BODY_SMALL);
+  (void)plainroot_ui_label_set_overflow_tooltip_v1(status_label_, 1);
   const char* cancel_clipboard_name = _("Cancel clipboard transfer");
   cancel_clipboard_button_ = plainroot_ui_button_create_v1(
       context_, _("Cancel"), length(_("Cancel")), 0.0F,
       button_activated, this);
-  if (status_row == nullptr || status_label_ == nullptr ||
+  if (status_row == nullptr || status_padding == nullptr || status_label_ == nullptr ||
       cancel_clipboard_button_ == nullptr ||
       plainroot_ui_button_set_style_v1(
           cancel_clipboard_button_, PLAINROOT_UI_BUTTON_STYLE_TEXT) !=
@@ -430,14 +540,14 @@ bool EditorUi::build(std::string* error) {
           length(cancel_clipboard_name)) != PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_widget_set_text_direction_v1(status_row, text_direction_) !=
           PLAINROOT_UI_RESULT_OK ||
-      !append(content, status_row, error) ||
+      !append(root, status_padding, error) ||
+      !append(status_padding, status_row, error) ||
       !append(status_row, status_label_, error) ||
       !append(status_row, cancel_clipboard_button_, error))
     return false;
   (void)plainroot_ui_widget_set_visible_v1(cancel_clipboard_button_, 0);
 
-  if (!build_prompt_dialog(error) || !build_find_dialog(error) ||
-      !build_unsaved_dialog(error))
+  if (!build_prompt_dialog(error) || !build_unsaved_dialog(error))
     return false;
   if (plainroot_ui_context_set_root_v1(context_, root) !=
       PLAINROOT_UI_RESULT_OK) {

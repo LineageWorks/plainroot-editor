@@ -304,10 +304,6 @@ msgstr "לא ניתן לעדכן את ניווט הקבצים."
 msgid "Welcome"
 msgstr "ברוכים הבאים"
 
-#: src/editor_ui_welcome.cpp:28 src/editor_ui_welcome.cpp:29
-msgid "Create or open a document to begin."
-msgstr "צרו מסמך או פתחו מסמך כדי להתחיל."
-
 #: src/editor_ui_welcome.cpp:33 src/editor_ui_welcome.cpp:66
 #: src/editor_ui_chooser.cpp:72
 msgid "Open file"
@@ -930,3 +926,21 @@ msgstr "לא ניתן לשמור את עמודת הגלישה."
 #: src/editor_ui_files.cpp
 msgid "Apply"
 msgstr "החלה"
+
+msgid "Close Editor"
+msgstr "סגירת העורך"
+
+msgid "Toggle floating mode"
+msgstr "החלפת מצב חלון צף"
+
+msgid "Unable to toggle floating mode."
+msgstr "לא ניתן להחליף את מצב החלון הצף."
+
+msgid "Focus mode"
+msgstr "מצב מיקוד"
+
+msgid "Every character matters."
+msgstr "כל תו חשוב."
+
+msgid "Close Find and Replace"
+msgstr "סגירת חיפוש והחלפה"

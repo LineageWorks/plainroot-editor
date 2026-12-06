@@ -243,7 +243,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     return;
   }
   if (widget == find_button_) {
-    show_find_dialog();
+    show_find_panel();
     return;
   }
   if (widget == go_to_line_button_) {
@@ -276,7 +276,11 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
     accept_prompt();
     return;
   }
-  if (widget == prompt_cancel_button_ || widget == find_close_button_) {
+  if (widget == find_close_button_) {
+    dismiss_find_panel();
+    return;
+  }
+  if (widget == prompt_cancel_button_) {
     (void)plainroot_ui_context_dismiss_modal_v1(context_);
     return;
   }
@@ -312,11 +316,12 @@ void EditorUi::handle_shortcut(const char* action_id) {
   else if (action == "undo") activate_button(undo_button_);
   else if (action == "redo") activate_button(redo_button_);
   else if (action == "find") activate_button(find_button_);
+  else if (action == "dismiss-find") dismiss_find_panel();
   else if (action == "replace") {
     if (document_ == nullptr)
       set_status(_("No file is open."));
     else
-      show_find_dialog();
+      show_find_panel();
   }
   else if (action == "go-to-line") activate_button(go_to_line_button_);
   else if (action == "toggle-files") toggle_file_navigation();
@@ -412,15 +417,18 @@ void EditorUi::update_title() {
   if (app_bar_ == nullptr) return;
   std::string title = _("Plainroot Editor");
   if (document_ != nullptr) {
-    title += " — ";
     if (document_->has_path()) {
       const auto filename =
           std::filesystem::path(document_->path()).filename().native();
-      title += filename.empty() ? document_->path() : filename;
+      title = filename.empty() ? document_->path() : filename;
     } else {
-      title += _("Untitled");
+      title = _("Untitled");
     }
     if (current_document_dirty()) title += " *";
+    title += " — ";
+    title += _("Plainroot Editor");
+  } else {
+    dismiss_find_panel(false);
   }
   (void)plainroot_toolkit_app_bar_set_title_v1(
       app_bar_, title.c_str(), static_cast<std::uint32_t>(title.size()));
