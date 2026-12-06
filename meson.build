@@ -12,8 +12,8 @@ project(
   ],
 )
 
-toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.22.1')
-ui_dep = dependency('plainroot-ui', version: '>= 0.38.0')
+toolkit_dep = dependency('plainroot-toolkit', version: '>= 0.25.0')
+ui_dep = dependency('plainroot-ui', version: '>= 0.47.0')
 core_dep = dependency('plainroot-core', version: '>= 0.7.0')
 i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 image_dep = dependency('plainroot-image')
