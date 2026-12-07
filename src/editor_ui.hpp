@@ -308,6 +308,8 @@ class EditorUi final {
   static void tree_event(void* user_data, plainroot_ui_widget* tree,
                          const plainroot_ui_tree_event_v1* event);
   static void text_changed(void* user_data, plainroot_ui_widget* widget);
+  static void text_selection_changed(void* user_data,
+                                     plainroot_ui_widget* widget) noexcept;
   static void unsaved_dialog_dismissed(void* user_data, std::uint32_t reason);
   static void file_menu_action_activated(void* user_data,
                                          plainroot_ui_widget* action);

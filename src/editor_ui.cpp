@@ -487,6 +487,8 @@ bool EditorUi::build(std::string* error) {
       0.0, 0.0F, large_document_line_seek_changed, this);
 #endif
   if (text_area_ == nullptr ||
+      plainroot_ui_text_area_set_selection_callback_v1(
+          text_area_, text_selection_changed, this) != PLAINROOT_UI_RESULT_OK ||
       plainroot_ui_text_area_set_async_paragraph_analysis_v1(text_area_, 1) !=
           PLAINROOT_UI_RESULT_OK ||
       !append(editor_area_, text_area_, error) ||

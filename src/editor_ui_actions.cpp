@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <new>
 #include <string_view>
 
 namespace plainroot::editor {
@@ -67,6 +68,29 @@ void EditorUi::tree_event(void* user_data, plainroot_ui_widget* tree,
   (void)tree;
   auto* self = static_cast<EditorUi*>(user_data);
   if (self != nullptr) self->handle_tree_event(event);
+}
+
+void EditorUi::text_selection_changed(void* user_data,
+                                      plainroot_ui_widget* widget) noexcept {
+  auto* self = static_cast<EditorUi*>(user_data);
+  if (self == nullptr || self->syncing_text_ || widget != self->text_area_ ||
+      self->document_ == nullptr || self->open_pending_ ||
+      self->current_document_is_large())
+    return;
+  Selection selection{};
+  if (plainroot_ui_text_area_get_selection_v1(widget, &selection.anchor,
+                                             &selection.cursor) !=
+      PLAINROOT_UI_RESULT_OK)
+    return;
+  const auto previous = self->document_->selection();
+  if (selection.anchor == previous.anchor && selection.cursor == previous.cursor)
+    return;
+  self->document_->set_selection(selection);
+  try {
+    self->update_status_position();
+  } catch (const std::bad_alloc&) {
+    // The document keeps its new selection even if the status cannot redraw.
+  }
 }
 
 void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
