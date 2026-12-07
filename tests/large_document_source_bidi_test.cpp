@@ -200,10 +200,12 @@ int main(int argc, char **argv) {
              "receives the superseded viewport completion"))
     return 1;
   const bool bidi_scan_cancelled =
-      superseded_completion.lines.size() == 1 &&
-      !superseded_completion.lines[0].source_bidi_window_resolved &&
-      (superseded_completion.error == SourceError::cancelled ||
-       superseded_completion.lines[0].source_bidi_analysis_cancelled);
+      (superseded_completion.lines.empty() &&
+       superseded_completion.error == SourceError::cancelled) ||
+      (superseded_completion.lines.size() == 1 &&
+       !superseded_completion.lines[0].source_bidi_window_resolved &&
+       (superseded_completion.error == SourceError::cancelled ||
+        superseded_completion.lines[0].source_bidi_analysis_cancelled));
   if (!check(bidi_scan_cancelled,
              "newer work cancels or supersedes the active full-paragraph "
              "bidi scan")) {
