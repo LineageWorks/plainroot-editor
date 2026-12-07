@@ -974,3 +974,27 @@ msgstr "Jedes Zeichen zählt."
 
 msgid "Close Find and Replace"
 msgstr "Suchen und Ersetzen schließen"
+
+#: src/editor_ui_dirty.cpp
+msgid "Replace the file on disk?"
+msgstr "Datei auf dem Datenträger ersetzen?"
+
+#: src/editor_ui_dirty.cpp
+msgid "The file changed outside Editor. Overwrite replaces the version on disk with your edits."
+msgstr "Die Datei wurde außerhalb des Editors geändert. Beim Überschreiben ersetzen Ihre Änderungen die Version auf dem Datenträger."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Syntax highlighting"
+msgstr "Syntaxhervorhebung"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview"
+msgstr "Markdown-Vorschau"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview is available for documents up to 256 KiB."
+msgstr "Die Markdown-Vorschau ist für Dokumente bis 256 KiB verfügbar."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Unable to open Markdown preview."
+msgstr "Die Markdown-Vorschau konnte nicht geöffnet werden."

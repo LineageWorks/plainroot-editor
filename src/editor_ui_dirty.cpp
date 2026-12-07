@@ -3,6 +3,7 @@
 #include <plainroot/i18n/i18n.h>
 
 #include <string_view>
+#include <utility>
 
 namespace plainroot::editor {
 namespace {
@@ -65,6 +66,65 @@ bool EditorUi::build_unsaved_dialog(std::string* error) {
   (void)plainroot_ui_button_set_style_v1(unsaved_save_button_,
                                          PLAINROOT_UI_BUTTON_STYLE_FILLED);
   return true;
+}
+
+void EditorUi::prompt_overwrite() {
+  if (window_ == nullptr || active_open_document_ == nullptr ||
+      active_open_document_->pending_overwrite_path.empty() ||
+      overwrite_dialog_document_id_ != 0)
+    return;
+
+  const char* title = _("Replace the file on disk?");
+  const char* message = _("The file changed outside Editor. Overwrite replaces the version on disk with your edits.");
+  const char* overwrite = _("Overwrite");
+  const char* cancel = _("Cancel");
+  overwrite_dialog_document_id_ = active_open_document_->id;
+  overwrite_dialog_path_ = active_open_document_->pending_overwrite_path;
+  overwrite_dialog_confirmed_ = false;
+  plainroot_toolkit_dialog_options_v1 options{};
+  options.struct_size = sizeof(options);
+  options.title_utf8 = title;
+  options.title_length = length(title);
+  options.message_utf8 = message;
+  options.message_length = length(message);
+  options.primary_action_utf8 = overwrite;
+  options.primary_action_length = length(overwrite);
+  options.secondary_action_utf8 = cancel;
+  options.secondary_action_length = length(cancel);
+  options.text_direction = text_direction_;
+  options.dismiss_on_escape = 1;
+  options.primary_action = [](void* data, plainroot_toolkit_window*) {
+    static_cast<EditorUi*>(data)->overwrite_dialog_confirmed_ = true;
+  };
+  options.dismissed = [](void* data, plainroot_toolkit_window*,
+                         plainroot_toolkit_dialog_dismiss_reason_v1) {
+    auto& self = *static_cast<EditorUi*>(data);
+    const auto id = std::exchange(self.overwrite_dialog_document_id_, 0);
+    std::string path = std::exchange(self.overwrite_dialog_path_, {});
+    const bool confirmed = std::exchange(self.overwrite_dialog_confirmed_, false);
+    const bool deferred = self.deferred_action_ != FileAction::none;
+    if (!confirmed || self.active_open_document_ == nullptr ||
+        self.active_open_document_->id != id ||
+        self.active_open_document_->pending_overwrite_path != path) {
+      if (deferred) self.clear_deferred_action();
+      return;
+    }
+    const bool large = self.current_document_is_large();
+    self.resume_deferred_action_after_save_ = deferred && large;
+    if (!self.save_to(std::move(path), true)) {
+      if (deferred) self.clear_deferred_action();
+    } else if (deferred && !large) {
+      self.perform_deferred_action();
+    }
+  };
+  options.user_data = this;
+  if (plainroot_toolkit_window_show_confirmation_dialog_v1(window_, &options) !=
+      PLAINROOT_TOOLKIT_RESULT_OK) {
+    overwrite_dialog_document_id_ = 0;
+    overwrite_dialog_path_.clear();
+    clear_deferred_action();
+    set_status(_("Unable to open the save decision dialog."));
+  }
 }
 
 void EditorUi::unsaved_dialog_dismissed(void* user_data, std::uint32_t reason) {
@@ -150,6 +210,10 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     clear_deferred_action();
     return;
   }
+  if (!active_open_document_->pending_overwrite_path.empty()) {
+    prompt_overwrite();
+    return;
+  }
 
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (current_document_is_large()) {
@@ -175,12 +239,7 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
     return;
   }
 
-  const bool overwrite_external =
-      !active_open_document_->pending_overwrite_path.empty();
-  const std::string path =
-      overwrite_external ? active_open_document_->pending_overwrite_path
-                         : document_->path();
-  if (save_to(path, overwrite_external))
+  if (save_to(document_->path(), false))
     perform_deferred_action();
   else
     clear_deferred_action();

@@ -79,6 +79,7 @@ std::shared_ptr<plainroot_render_text_context> create_shaping_context(
 }  // namespace
 
 EditorUi::~EditorUi() {
+  cancel_highlight();
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
   if (large_document_selection_sync_lifetime_ != nullptr)
     large_document_selection_sync_lifetime_->owner = nullptr;
@@ -91,6 +92,7 @@ EditorUi::~EditorUi() {
 }
 
 void EditorUi::shutdown_ui_context() {
+  cancel_highlight();
   if (app_bar_ != nullptr) {
     plainroot_toolkit_app_bar_destroy(app_bar_);
     app_bar_ = nullptr;

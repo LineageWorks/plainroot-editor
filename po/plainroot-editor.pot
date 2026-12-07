@@ -852,3 +852,27 @@ msgstr ""
 #: src/editor_ui_large_document_input.cpp:365
 msgid "Selection cannot be extended from this position yet."
 msgstr ""
+
+#: src/editor_ui_dirty.cpp
+msgid "Replace the file on disk?"
+msgstr ""
+
+#: src/editor_ui_dirty.cpp
+msgid "The file changed outside Editor. Overwrite replaces the version on disk with your edits."
+msgstr ""
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Syntax highlighting"
+msgstr ""
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview"
+msgstr ""
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview is available for documents up to 256 KiB."
+msgstr ""
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Unable to open Markdown preview."
+msgstr ""

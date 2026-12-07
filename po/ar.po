@@ -944,3 +944,27 @@ msgstr "لكل حرف أهميته."
 
 msgid "Close Find and Replace"
 msgstr "إغلاق البحث والاستبدال"
+
+#: src/editor_ui_dirty.cpp
+msgid "Replace the file on disk?"
+msgstr "استبدال الملف على القرص؟"
+
+#: src/editor_ui_dirty.cpp
+msgid "The file changed outside Editor. Overwrite replaces the version on disk with your edits."
+msgstr "تغيّر الملف خارج المحرر. تؤدي الكتابة فوقه إلى استبدال النسخة الموجودة على القرص بتعديلاتك."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Syntax highlighting"
+msgstr "تمييز بناء الجملة"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview"
+msgstr "معاينة Markdown"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview is available for documents up to 256 KiB."
+msgstr "تتوفر معاينة Markdown للمستندات التي يصل حجمها إلى 256 كيبيبايت."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Unable to open Markdown preview."
+msgstr "تعذّر فتح معاينة Markdown."

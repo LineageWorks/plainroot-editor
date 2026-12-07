@@ -1134,8 +1134,9 @@ void EditorUi::update_large_document_line_window_profile(
                  "plainroot-editor-large-profile "
                  "op=line-window-key-profile save-memory "
                  "stage=overwrite event=start\n");
-    save(false);
-    if (!session.save_pending()) {
+    // The interaction is confirmed separately in the live conflict test.
+    if (!save_large_document_to(opened.pending_overwrite_path, true) ||
+        !session.save_pending()) {
       fail("explicit_overwrite_not_queued");
       return;
     }

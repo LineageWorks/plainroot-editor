@@ -336,6 +336,11 @@ class EditorUi final {
   void load_window_icon();
   void begin_deferred_action(FileAction action);
   void finish_unsaved_dialog(std::uint32_t reason);
+  void prompt_overwrite();
+  void schedule_highlight();
+  void cancel_highlight();
+  void apply_highlight();
+  void show_markdown_preview();
   void perform_deferred_action();
   void clear_deferred_action();
   void open_path_now(std::string path, bool recovery_draft = false,
@@ -581,6 +586,9 @@ class EditorUi final {
   bool restore_has_opened_document_ = false;
   bool compact_layout_ = false;
   bool focus_mode_ = false;
+  std::uint64_t overwrite_dialog_document_id_ = 0;
+  std::string overwrite_dialog_path_;
+  bool overwrite_dialog_confirmed_ = false;
   bool sidebar_expanded_ = true;
   bool navigation_sheet_open_ = false;
   bool focus_editor_after_navigation_sheet_close_ = false;
@@ -604,6 +612,11 @@ class EditorUi final {
   plainroot_ui_widget* view_menu_hide_line_numbers_item_ = nullptr;
   plainroot_ui_widget* view_menu_wrap_column_item_ = nullptr;
   plainroot_ui_widget* view_menu_focus_item_ = nullptr;
+  plainroot_ui_widget* view_menu_highlight_item_ = nullptr;
+  plainroot_ui_widget* view_menu_markdown_item_ = nullptr;
+  plainroot_ui_widget* markdown_preview_ = nullptr;
+  unsigned highlight_source_ = 0;
+  bool highlight_enabled_ = false;
   plainroot_ui_widget* editor_area_ = nullptr;
   plainroot_ui_widget* text_area_ = nullptr;
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED

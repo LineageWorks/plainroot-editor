@@ -8,9 +8,8 @@ workspace so Editor does not configure against system-installed Plainroot
 libraries.
 
 Plainroot Editor is a keyboard-first plain-text editor written in C++. It uses
-the Plainroot Toolkit's native C++ consumer pattern and does not use the Lua UI
-adapter. Lua remains an option for future application configuration; Markdown
-editing and preview are planned for a later phase.
+the Plainroot Toolkit's native C++ consumer pattern. Its View submenu offers
+optional source highlighting and an on-demand Markdown preview.
 
 ## Ordinary document library
 
@@ -109,8 +108,10 @@ and conflict checks. Opening uses `plainroot-core`'s bounded asynchronous UTF-8
 read, so disk access does not block the application thread. Saving uses the
 bounded synchronous API to replace files atomically and preserve existing
 permission bits.
-If the on-disk bytes changed since open, the editor asks for a second explicit
-Save action. While a document is open, a core file watcher also reports
+If the on-disk bytes changed since open, Save reports the conflict. A repeat
+Save opens a confirmation dialog. Choose Overwrite to replace the file, or
+press Escape to keep the modified buffer and leave the disk file intact.
+While a document is open, a core file watcher also reports
 external changes in the status line. Watch events are best-effort hints; the
 save-time byte comparison remains the conflict check and has a small race if
 another process changes the file between the check and atomic replacement.
@@ -127,8 +128,12 @@ private `0600` default.
 The initial UI uses the selected PlainrootDE theme and the shared Material 3
 semantic roles. Open, Open Folder, and Save As use the toolkit's XDG desktop
 portal file chooser. A selected folder exposes its regular files in a sidebar;
-selecting a file opens it in the editor. Syntax highlighting and Markdown
-support are planned for a later phase. The editor currently accepts only
+selecting a file opens it in the editor. **Edit → View → Syntax highlighting**
+colors recognized source files up to 128 KiB and applies to the current
+Editor session. **Edit → View → Markdown preview** opens a read-only,
+scrollable snapshot for documents up to 256 KiB. It supports tables,
+strikethrough, and task lists. The preview leaves the source bytes and edit
+history intact and loads no external resources. The editor currently accepts only
 selections with a local native path; it does not open remote portal URIs. If a
 selection has no local path, the editor reports that limitation and keeps the
 active document unchanged.

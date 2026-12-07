@@ -114,7 +114,10 @@ void EditorUi::text_changed(void* user_data, plainroot_ui_widget* widget) {
   self->update_status_position();
   if (was_dirty != self->document_->dirty())
     self->refresh_open_documents();
-  if (content_changed) self->update_active_draft();
+  if (content_changed) {
+    self->update_active_draft();
+    self->schedule_highlight();
+  }
 }
 
 void EditorUi::activate_button(plainroot_ui_widget* widget) {
@@ -435,6 +438,8 @@ void EditorUi::update_title() {
   const bool has_document = document_ != nullptr &&
                             active_open_document_ != nullptr;
   const bool standard_document = has_document && !current_document_is_large();
+  (void)plainroot_ui_widget_set_enabled_v1(view_menu_markdown_item_, standard_document);
+  (void)plainroot_ui_widget_set_enabled_v1(view_menu_highlight_item_, standard_document);
   const char* save_label =
       has_document && !active_open_document_->pending_overwrite_path.empty()
           ? _("Overwrite")
@@ -458,6 +463,10 @@ void EditorUi::update_status_position() {
   if (status_label_ == nullptr) return;
   if (document_ == nullptr || active_open_document_ == nullptr) {
     set_status(_("No file is open."));
+    return;
+  }
+  if (!active_open_document_->pending_overwrite_path.empty()) {
+    set_status(_("File changed on disk. Press Overwrite to replace it."));
     return;
   }
   if (active_open_document_->external_change_detected) {
@@ -518,6 +527,7 @@ void EditorUi::update_status_position() {
 
 void EditorUi::sync_text_area() {
   if (text_area_ == nullptr) return;
+  cancel_highlight();
   syncing_text_ = true;
   if (document_ == nullptr) {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
@@ -622,6 +632,7 @@ void EditorUi::sync_text_area() {
   (void)plainroot_ui_text_area_set_selection_v1(
       text_area_, selection.anchor, selection.cursor);
   syncing_text_ = false;
+  schedule_highlight();
   update_title();
   update_status_position();
   update_sidebar_selection();

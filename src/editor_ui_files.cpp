@@ -197,22 +197,8 @@ void EditorUi::save(bool save_as) {
     show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
     return;
   }
-#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
-  if (current_document_is_large()) {
-    if (!active_open_document_->pending_overwrite_path.empty()) {
-      save_large_document_to(
-          active_open_document_->pending_overwrite_path, true);
-    } else if (document_->has_path()) {
-      save_large_document_to(document_->path(), false);
-    } else {
-      show_file_chooser(PLAINROOT_TOOLKIT_FILE_CHOOSER_SAVE_FILE);
-    }
-    return;
-  }
-#endif
   if (!active_open_document_->pending_overwrite_path.empty()) {
-    const std::string path = active_open_document_->pending_overwrite_path;
-    save_to(path, true);
+    prompt_overwrite();
     return;
   }
   if (!document_->has_path()) {
@@ -419,6 +405,7 @@ bool EditorUi::save_to(std::string path, bool overwrite_external) {
   }
   active_open_document_->pending_overwrite_path.clear();
   active_open_document_->external_change_detected = false;
+  schedule_highlight();
   discard_active_draft();
   start_file_watch(document_->path());
   update_title();

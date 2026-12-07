@@ -128,6 +128,12 @@ bool EditorUi::build_view_menu(std::string* error) {
   view_menu_focus_item_ = plainroot_ui_menu_check_item_create_v1(
       context_, focus_mode, length(focus_mode), 0, 0.0F,
       file_menu_item_activated, this);
+  const char* highlight = _("Syntax highlighting");
+  view_menu_highlight_item_ = plainroot_ui_menu_check_item_create_v1(
+      context_, highlight, length(highlight), 0, 0.0F, file_menu_item_activated, this);
+  const char* markdown = _("Markdown preview");
+  view_menu_markdown_item_ = plainroot_ui_menu_item_create_v1(
+      context_, markdown, length(markdown), 0.0F, file_menu_item_activated, this);
   if (view_menu_ == nullptr || view_menu_hide_line_numbers_item_ == nullptr ||
       view_menu_show_line_numbers_item_ == nullptr) {
     if (error != nullptr) *error = _("Unable to create an editor control.");
@@ -136,7 +142,9 @@ bool EditorUi::build_view_menu(std::string* error) {
   if (!append(view_menu_, view_menu_hide_line_numbers_item_, error) ||
       !append(view_menu_, view_menu_show_line_numbers_item_, error) ||
       !append(view_menu_, view_menu_wrap_column_item_, error) ||
-      !append(view_menu_, view_menu_focus_item_, error))
+      !append(view_menu_, view_menu_focus_item_, error) ||
+      !append(view_menu_, view_menu_highlight_item_, error) ||
+      !append(view_menu_, view_menu_markdown_item_, error))
     return false;
   if (plainroot_ui_menu_item_set_submenu_v1(view_menu_item_, view_menu_) !=
       PLAINROOT_UI_RESULT_OK) {
@@ -209,6 +217,15 @@ void EditorUi::activate_file_menu_item(plainroot_ui_widget* item) {
   } else if (item == view_menu_focus_item_) {
     focus_mode_ = !focus_mode_;
     update_sidebar_visibility();
+  } else if (item == view_menu_highlight_item_) {
+    highlight_enabled_ = !highlight_enabled_;
+    if (highlight_enabled_) schedule_highlight();
+    else {
+      cancel_highlight();
+      (void)plainroot_ui_text_area_set_color_ranges_v1(text_area_, nullptr, 0);
+    }
+  } else if (item == view_menu_markdown_item_) {
+    show_markdown_preview();
   } else if (item == view_menu_wrap_column_item_) {
     show_value_prompt(true);
   } else if (item == view_menu_show_line_numbers_item_ ||

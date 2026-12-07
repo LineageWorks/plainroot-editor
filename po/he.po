@@ -944,3 +944,27 @@ msgstr "כל תו חשוב."
 
 msgid "Close Find and Replace"
 msgstr "סגירת חיפוש והחלפה"
+
+#: src/editor_ui_dirty.cpp
+msgid "Replace the file on disk?"
+msgstr "להחליף את הקובץ בכונן?"
+
+#: src/editor_ui_dirty.cpp
+msgid "The file changed outside Editor. Overwrite replaces the version on disk with your edits."
+msgstr "הקובץ השתנה מחוץ לעורך. כתיבה על הקובץ תחליף את הגרסה בכונן בשינויים שלך."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Syntax highlighting"
+msgstr "הדגשת תחביר"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview"
+msgstr "תצוגה מקדימה של Markdown"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview is available for documents up to 256 KiB."
+msgstr "תצוגה מקדימה של Markdown זמינה למסמכים בגודל של עד 256 KiB."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Unable to open Markdown preview."
+msgstr "פתיחת התצוגה המקדימה של Markdown נכשלה."

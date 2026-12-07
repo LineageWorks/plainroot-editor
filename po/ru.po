@@ -954,3 +954,27 @@ msgstr "Каждый символ важен."
 
 msgid "Close Find and Replace"
 msgstr "Закрыть поиск и замену"
+
+#: src/editor_ui_dirty.cpp
+msgid "Replace the file on disk?"
+msgstr "Заменить файл на диске?"
+
+#: src/editor_ui_dirty.cpp
+msgid "The file changed outside Editor. Overwrite replaces the version on disk with your edits."
+msgstr "Файл изменён вне редактора. При перезаписи версия на диске будет заменена вашими правками."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Syntax highlighting"
+msgstr "Подсветка синтаксиса"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview"
+msgstr "Предпросмотр Markdown"
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Markdown preview is available for documents up to 256 KiB."
+msgstr "Предпросмотр Markdown доступен для документов размером до 256 КиБ."
+
+#: src/editor_ui_content.cpp src/editor_ui_menu.cpp
+msgid "Unable to open Markdown preview."
+msgstr "Не удалось открыть предпросмотр Markdown."
