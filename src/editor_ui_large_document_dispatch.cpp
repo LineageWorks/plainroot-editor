@@ -16,6 +16,7 @@ namespace plainroot::editor {
 
 void EditorUi::dispatch_large_document_completions() {
   bool perform_action_after_revert = false;
+  bool discard_stale_after_revert = false;
   bool advance_queued_opens = false;
   for (const auto &opened : open_documents_) {
     auto *session = opened->large_document.get();
@@ -215,8 +216,12 @@ void EditorUi::dispatch_large_document_completions() {
             !update.preserve_optimistic_edit)
           sync_large_document_text_area();
         if (update.operation == prototype::CompletionKind::revert &&
-            resume_deferred_action_after_revert_)
-          clear_deferred_action();
+            resume_deferred_action_after_revert_) {
+          if (update.source_error == prototype::SourceError::source_changed)
+            discard_stale_after_revert = true;
+          else
+            clear_deferred_action();
+        }
       } else if (update.operation == prototype::CompletionKind::undo) {
         set_status(_("Edit undone."));
       } else if (update.operation == prototype::CompletionKind::redo) {
@@ -224,6 +229,7 @@ void EditorUi::dispatch_large_document_completions() {
       } else if (update.operation == prototype::CompletionKind::revert) {
         set_status(_("Changes reverted."));
         discard_active_draft();
+        opened->pending_overwrite_path.clear();
         if (resume_deferred_action_after_revert_) {
           resume_deferred_action_after_revert_ = false;
           perform_action_after_revert = true;
@@ -495,7 +501,9 @@ void EditorUi::dispatch_large_document_completions() {
     update_large_document_search_cancel_profile(*opened, *session, &update);
     update_large_document_line_window_profile(*opened, *session);
   }
-  if (perform_action_after_revert)
+  if (discard_stale_after_revert)
+    discard_stale_large_document();
+  else if (perform_action_after_revert)
     perform_deferred_action();
   if (advance_queued_opens) open_next_queued_path();
 }

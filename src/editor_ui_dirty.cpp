@@ -188,8 +188,9 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
 #ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
     if (current_document_is_large()) {
       auto *large = active_large_document();
-      if (large != nullptr &&
-          large->revert() == prototype::RequestStatus::queued) {
+      if (large->progress().error == prototype::SourceError::source_changed) {
+        discard_stale_large_document();
+      } else if (large->revert() == prototype::RequestStatus::queued) {
         resume_deferred_action_after_revert_ = true;
         (void)plainroot_ui_widget_set_enabled_v1(text_area_, 0);
         set_status(_("Please wait for the current file operation to finish."));
@@ -202,6 +203,7 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
 #endif
     discard_active_draft();
     document_->revert();
+    active_open_document_->pending_overwrite_path.clear();
     sync_text_area();
     perform_deferred_action();
     return;
@@ -244,6 +246,16 @@ void EditorUi::finish_unsaved_dialog(std::uint32_t reason) {
   else
     clear_deferred_action();
 }
+
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+void EditorUi::discard_stale_large_document() {
+  // An invalidated backing file can no longer restore the saved viewport.
+  // Closing can release this document immediately; reloading opens a new source.
+  if (deferred_action_ == FileAction::exit)
+    close_open_document(active_open_document_->id);
+  perform_deferred_action();
+}
+#endif
 
 void EditorUi::perform_deferred_action() {
   const auto action = deferred_action_;

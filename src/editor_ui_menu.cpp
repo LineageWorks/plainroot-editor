@@ -311,7 +311,7 @@ void EditorUi::perform_file_action(FileAction action) {
         request_close_open_document(active_open_document_->id);
       return;
     case FileAction::exit:
-      if (window_ != nullptr)
+      if (window_ != nullptr && close_requested(this, window_))
         (void)plainroot_toolkit_window_request_close(window_);
       return;
     case FileAction::close_open_document:

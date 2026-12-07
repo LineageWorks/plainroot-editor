@@ -638,7 +638,9 @@ The large-document path supports bounded undo/redo and streams saves through
 `plainroot-core`'s atomic writer. A
 best-effort file-version stamp detects ordinary in-place edits and replaced
 save targets. A conflict requires an explicit overwrite confirmation; changes
-to the opened source object itself block saving until it is reopened. Save As
+to the opened source object itself block saving until it is reopened. The
+close prompt can still discard edits to that unavailable snapshot and release
+the document. Save As
 to a path that was absent at the start uses core's atomic no-replace commit,
 so a file created during the save is preserved. Overwriting an existing
 destination still has a small check/replace race with another writer. Find

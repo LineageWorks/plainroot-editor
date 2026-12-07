@@ -336,6 +336,9 @@ class EditorUi final {
   void load_window_icon();
   void begin_deferred_action(FileAction action);
   void finish_unsaved_dialog(std::uint32_t reason);
+#ifdef PLAINROOT_EDITOR_LARGE_DOCUMENTS_ENABLED
+  void discard_stale_large_document();
+#endif
   void prompt_overwrite();
   void schedule_highlight();
   void cancel_highlight();

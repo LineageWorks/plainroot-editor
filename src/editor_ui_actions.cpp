@@ -271,6 +271,7 @@ void EditorUi::activate_button(plainroot_ui_widget* widget) {
 #endif
     discard_active_draft();
     document_->revert();
+    active_open_document_->pending_overwrite_path.clear();
     sync_text_area();
     set_status(_("Changes reverted."));
     return;
