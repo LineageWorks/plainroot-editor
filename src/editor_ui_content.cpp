@@ -2,6 +2,7 @@
 
 #include <plainroot/i18n/i18n.h>
 #include <plainroot/source/source.h>
+#include <plainroot/ui/content.h>
 #include <plainroot/ui/mdviewer.h>
 #include <glib.h>
 
@@ -118,8 +119,7 @@ void EditorUi::show_markdown_preview() {
   }
   auto* root = plainroot_ui_box_create_v1(context_, PLAINROOT_UI_AXIS_VERTICAL, 12, 1);
   auto* header = plainroot_ui_box_create_v1(context_, PLAINROOT_UI_AXIS_HORIZONTAL, 8, 0);
-  auto* label = plainroot_ui_label_create_v1(
-      context_, title, length(title), PLAINROOT_UI_COLOR_ON_SURFACE_V3, 1);
+  auto* title_text = plainroot_ui_rich_text_create_v1(context_, 0, 1);
   auto* close = plainroot_ui_icon_button_create_v1(
       context_, PLAINROOT_UI_ICON_CLOSE, close_name, length(close_name), 0,
       [](void* data, plainroot_ui_widget*) {
@@ -134,14 +134,17 @@ void EditorUi::show_markdown_preview() {
     if (widget != nullptr) (void)plainroot_ui_widget_destroy_subtree_v1(widget);
   };
   std::unique_ptr<plainroot_ui_widget, decltype(destroy)> root_guard(root, destroy),
-      header_guard(header, destroy), label_guard(label, destroy), close_guard(close, destroy),
+      header_guard(header, destroy), title_guard(title_text, destroy), close_guard(close, destroy),
       scroll_guard(scroll, destroy), rendered_guard(rendered, destroy);
   const auto attach = [this](auto* parent, auto& child) {
     if (!append(parent, child.get(), nullptr)) return false;
     (void)child.release();
     return true;
   };
-  if (!attach(root, header_guard) || !attach(header, label_guard) ||
+  if (title_text == nullptr || plainroot_ui_rich_text_append_v1(
+          title_text, title, length(title), PLAINROOT_UI_COLOR_ON_SURFACE_V3,
+          0, nullptr, 0, nullptr, nullptr) != PLAINROOT_UI_RESULT_OK ||
+      !attach(root, header_guard) || !attach(header, title_guard) ||
       !attach(header, close_guard) || !attach(root, scroll_guard) ||
       !attach(scroll, rendered_guard) || plainroot_ui_scroll_area_set_keyboard_navigation_v1(scroll, 1) !=
           PLAINROOT_UI_RESULT_OK ||
