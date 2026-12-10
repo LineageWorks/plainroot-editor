@@ -19,7 +19,7 @@ i18n_dep = dependency('plainroot-i18n', version: '>= 0.1.0')
 image_dep = dependency('plainroot-image')
 gio_dep = dependency('gio-2.0')
 source_dep = dependency('plainroot-source', version: '>= 0.2.0')
-markdown_dep = dependency('plainroot-ui-mdviewer', version: '>= 0.3.0')
+markdown_dep = dependency('plainroot-ui-mdviewer', version: '>= 0.3.1')
 
 subdir('po')
 

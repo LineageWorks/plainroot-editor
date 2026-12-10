@@ -109,7 +109,8 @@ void EditorUi::show_markdown_preview() {
   const auto& text = document_->text();
   const plainroot_ui_mdviewer_options_v1 render_options{
       sizeof(render_options), PLAINROOT_UI_MDVIEWER_TABLES |
-          PLAINROOT_UI_MDVIEWER_STRIKETHROUGH | PLAINROOT_UI_MDVIEWER_TASK_LISTS,
+          PLAINROOT_UI_MDVIEWER_STRIKETHROUGH | PLAINROOT_UI_MDVIEWER_TASK_LISTS |
+          PLAINROOT_UI_MDVIEWER_AUTO_PARAGRAPH_DIRECTION,
       0, 0, 0, nullptr, nullptr};
   plainroot_ui_widget* rendered = nullptr;
   if (plainroot_ui_mdviewer_create_v1(
